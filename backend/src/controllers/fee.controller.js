@@ -425,7 +425,7 @@ export const getMyInvoices = async (req, res) => {
         },
         orderBy: { createdAt: 'desc' },
       }),
-      prisma.instituteSetting.findUnique({
+      prisma.setting.findFirst({
         where: { instituteId },
         select: { currencySymbol: true },
       }).catch(() => null),
@@ -721,7 +721,7 @@ export const getUnpaidStudentsReport = async (req, res) => {
         where: { id: instituteId },
         select: { id: true, name: true, logo: true, updatedAt: true },
       }),
-      prisma.instituteSetting.findUnique({
+      prisma.setting.findFirst({
         where: { instituteId },
         select: { currencySymbol: true },
       }).catch(() => null),
