@@ -800,7 +800,8 @@ export default function TeacherPortal() {
  </div>
  </div>
 
- <div className="border border-slate-100 rounded-xl overflow-hidden">
+ {/* Desktop / Tablet Roster Table */}
+ <div className="hidden md:block border border-slate-100 rounded-xl overflow-hidden">
  <table className="w-full text-left border-collapse text-xs">
  <thead className="bg-slate-50 text-slate-400 font-bold uppercase">
  <tr>
@@ -814,7 +815,16 @@ export default function TeacherPortal() {
  {attStudents.map((st) => (
  <tr key={st.studentId} className="hover:bg-slate-50/60">
  <td className="py-2.5 px-3 font-mono font-bold text-slate-500">{st.rollNo}</td>
- <td className="py-2.5 px-3 font-bold text-slate-900">{st.name}</td>
+ <td className="py-2.5 px-3 font-bold text-slate-900">
+ <div className="flex items-center gap-1.5 flex-wrap">
+ <span>{st.name}</span>
+ {st.markedVia === 'zoom_link' && (
+ <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-bold">
+ Zoom
+ </span>
+ )}
+ </div>
+ </td>
  <td className="py-2.5 px-3 text-center">
  <div className="inline-flex items-center gap-1">
  {['PRESENT', 'ABSENT', 'LATE', 'EXCUSED'].map((stat) => (
@@ -860,6 +870,84 @@ export default function TeacherPortal() {
  ))}
  </tbody>
  </table>
+ </div>
+
+ {/* Mobile Stacked Roster Cards */}
+ <div className="md:hidden space-y-2.5">
+ {attStudents.map((st) => (
+ <div
+ key={st.studentId}
+ className="p-3.5 rounded-xl border border-slate-200 bg-white space-y-2.5"
+ >
+ <div className="flex items-center justify-between gap-2">
+ <div className="min-w-0">
+ <div className="flex items-center gap-1.5 flex-wrap">
+ <span className="text-xs font-bold text-slate-900 break-words">
+ {st.name}
+ </span>
+ {st.markedVia === 'zoom_link' && (
+ <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-bold">
+ Zoom
+ </span>
+ )}
+ </div>
+ <p className="text-[11px] font-mono text-slate-500">Roll: {st.rollNo}</p>
+ </div>
+ <span
+ className={`shrink-0 whitespace-nowrap px-2.5 py-0.5 rounded-full font-bold text-[10px] ${
+ st.status === 'PRESENT'
+ ? 'bg-emerald-100 text-emerald-700'
+ : st.status === 'ABSENT'
+ ? 'bg-rose-100 text-rose-700'
+ : st.status === 'LATE'
+ ? 'bg-amber-100 text-amber-700'
+ : 'bg-blue-100 text-blue-700'
+ }`}
+ >
+ {st.status}
+ </span>
+ </div>
+
+ <div className="grid grid-cols-4 gap-1.5">
+ {['PRESENT', 'ABSENT', 'LATE', 'EXCUSED'].map((stat) => (
+ <button
+ key={stat}
+ type="button"
+ onClick={() =>
+ setAttStudents((prev) =>
+ prev.map((s) => (s.studentId === st.studentId ? { ...s, status: stat } : s))
+ )
+ }
+ className={`py-1.5 rounded-lg text-[10px] font-bold transition-all ${
+ st.status === stat
+ ? stat === 'PRESENT'
+ ? 'bg-emerald-500 text-white'
+ : stat === 'ABSENT'
+ ? 'bg-rose-500 text-white'
+ : stat === 'LATE'
+ ? 'bg-amber-500 text-white'
+ : 'bg-blue-500 text-white'
+ : 'bg-slate-100 text-slate-600'
+ }`}
+ >
+ {stat}
+ </button>
+ ))}
+ </div>
+
+ <input
+ type="text"
+ placeholder="Optional remark"
+ value={st.remark || ''}
+ onChange={(e) =>
+ setAttStudents((prev) =>
+ prev.map((s) => (s.studentId === st.studentId ? { ...s, remark: e.target.value } : s))
+ )
+ }
+ className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
+ />
+ </div>
+ ))}
  </div>
 
  <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-2">

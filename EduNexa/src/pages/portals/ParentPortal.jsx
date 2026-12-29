@@ -759,7 +759,9 @@ export default function ParentPortal() {
  description={`No attendance sessions recorded yet for ${activeChild?.name}.`}
  />
  ) : (
- <div className="border border-slate-100 rounded-xl overflow-hidden">
+ <>
+ {/* Desktop / Tablet Table */}
+ <div className="hidden md:block border border-slate-100 rounded-xl overflow-hidden">
  <table className="w-full text-left border-collapse text-xs">
  <thead className="bg-slate-50 text-slate-400 font-bold uppercase">
  <tr>
@@ -771,9 +773,12 @@ export default function ParentPortal() {
  </tr>
  </thead>
  <tbody className="divide-y divide-slate-100">
- {attendanceData.records.map((rec) => (
+ {attendanceData.records.map((rec) => {
+ const isZoom =
+ rec.markedVia === 'zoom_link' || rec.remark?.toLowerCase().includes('zoom');
+ return (
  <tr key={rec.id} className="hover:bg-slate-50/50">
- <td className="py-2.5 px-3 font-bold text-slate-900">
+ <td className="py-2.5 px-3 font-bold text-slate-900 whitespace-nowrap">
  {new Date(rec.date).toLocaleDateString('en-US', {
  weekday: 'short',
  month: 'short',
@@ -781,11 +786,13 @@ export default function ParentPortal() {
  year: 'numeric',
  })}
  </td>
- <td className="py-2.5 px-3 font-medium text-slate-700">{rec.subject}</td>
- <td className="py-2.5 px-3 text-slate-500">{rec.teacher}</td>
+ <td className="py-2.5 px-3 font-medium text-slate-700">
+ {rec.subject || 'General Class'}
+ </td>
+ <td className="py-2.5 px-3 text-slate-500">{rec.teacher || 'Class Teacher'}</td>
  <td className="py-2.5 px-3 text-center">
  <span
- className={`px-2.5 py-0.5 rounded-full font-bold text-[10px] ${
+ className={`inline-block whitespace-nowrap px-2.5 py-0.5 rounded-full font-bold text-[10px] ${
  rec.status === 'PRESENT'
  ? 'bg-emerald-100 text-emerald-700'
  : rec.status === 'ABSENT'
@@ -798,12 +805,77 @@ export default function ParentPortal() {
  {rec.status}
  </span>
  </td>
- <td className="py-2.5 px-3 text-slate-500">{rec.remark || '—'}</td>
+ <td className="py-2.5 px-3 text-slate-500">
+ <div className="flex items-center gap-1.5 flex-wrap">
+ {isZoom && (
+ <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-bold">
+ Zoom
+ </span>
+ )}
+ <span>{rec.remark || '—'}</span>
+ </div>
+ </td>
  </tr>
- ))}
+ );
+ })}
  </tbody>
  </table>
  </div>
+
+ {/* Mobile Stacked Cards */}
+ <div className="md:hidden space-y-2.5">
+ {attendanceData.records.map((rec) => {
+ const isZoom =
+ rec.markedVia === 'zoom_link' || rec.remark?.toLowerCase().includes('zoom');
+ const dateStr = new Date(rec.date).toLocaleDateString('en-US', {
+ weekday: 'short',
+ month: 'short',
+ day: 'numeric',
+ year: 'numeric',
+ });
+ return (
+ <div
+ key={rec.id}
+ className="p-3.5 rounded-xl border border-slate-200 bg-white space-y-1.5"
+ >
+ <div className="flex items-center justify-between gap-2">
+ <span className="text-xs font-bold text-slate-900 whitespace-nowrap">
+ {dateStr}
+ </span>
+ <span
+ className={`shrink-0 whitespace-nowrap px-2.5 py-0.5 rounded-full font-bold text-[10px] ${
+ rec.status === 'PRESENT'
+ ? 'bg-emerald-100 text-emerald-700'
+ : rec.status === 'ABSENT'
+ ? 'bg-rose-100 text-rose-700'
+ : rec.status === 'LATE'
+ ? 'bg-amber-100 text-amber-700'
+ : 'bg-blue-100 text-blue-700'
+ }`}
+ >
+ {rec.status}
+ </span>
+ </div>
+ <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-slate-600">
+ <span className="font-semibold text-slate-700">
+ {rec.subject || 'General Class'}
+ </span>
+ <span className="text-slate-300">•</span>
+ <span className="text-slate-500">{rec.teacher || 'Class Teacher'}</span>
+ {isZoom && (
+ <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-bold">
+ Zoom
+ </span>
+ )}
+ </div>
+ {rec.remark && !isZoom && (
+ <p className="text-[11px] text-slate-500 break-words">{rec.remark}</p>
+ )}
+ </div>
+ );
+ })}
+ </div>
+ </>
  )}
  </GlassCard>
  </div>
@@ -1092,8 +1164,8 @@ export default function ParentPortal() {
  </button>
  </div>
 
- {/* Subject Marks Table */}
- <div className="border border-slate-200 rounded-2xl overflow-hidden">
+ {/* Subject Marks Table (Desktop / Tablet) */}
+ <div className="hidden md:block border border-slate-200 rounded-2xl overflow-hidden">
  <table className="w-full text-left text-xs">
  <thead className="bg-slate-900 text-white">
  <tr>
@@ -1136,6 +1208,48 @@ export default function ParentPortal() {
  ))}
  </tbody>
  </table>
+ </div>
+
+ {/* Subject Marks Stacked Cards (Mobile) */}
+ <div className="md:hidden space-y-2.5">
+ {report.studentReport.subjectResults.map((sub) => (
+ <div
+ key={sub.examId}
+ className="p-3.5 rounded-xl border border-slate-200 bg-white space-y-2"
+ >
+ <div className="flex items-center justify-between gap-2">
+ <span className="text-xs font-bold text-slate-900 min-w-0 break-words">
+ {sub.subjectName}
+ </span>
+ <div className="flex items-center gap-1.5 shrink-0">
+ <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-900 border border-amber-200 text-[10px] font-bold">
+ {sub.grade}
+ </span>
+ <span
+ className={`whitespace-nowrap px-2 py-0.5 rounded-full font-bold text-[10px] uppercase ${
+ sub.passStatus === 'PASS'
+ ? 'bg-emerald-100 text-emerald-800'
+ : 'bg-rose-100 text-rose-800'
+ }`}
+ >
+ {sub.passStatus}
+ </span>
+ </div>
+ </div>
+ <div className="flex items-center justify-between text-xs text-slate-600 pt-1.5 border-t border-slate-100">
+ <span>
+ Marks:{' '}
+ <strong className="font-mono text-slate-900">
+ {sub.isCompleted ? sub.marksObtained : '—'}
+ </strong>{' '}
+ <span className="text-slate-400 font-mono">/ {sub.totalMarks}</span>
+ </span>
+ <span className="font-bold text-slate-900">
+ {sub.isCompleted ? `${sub.percentage}%` : '—'}
+ </span>
+ </div>
+ </div>
+ ))}
  </div>
 
  {/* Overall Metrics Card */}
