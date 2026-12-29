@@ -709,16 +709,21 @@ export default function ExamsPage() {
     fetchExams();
   }, [fetchFoundationData, fetchExams]);
 
+  // Helper to resolve a class's academic level / grade ID across possible field names
+  const getClassLevelId = (cls) =>
+    cls?.academicLevelId ?? cls?.levelId ?? cls?.gradeId ?? cls?.academicLevel?.id ?? '';
+
   // Dynamically load class-specific subjects when classId changes in form
   const loadClassSubjects = useCallback(async (cId) => {
-    if (!cId) return;
-    if (classSubjectsMap[cId]) return;
+    const key = String(cId || '');
+    if (!key) return;
+    if (classSubjectsMap[key]) return;
     try {
       setClassSubjectsLoading(true);
-      const res = await apiRequest(`/academic/classes/${cId}/subjects`);
+      const res = await apiRequest(`/academic/classes/${key}/subjects`);
       if (res.success && Array.isArray(res.data)) {
-        const mapped = res.data.map((item) => item.subject || item);
-        setClassSubjectsMap((prev) => ({ ...prev, [cId]: mapped }));
+        const mapped = res.data.map((item) => item.subject || item).filter(Boolean);
+        setClassSubjectsMap((prev) => ({ ...prev, [key]: mapped }));
       }
     } catch (err) {
       console.warn('Class subjects load fallback:', err);
@@ -729,31 +734,46 @@ export default function ExamsPage() {
 
   // Handle Class change in form
   const handleClassChange = (selectedClassId) => {
-    const targetClass = classes.find((c) => String(c.id) === String(selectedClassId));
+    const strId = String(selectedClassId || '');
+    const targetClass = classes.find((c) => String(c.id) === strId);
+    const matchedLevelId = getClassLevelId(targetClass);
     setFormData((prev) => ({
       ...prev,
-      classId: selectedClassId,
+      classId: strId,
       subjectId: '', // reset subject when class changes
-      academicLevelId: targetClass?.levelId || prev.academicLevelId,
+      academicLevelId: matchedLevelId ? String(matchedLevelId) : prev.academicLevelId,
     }));
-    if (selectedClassId) {
-      loadClassSubjects(selectedClassId);
+    if (strId) {
+      loadClassSubjects(strId);
     }
   };
 
   // Open Create Live Exam Modal
   const openCreateModal = () => {
+    if (
+      classes.length === 0 ||
+      academicYears.length === 0 ||
+      allSubjects.length === 0 ||
+      teachers.length === 0
+    ) {
+      fetchFoundationData();
+    }
     const currentYear = academicYears.find((y) => y.isCurrent) || academicYears[0];
-    const firstClass = classes[0];
+    const yearClasses = currentYear
+      ? classes.filter(
+          (c) => !c.academicYearId || String(c.academicYearId) === String(currentYear.id)
+        )
+      : classes;
+    const firstClass = yearClasses[0] || classes[0];
     setExamToEdit(null);
     setFormData({
       title: '',
       description: '',
       instructions: 'Choose the single best option for each question. Answers auto-submit when the timer expires.',
       examType: 'MCQ',
-      academicYearId: currentYear ? currentYear.id : '',
-      academicLevelId: firstClass?.levelId || '',
-      classId: firstClass?.id || '',
+      academicYearId: currentYear ? String(currentYear.id) : '',
+      academicLevelId: '',
+      classId: firstClass ? String(firstClass.id) : '',
       subjectId: '',
       teacherId: '',
       totalMarks: 100,
@@ -788,6 +808,35 @@ export default function ExamsPage() {
     }
     setCreateModalOpen(true);
   };
+
+  // Auto-populate default active Academic Year & Class if foundation data arrives after modal opened
+  useEffect(() => {
+    if (!createModalOpen || examToEdit) return;
+    setFormData((prev) => {
+      let nextYearId = prev.academicYearId;
+      let nextClassId = prev.classId;
+      let changed = false;
+
+      if (!nextYearId && academicYears.length > 0) {
+        const currentYear = academicYears.find((y) => y.isCurrent) || academicYears[0];
+        if (currentYear) {
+          nextYearId = String(currentYear.id);
+          changed = true;
+        }
+      }
+      if (!nextClassId && classes.length > 0) {
+        const pool = nextYearId
+          ? classes.filter((c) => !c.academicYearId || String(c.academicYearId) === String(nextYearId))
+          : classes;
+        const first = pool[0] || classes[0];
+        if (first) {
+          nextClassId = String(first.id);
+          changed = true;
+        }
+      }
+      return changed ? { ...prev, academicYearId: nextYearId, classId: nextClassId } : prev;
+    });
+  }, [createModalOpen, examToEdit, academicYears, classes]);
 
   // Auto-open create modal if navigated with ?action=create or location.state.openCreate
   useEffect(() => {
@@ -826,16 +875,17 @@ export default function ExamsPage() {
         fullExam.instructions || ''
       );
 
+      const editLevelId = getClassLevelId(fullExam.class);
       setFormData({
         title: fullExam.title || '',
         description: fullExam.description || '',
         instructions: cleanInstructions,
         examType: fullExam.examType || 'MCQ',
-        academicYearId: fullExam.academicYearId || '',
-        academicLevelId: fullExam.class?.levelId || '',
-        classId: fullExam.classId || '',
-        subjectId: fullExam.subjectId || '',
-        teacherId: fullExam.teacherId || '',
+        academicYearId: fullExam.academicYearId ? String(fullExam.academicYearId) : '',
+        academicLevelId: editLevelId ? String(editLevelId) : '',
+        classId: fullExam.classId ? String(fullExam.classId) : '',
+        subjectId: fullExam.subjectId ? String(fullExam.subjectId) : '',
+        teacherId: fullExam.teacherId ? String(fullExam.teacherId) : '',
         totalMarks: fullExam.totalMarks || 100,
         passingMarks: fullExam.passingMarks || 40,
         passMarkType: fullExam.passMarkType || 'MARKS',
@@ -1043,20 +1093,48 @@ export default function ExamsPage() {
     }
   };
 
-  // Available subjects for the currently selected class in form
+  // Available subjects for the currently selected class in form (never hides valid subjects)
   const availableClassSubjects = useMemo(() => {
-    if (!formData.classId) return [];
-    if (classSubjectsMap[formData.classId] && classSubjectsMap[formData.classId].length > 0) {
-      return classSubjectsMap[formData.classId];
+    const key = String(formData.classId || '');
+    if (key && classSubjectsMap[key] && classSubjectsMap[key].length > 0) {
+      return classSubjectsMap[key];
     }
     return allSubjects;
   }, [formData.classId, classSubjectsMap, allSubjects]);
 
-  // Filtered classes by Academic Level if selected in form
-  const filteredFormClasses = useMemo(() => {
-    if (!formData.academicLevelId) return classes;
-    return classes.filter((c) => String(c.levelId) === String(formData.academicLevelId));
-  }, [classes, formData.academicLevelId]);
+  // Filtered classes by Academic Year & optional Academic Level / Grade (with safe fallback)
+  const { filteredFormClasses, levelFilterFallback } = useMemo(() => {
+    if (!classes || classes.length === 0) {
+      return { filteredFormClasses: [], levelFilterFallback: false };
+    }
+
+    // 1. Narrow by selected Academic Year (keep classes with no academicYearId assigned)
+    let yearPool = classes;
+    if (formData.academicYearId) {
+      const byYear = classes.filter(
+        (c) => !c.academicYearId || String(c.academicYearId) === String(formData.academicYearId)
+      );
+      if (byYear.length > 0) {
+        yearPool = byYear;
+      }
+    }
+
+    // 2. Narrow by optional Academic Level / Grade filter using safe String ID comparison
+    if (!formData.academicLevelId) {
+      return { filteredFormClasses: yearPool, levelFilterFallback: false };
+    }
+
+    const byLevel = yearPool.filter((c) => {
+      const clsLevelId = getClassLevelId(c);
+      return clsLevelId !== '' && String(clsLevelId) === String(formData.academicLevelId);
+    });
+
+    if (byLevel.length === 0) {
+      return { filteredFormClasses: yearPool, levelFilterFallback: true };
+    }
+
+    return { filteredFormClasses: byLevel, levelFilterFallback: false };
+  }, [classes, formData.academicYearId, formData.academicLevelId]);
 
   // Filtered Exams List for table / grid
   const filteredExams = useMemo(() => {
@@ -1550,13 +1628,13 @@ export default function ExamsPage() {
                     </label>
                     <select
                       required
-                      value={formData.academicYearId}
+                      value={String(formData.academicYearId || '')}
                       onChange={(e) => setFormData({ ...formData, academicYearId: e.target.value })}
                       className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                     >
                       <option value="">Select Academic Year</option>
                       {academicYears.map((y) => (
-                        <option key={y.id} value={y.id}>
+                        <option key={y.id} value={String(y.id)}>
                           {y.name} {y.isCurrent ? '(Current Year)' : ''}
                         </option>
                       ))}
@@ -1569,13 +1647,13 @@ export default function ExamsPage() {
                         Academic Level / Grade (Optional Filter)
                       </label>
                       <select
-                        value={formData.academicLevelId}
+                        value={String(formData.academicLevelId || '')}
                         onChange={(e) => setFormData({ ...formData, academicLevelId: e.target.value })}
                         className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                       >
                         <option value="">All Levels</option>
                         {academicLevels.map((lvl) => (
-                          <option key={lvl.id} value={lvl.id}>
+                          <option key={lvl.id} value={String(lvl.id)}>
                             {lvl.name}
                           </option>
                         ))}
@@ -1589,17 +1667,27 @@ export default function ExamsPage() {
                     </label>
                     <select
                       required
-                      value={formData.classId}
+                      value={String(formData.classId || '')}
                       onChange={(e) => handleClassChange(e.target.value)}
                       className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                     >
                       <option value="">Select Class / Batch</option>
                       {filteredFormClasses.map((c) => (
-                        <option key={c.id} value={c.id}>
+                        <option key={c.id} value={String(c.id)}>
                           {c.name} {c.section ? `(${c.section})` : ''}
                         </option>
                       ))}
                     </select>
+                    {levelFilterFallback && (
+                      <p className="text-[11px] text-amber-700 font-medium mt-1">
+                        No classes linked to this grade — showing all classes.
+                      </p>
+                    )}
+                    {classes.length === 0 && (
+                      <p className="text-[11px] text-rose-600 font-medium mt-1">
+                        No active classes found. Add a class in Academic Setup first.
+                      </p>
+                    )}
                   </div>
 
                   <div>
@@ -1609,13 +1697,13 @@ export default function ExamsPage() {
                     </label>
                     <select
                       required
-                      value={formData.subjectId}
+                      value={String(formData.subjectId || '')}
                       onChange={(e) => setFormData({ ...formData, subjectId: e.target.value })}
                       className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                     >
                       <option value="">Select Subject</option>
                       {availableClassSubjects.map((s) => (
-                        <option key={s.id} value={s.id}>
+                        <option key={s.id} value={String(s.id)}>
                           {s.name} ({s.code || 'SUB'})
                         </option>
                       ))}
@@ -1627,13 +1715,13 @@ export default function ExamsPage() {
                       Assigned Teacher / Examiner (Optional)
                     </label>
                     <select
-                      value={formData.teacherId}
+                      value={String(formData.teacherId || '')}
                       onChange={(e) => setFormData({ ...formData, teacherId: e.target.value })}
                       className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                     >
                       <option value="">Institute Admin / Default</option>
                       {teachers.map((t) => (
-                        <option key={t.id} value={t.id}>
+                        <option key={t.id} value={String(t.id)}>
                           {t.name} {t.employeeId ? `(${t.employeeId})` : ''}
                         </option>
                       ))}
