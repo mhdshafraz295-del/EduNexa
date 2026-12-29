@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { apiRequest } from '../../../services/api';
+import { apiRequest, resolveMediaUrl } from '../../../services/api';
+import { useAuth } from '../../../context/AuthContext';
+import { resolveInstituteLogoUrl } from '../../../components/common/InstituteBrandingHeader';
 import {
   UserCheck,
   Calendar,
@@ -41,7 +43,82 @@ import {
   Area,
 } from 'recharts';
 
+function escapeHtml(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+async function loadImageAsDataUrl(url, timeoutMs = 5000) {
+  if (!url || typeof url !== 'string') return null;
+  if (url.startsWith('data:')) return url;
+
+  // Attempt 1: fetch -> Blob -> FileReader (cleanest for CORS-enabled R2/API URLs)
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const response = await fetch(url, { mode: 'cors', signal: controller.signal });
+    clearTimeout(timer);
+    if (response.ok) {
+      const blob = await response.blob();
+      if (blob && blob.type.startsWith('image/')) {
+        const dataUrl = await new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+          reader.onerror = () => resolve(null);
+          reader.readAsDataURL(blob);
+        });
+        if (dataUrl) return dataUrl;
+      }
+    }
+  } catch {
+    // Fall through to canvas fallback
+  }
+
+  // Attempt 2: HTMLImageElement with crossOrigin = "anonymous" -> canvas.toDataURL
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (result) => {
+      if (!settled) {
+        settled = true;
+        resolve(result);
+      }
+    };
+    const timer = setTimeout(() => done(null), timeoutMs);
+    try {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        clearTimeout(timer);
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = img.naturalWidth || img.width || 128;
+          canvas.height = img.naturalHeight || img.height || 128;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return done(null);
+          ctx.drawImage(img, 0, 0);
+          done(canvas.toDataURL('image/png'));
+        } catch {
+          done(null);
+        }
+      };
+      img.onerror = () => {
+        clearTimeout(timer);
+        done(null);
+      };
+      img.src = url;
+    } catch {
+      clearTimeout(timer);
+      done(null);
+    }
+  });
+}
+
 export default function AttendancePage() {
+  const { institute: authInstitute } = useAuth();
   const [activeTab, setActiveTab] = useState('MARK'); // 'MARK' | 'HISTORY' | 'ANALYTICS'
 
   // Academic dependencies
@@ -93,18 +170,41 @@ export default function AttendancePage() {
     }
     setExportingFormat(format);
     setSaveErrorMessage('');
+
+    // Open print window synchronously on user click for PDF to avoid popup blockers
+    let printWin = null;
+    if (format === 'pdf') {
+      printWin = window.open('', '_blank', 'width=980,height=740');
+      if (!printWin) {
+        setExportingFormat(null);
+        setSaveErrorMessage('Please allow pop-ups to print/save the PDF report.');
+        return;
+      }
+      printWin.document.write(
+        '<!doctype html><html><body style="font-family:system-ui,sans-serif;padding:32px;color:#475569;">Preparing Attendance Register PDF...</body></html>'
+      );
+    }
+
     try {
       let url = `/attendance/export-register?classId=${selectedClassId}&scope=${exportScope}`;
       if (exportScope === 'daily') url += `&date=${attendanceDate}`;
       else url += `&month=${exportMonth}`;
       if (selectedSubjectId) url += `&subjectId=${selectedSubjectId}`;
+      if (selectedAcademicYearId) url += `&academicYearId=${selectedAcademicYearId}`;
 
       const res = await apiRequest(url);
       if (!res.success || !res.data) {
         throw new Error(res.message || 'Failed to generate attendance register.');
       }
 
-      const { className, periodLabel, totalClassSessions, rows } = res.data;
+      const {
+        className,
+        periodLabel,
+        totalClassSessions,
+        rows,
+        institute: reportInstitute,
+        academicYearName,
+      } = res.data;
 
       if (format === 'csv') {
         const headers = [
@@ -157,16 +257,28 @@ export default function AttendancePage() {
         URL.revokeObjectURL(downloadUrl);
         setSaveSuccessMessage(`CSV attendance register (${periodLabel}) downloaded.`);
       } else {
-        const printWin = window.open('', '_blank', 'width=960,height=720');
-        if (!printWin) {
-          throw new Error('Please allow pop-ups to print/save the PDF report.');
-        }
+        const effectiveInstitute = reportInstitute || authInstitute || {};
+        const instituteName = effectiveInstitute?.name?.trim() || 'Institute';
+        const rawLogoUrl = resolveInstituteLogoUrl(
+          effectiveInstitute?.logo,
+          effectiveInstitute?.updatedAt,
+          effectiveInstitute?.id
+        );
+        const resolvedLogoUrl = rawLogoUrl ? resolveMediaUrl(rawLogoUrl) : null;
+        const logoDataUrl = resolvedLogoUrl ? await loadImageAsDataUrl(resolvedLogoUrl) : null;
+
+        const selectedYearObj = academicYears.find(
+          (y) => String(y.id) === String(selectedAcademicYearId)
+        );
+        const academicYearLabel = academicYearName || selectedYearObj?.name || 'Current Session';
+        const scopeDisplay = exportScope === 'daily' ? 'Daily' : 'Monthly';
+
         const tableRowsHtml = rows
           .map(
             (r) => `
             <tr>
-              <td>${r.rollNo}</td>
-              <td><strong>${r.name}</strong>${
+              <td>${escapeHtml(r.rollNo)}</td>
+              <td><strong>${escapeHtml(r.name)}</strong>${
               r.isLowAttendance
                 ? ' <span style="display:inline-block;margin-left:6px;padding:1px 6px;border-radius:4px;background:#fee2e2;color:#b91c1c;font-size:10px;font-weight:700;">Low Attendance</span>'
                 : ''
@@ -176,29 +288,55 @@ export default function AttendancePage() {
               <td style="text-align:center;">${r.lateCount}</td>
               <td style="text-align:center;">${r.excusedCount}</td>
               <td style="text-align:center;"><strong>${r.attendanceRate}%</strong></td>
-              <td style="text-align:center;">${r.joinedVia}</td>
+              <td style="text-align:center;">${escapeHtml(r.joinedVia)}</td>
             </tr>`
           )
           .join('');
 
+        const logoMarkup = logoDataUrl
+          ? `<div class="header-logo-wrap"><img src="${logoDataUrl}" alt="${escapeHtml(
+              instituteName
+            )} Logo" class="header-logo" /></div>`
+          : '';
+
+        printWin.document.open();
         printWin.document.write(`
           <!doctype html>
           <html>
             <head>
-              <title>Attendance Register - ${className} (${periodLabel})</title>
+              <title>Attendance Register - ${escapeHtml(instituteName)} - ${escapeHtml(className)} (${escapeHtml(periodLabel)})</title>
               <style>
-                body { font-family: system-ui, -apple-system, sans-serif; color: #0f172a; padding: 28px; }
-                h1 { font-size: 20px; margin: 0 0 4px; }
-                p { font-size: 12px; color: #475569; margin: 0 0 18px; }
+                * { box-sizing: border-box; }
+                body { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #0f172a; padding: 28px; margin: 0; }
+                .report-header { display: flex; align-items: center; gap: 16px; padding-bottom: 16px; margin-bottom: 18px; border-bottom: 2px solid #0f172a; }
+                .header-logo-wrap { flex-shrink: 0; width: 64px; height: 64px; border: 1px solid #e2e8f0; border-radius: 10px; background: #ffffff; display: flex; align-items: center; justify-content: center; padding: 4px; overflow: hidden; }
+                .header-logo { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+                .header-info { flex: 1; min-width: 0; }
+                .institute-name { font-size: 21px; font-weight: 800; color: #0f172a; margin: 0 0 2px; letter-spacing: -0.02em; }
+                .report-title { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #b45309; margin: 0 0 8px; }
+                .meta-grid { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12px; color: #475569; }
+                .meta-item strong { color: #0f172a; font-weight: 600; }
                 table { width: 100%; border-collapse: collapse; font-size: 12px; }
                 th, td { border: 1px solid #e2e8f0; padding: 8px 10px; text-align: left; }
                 th { background: #f8fafc; font-weight: 700; text-transform: uppercase; font-size: 10px; color: #475569; }
+                .report-footer { margin-top: 16px; font-size: 11px; color: #64748b; display: flex; justify-content: space-between; }
                 @media print { body { padding: 12px; } }
               </style>
             </head>
             <body>
-              <h1>Attendance Register — ${className}</h1>
-              <p>Period: <strong>${exportScope.toUpperCase()} (${periodLabel})</strong> &bull; Total Recorded Sessions: <strong>${totalClassSessions}</strong> &bull; Generated: ${new Date().toLocaleString()}</p>
+              <div class="report-header">
+                ${logoMarkup}
+                <div class="header-info">
+                  <h1 class="institute-name">${escapeHtml(instituteName)}</h1>
+                  <div class="report-title">Attendance Register</div>
+                  <div class="meta-grid">
+                    <span class="meta-item">Class / Section: <strong>${escapeHtml(className)}</strong></span>
+                    <span class="meta-item">Academic Year: <strong>${escapeHtml(academicYearLabel)}</strong></span>
+                    <span class="meta-item">Period: <strong>${escapeHtml(scopeDisplay)} (${escapeHtml(periodLabel)})</strong></span>
+                    <span class="meta-item">Total Sessions: <strong>${totalClassSessions}</strong></span>
+                  </div>
+                </div>
+              </div>
               <table>
                 <thead>
                   <tr>
@@ -214,13 +352,20 @@ export default function AttendancePage() {
                 </thead>
                 <tbody>${tableRowsHtml}</tbody>
               </table>
-              <script>window.onload = function() { window.print(); };</script>
+              <div class="report-footer">
+                <span>Generated on ${escapeHtml(new Date().toLocaleString())}</span>
+                <span>Total Students: ${rows.length}</span>
+              </div>
+              <script>window.onload = function() { setTimeout(function() { window.print(); }, 150); };</script>
             </body>
           </html>
         `);
         printWin.document.close();
       }
     } catch (err) {
+      if (printWin && !printWin.closed) {
+        printWin.close();
+      }
       setSaveErrorMessage(err.message || 'Failed to export attendance register.');
     } finally {
       setExportingFormat(null);

@@ -1275,7 +1275,7 @@ export const joinLiveClassAttendance = async (req, res) => {
 export const exportAttendanceRegister = async (req, res) => {
   try {
     const instituteId = req.instituteId;
-    const { classId, scope = 'monthly', date, month, subjectId } = req.query;
+    const { classId, subjectId, academicYearId, scope = 'monthly', date, month } = req.query;
 
     if (!classId) {
       return res.status(400).json({ success: false, message: 'Class ID is required for export.' });
@@ -1283,14 +1283,50 @@ export const exportAttendanceRegister = async (req, res) => {
 
     const parsedClassId = parseInt(classId, 10);
     const parsedSubjectId = subjectId ? parseInt(subjectId, 10) : null;
+    const parsedAcademicYearId = academicYearId ? parseInt(academicYearId, 10) : null;
 
-    const targetClass = await prisma.class.findFirst({
-      where: { id: parsedClassId, instituteId },
-      select: { id: true, name: true, section: true },
-    });
+    const [targetClass, institute] = await Promise.all([
+      prisma.class.findFirst({
+        where: { id: parsedClassId, instituteId },
+        select: {
+          id: true,
+          name: true,
+          section: true,
+          academicYearId: true,
+          academicYear: { select: { id: true, name: true } },
+        },
+      }),
+      prisma.institute.findUnique({
+        where: { id: instituteId },
+        select: {
+          id: true,
+          name: true,
+          logo: true,
+          address: true,
+          phone: true,
+          email: true,
+          updatedAt: true,
+        },
+      }),
+    ]);
 
     if (!targetClass) {
       return res.status(404).json({ success: false, message: 'Class not found.' });
+    }
+
+    let academicYearName = targetClass.academicYear?.name || null;
+    if (parsedAcademicYearId) {
+      const selectedYear = await prisma.academicYear.findFirst({
+        where: { id: parsedAcademicYearId, instituteId },
+        select: { name: true },
+      });
+      if (selectedYear?.name) academicYearName = selectedYear.name;
+    } else if (!academicYearName) {
+      const currentYear = await prisma.academicYear.findFirst({
+        where: { instituteId, isCurrent: true },
+        select: { name: true },
+      });
+      academicYearName = currentYear?.name || null;
     }
 
     // Determine date range
@@ -1413,6 +1449,8 @@ export const exportAttendanceRegister = async (req, res) => {
     return res.status(200).json({
       success: true,
       data: {
+        institute: institute || null,
+        academicYearName: academicYearName || null,
         className: `${targetClass.name}${targetClass.section ? ` (${targetClass.section})` : ''}`,
         scope,
         periodLabel,
