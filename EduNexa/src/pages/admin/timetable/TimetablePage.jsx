@@ -282,27 +282,31 @@ export default function TimetablePage() {
           </select>
         </div>
 
-        {/* Day Filter Tabs */}
-        <div className="w-full md:w-auto flex items-center gap-1 bg-slate-100 p-1 rounded-2xl overflow-x-auto no-scrollbar">
+        {/* Day Filter Tabs (7-col grid on mobile, flex-wrap on desktop) */}
+        <div className="w-full md:w-auto flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1.5 bg-slate-100 p-1.5 rounded-xl">
           <button
+            type="button"
             onClick={() => setSelectedViewDay('ALL')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${
-              selectedViewDay === 'ALL' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              selectedViewDay === 'ALL' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             All Days
           </button>
-          {DAYS.map((d) => (
-            <button
-              key={d}
-              onClick={() => setSelectedViewDay(d)}
-              className={`px-2.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${
-                selectedViewDay === d ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              {d.slice(0, 3)}
-            </button>
-          ))}
+          <div className="grid grid-cols-7 gap-1 sm:flex sm:flex-wrap sm:gap-1">
+            {DAYS.map((d) => (
+              <button
+                key={d}
+                type="button"
+                onClick={() => setSelectedViewDay(d)}
+                className={`px-1 py-1.5 sm:px-2.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all flex items-center justify-center cursor-pointer ${
+                  selectedViewDay === d ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {d.slice(0, 3)}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
