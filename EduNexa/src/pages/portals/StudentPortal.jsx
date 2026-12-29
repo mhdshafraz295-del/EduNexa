@@ -21,9 +21,11 @@ import MessagingWorkspace from '../../components/messaging/MessagingWorkspace';
 import PlatformAboutViewer from '../../components/cms/PlatformAboutViewer';
 import StudentStudyMaterialsTab from '../../components/student/StudentStudyMaterialsTab';
 import RecipientPollsTab from '../../components/common/RecipientPollsTab';
+import PortalFeeSlipsTab from '../../components/fees/PortalFeeSlipsTab';
 import MobileBottomNav from '../../components/common/MobileBottomNav';
 import {
  GraduationCap,
+ Receipt,
  BookOpen,
  Calendar,
  LogOut,
@@ -310,6 +312,7 @@ export default function StudentPortal() {
  },
  { key: 'term_reports', label: 'Term Report Cards', shortLabel: 'Reports', icon: FileText, feature: 'ONLINE_EXAMS' },
  { key: 'attendance', label: 'My Attendance', shortLabel: 'Attendance', icon: UserCheck, feature: 'ATTENDANCE' },
+ { key: 'fees', label: 'Fees & Slips', shortLabel: 'Fees', icon: Receipt, feature: 'INVOICES' },
  {
  key: 'messages',
  label: unreadMessages > 0 ? `Messages (${unreadMessages})` : 'Messages',
@@ -1688,6 +1691,15 @@ export default function StudentPortal() {
  </div>
  </div>
  )}
+ {/* FEES & BANK SLIPS TAB */}
+ {activeTab === 'fees' && (
+ hasFeature('INVOICES') ? (
+ <PortalFeeSlipsTab />
+ ) : (
+ <LockedFeaturePage featureCode="INVOICES" featureName="Fees & Payment Slips" />
+ )
+ )}
+
  </main>
 
  {liveClassToast && (

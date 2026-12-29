@@ -591,7 +591,7 @@ export const recordInvoicePayment = async ({
 };
 
 /**
- * Verify or Reject a Pending Transaction
+ * Verify or Reject a Pending Transaction (supports optional confirmed/adjusted verifiedAmount)
  */
 export const updateTransactionStatus = async ({
   instituteId,
@@ -599,6 +599,7 @@ export const updateTransactionStatus = async ({
   status, // 'VERIFIED' or 'REJECTED'
   verifiedById = null,
   remarks = null,
+  verifiedAmount = null,
 }) => {
   if (!['VERIFIED', 'REJECTED'].includes(status)) {
     throw new Error('Status must be either VERIFIED or REJECTED.');
@@ -616,13 +617,29 @@ export const updateTransactionStatus = async ({
     throw new Error('Transaction record not found in your institute.');
   }
 
+  const parsedVerifiedAmount =
+    status === 'VERIFIED' && verifiedAmount !== null && verifiedAmount !== undefined && verifiedAmount !== ''
+      ? parseFloat(verifiedAmount)
+      : null;
+
+  if (parsedVerifiedAmount !== null && (isNaN(parsedVerifiedAmount) || parsedVerifiedAmount <= 0)) {
+    throw new Error('Verified payment amount must be greater than 0.');
+  }
+
   return await prisma.$transaction(async (tx) => {
     const updatedTx = await tx.transaction.update({
       where: { id: transaction.id },
       data: {
         status,
+        ...(parsedVerifiedAmount !== null ? { amount: parsedVerifiedAmount } : {}),
         verifiedById: verifiedById ? parseInt(verifiedById, 10) : null,
-        remarks: remarks || transaction.remarks,
+        remarks: remarks !== null && remarks !== undefined && String(remarks).trim() !== ''
+          ? String(remarks).trim()
+          : transaction.remarks,
+      },
+      include: {
+        paymentMethod: true,
+        student: true,
       },
     });
 
@@ -646,14 +663,32 @@ export const updateTransactionStatus = async ({
       newStatus = 'OVERDUE';
     }
 
-    await tx.invoice.update({
+    const updatedInvoice = await tx.invoice.update({
       where: { id: transaction.invoiceId },
       data: {
         paidAmount: totalVerifiedPaid,
         status: newStatus,
       },
+      include: {
+        student: true,
+        class: true,
+        items: true,
+        transactions: {
+          include: { paymentMethod: true },
+          orderBy: { paymentDate: 'desc' },
+        },
+        institute: true,
+      },
     });
 
-    return updatedTx;
+    return {
+      transaction: updatedTx,
+      invoice: {
+        ...updatedInvoice,
+        paidAmount: totalVerifiedPaid,
+        balance: Math.max(invTotal - totalVerifiedPaid, 0),
+        computedStatus: newStatus,
+      },
+    };
   });
 };

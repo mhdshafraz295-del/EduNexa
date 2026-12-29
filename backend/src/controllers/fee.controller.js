@@ -1,3 +1,5 @@
+import path from 'path';
+import fs from 'fs';
 import prisma from '../config/prisma.js';
 import {
   getInvoiceAnalytics,
@@ -93,18 +95,36 @@ export const getInvoices = async (req, res) => {
         effectiveStatus = 'UNPAID';
       }
 
+      const pendingTxs = inv.transactions.filter((t) => t.status === 'PENDING');
+      const rejectedTxs = inv.transactions.filter((t) => t.status === 'REJECTED');
+
       return {
         ...inv,
         paidAmount: verifiedPaid,
         balance,
         computedStatus: effectiveStatus,
+        pendingSlipCount: pendingTxs.length,
+        hasPendingSlip: pendingTxs.length > 0,
+        pendingTransaction: pendingTxs[0] || null,
+        latestRejectedTransaction: rejectedTxs[0] || null,
       };
     });
 
     // Optional status filter
-    const filteredInvoices = status && status !== 'ALL'
-      ? enhancedInvoices.filter((inv) => inv.computedStatus === status || inv.status === status)
-      : enhancedInvoices;
+    let filteredInvoices = enhancedInvoices;
+    if (status && status !== 'ALL') {
+      if (status === 'PENDING_APPROVAL') {
+        filteredInvoices = enhancedInvoices.filter((inv) => inv.hasPendingSlip);
+      } else if (status === 'NOT_UPLOADED_UNPAID') {
+        filteredInvoices = enhancedInvoices.filter(
+          (inv) => inv.balance > 0 && !inv.hasPendingSlip
+        );
+      } else {
+        filteredInvoices = enhancedInvoices.filter(
+          (inv) => inv.computedStatus === status || inv.status === status
+        );
+      }
+    }
 
     return res.status(200).json({ success: true, data: filteredInvoices });
   } catch (error) {
@@ -272,12 +292,12 @@ export const recordPayment = async (req, res) => {
 };
 
 /**
- * Verify a Pending Transaction
+ * Verify a Pending Transaction (supports optional confirmed/adjusted verifiedAmount)
  */
 export const verifyTransaction = async (req, res) => {
   try {
     const { transactionId } = req.params;
-    const { remarks } = req.body;
+    const { remarks, verifiedAmount, amount } = req.body || {};
 
     const updated = await updateTransactionStatus({
       instituteId: req.instituteId,
@@ -285,11 +305,12 @@ export const verifyTransaction = async (req, res) => {
       status: 'VERIFIED',
       verifiedById: req.user?.id,
       remarks,
+      verifiedAmount: verifiedAmount ?? amount ?? null,
     });
 
     return res.status(200).json({
       success: true,
-      message: 'Transaction approved and verified.',
+      message: 'Payment slip approved and invoice updated.',
       data: updated,
     });
   } catch (error) {
@@ -336,6 +357,507 @@ export const getPaymentMethods = async (req, res) => {
       orderBy: { name: 'asc' },
     });
     return res.status(200).json({ success: true, data: methods });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/**
+ * Helper: resolve student IDs accessible to the current STUDENT or PARENT user
+ */
+async function resolveAccessibleStudentIds(req) {
+  const role = req.user?.role;
+  const instituteId = req.instituteId;
+
+  if (role === 'STUDENT') {
+    const student = await prisma.student.findFirst({
+      where: { userId: req.user.id, instituteId },
+      select: { id: true },
+    });
+    return student ? [student.id] : [];
+  }
+
+  if (role === 'PARENT') {
+    const parent = await prisma.parent.findFirst({
+      where: { userId: req.user.id, instituteId },
+      include: {
+        students: { select: { studentId: true } },
+      },
+    });
+    return (parent?.students || []).map((ps) => ps.studentId);
+  }
+
+  return [];
+}
+
+/**
+ * Student / Parent: Fetch Own (or Child's) Invoices with Transaction & Slip Statuses
+ */
+export const getMyInvoices = async (req, res) => {
+  try {
+    const instituteId = req.instituteId;
+    const requestedStudentId = req.query.studentId ? parseInt(req.query.studentId, 10) : null;
+
+    let studentIds = await resolveAccessibleStudentIds(req);
+    if (requestedStudentId && studentIds.includes(requestedStudentId)) {
+      studentIds = [requestedStudentId];
+    }
+
+    if (studentIds.length === 0) {
+      return res.status(200).json({ success: true, data: [] });
+    }
+
+    const [invoices, instituteSetting] = await Promise.all([
+      prisma.invoice.findMany({
+        where: {
+          instituteId,
+          studentId: { in: studentIds },
+        },
+        include: {
+          student: { select: { id: true, name: true, admissionNumber: true, rollNo: true } },
+          class: { select: { id: true, name: true, section: true } },
+          items: true,
+          institute: { select: { id: true, name: true, logo: true, address: true, phone: true, email: true, updatedAt: true } },
+          transactions: {
+            include: { paymentMethod: true },
+            orderBy: { paymentDate: 'desc' },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.instituteSetting.findUnique({
+        where: { instituteId },
+        select: { currencySymbol: true },
+      }).catch(() => null),
+    ]);
+
+    const now = new Date();
+    const currencySymbol = instituteSetting?.currencySymbol || 'LKR';
+
+    const enhanced = invoices.map((inv) => {
+      const verifiedPaid = inv.transactions
+        .filter((t) => t.status === 'VERIFIED')
+        .reduce((sum, t) => sum + (parseFloat(t.amount) || 0), 0);
+      const total = parseFloat(inv.totalAmount) || 0;
+      const balance = Math.max(total - verifiedPaid, 0);
+      const isPastDue = new Date(inv.dueDate) < now;
+
+      let computedStatus = inv.status;
+      if (balance <= 0) computedStatus = 'PAID';
+      else if (isPastDue) computedStatus = 'OVERDUE';
+      else if (verifiedPaid > 0) computedStatus = 'PARTIALLY_PAID';
+      else computedStatus = 'UNPAID';
+
+      const pendingTxs = inv.transactions.filter((t) => t.status === 'PENDING');
+      const rejectedTxs = inv.transactions.filter((t) => t.status === 'REJECTED');
+
+      return {
+        ...inv,
+        currencySymbol,
+        paidAmount: verifiedPaid,
+        balance,
+        computedStatus,
+        hasPendingSlip: pendingTxs.length > 0,
+        pendingTransaction: pendingTxs[0] || null,
+        latestRejectedTransaction: pendingTxs.length === 0 ? rejectedTxs[0] || null : null,
+      };
+    });
+
+    return res.status(200).json({ success: true, data: enhanced });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/**
+ * Student / Parent: Submit Bank Slip / Payment Receipt (PENDING_VERIFICATION)
+ */
+export const submitPaymentSlip = async (req, res) => {
+  try {
+    const instituteId = req.instituteId;
+    const invoiceId = parseInt(req.params.id, 10);
+    const { amount, paymentDate, paymentMethodName = 'Bank Transfer', referenceNo, note } = req.body || {};
+
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please attach a bank slip image (JPG, PNG) or PDF receipt.',
+      });
+    }
+
+    const parsedAmount = parseFloat(amount);
+    if (isNaN(parsedAmount) || parsedAmount <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please enter a valid paid amount greater than 0.',
+      });
+    }
+
+    const invoice = await prisma.invoice.findFirst({
+      where: { id: invoiceId, instituteId },
+      include: { transactions: true },
+    });
+
+    if (!invoice) {
+      return res.status(404).json({ success: false, message: 'Invoice not found.' });
+    }
+
+    // Verify ownership for STUDENT and PARENT roles
+    if (req.user?.role === 'STUDENT' || req.user?.role === 'PARENT') {
+      const allowedIds = await resolveAccessibleStudentIds(req);
+      if (!allowedIds.includes(invoice.studentId)) {
+        return res.status(403).json({
+          success: false,
+          message: 'You are not authorized to submit a payment slip for this invoice.',
+        });
+      }
+    }
+
+    // Resolve or create PaymentMethod (Bank Transfer / Online)
+    const cleanMethodName = String(paymentMethodName || 'Bank Transfer').trim();
+    let method = await prisma.paymentMethod.findFirst({
+      where: { instituteId, name: cleanMethodName },
+    });
+    if (!method) {
+      method = await prisma.paymentMethod.create({
+        data: { instituteId, name: cleanMethodName, isActive: true },
+      });
+    }
+
+    const remarkParts = [];
+    if (referenceNo && String(referenceNo).trim()) {
+      remarkParts.push(`Ref: ${String(referenceNo).trim()}`);
+    }
+    if (note && String(note).trim()) {
+      remarkParts.push(String(note).trim());
+    }
+
+    const transactionNumber = `SLP-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
+
+    const createdTx = await prisma.transaction.create({
+      data: {
+        instituteId,
+        transactionNumber,
+        invoiceId: invoice.id,
+        studentId: invoice.studentId,
+        paymentMethodId: method.id,
+        amount: parsedAmount,
+        paymentDate: paymentDate ? new Date(paymentDate) : new Date(),
+        receiptFile: req.file.filename,
+        status: 'PENDING',
+        remarks: remarkParts.length > 0 ? remarkParts.join(' | ') : null,
+      },
+      include: {
+        paymentMethod: true,
+        invoice: true,
+        student: true,
+      },
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: 'Payment slip submitted and is pending admin verification.',
+      data: createdTx,
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/**
+ * Admin: Pending Payment Slips Approval Queue
+ */
+export const getPendingTransactions = async (req, res) => {
+  try {
+    const instituteId = req.instituteId;
+    const { classId } = req.query;
+
+    const pending = await prisma.transaction.findMany({
+      where: {
+        instituteId,
+        status: 'PENDING',
+        ...(classId ? { invoice: { classId: parseInt(classId, 10) } } : {}),
+      },
+      include: {
+        student: {
+          select: {
+            id: true,
+            name: true,
+            admissionNumber: true,
+            rollNo: true,
+            phone: true,
+          },
+        },
+        invoice: {
+          include: {
+            class: { select: { id: true, name: true, section: true } },
+            transactions: {
+              where: { status: 'VERIFIED' },
+              select: { amount: true },
+            },
+          },
+        },
+        paymentMethod: true,
+      },
+      orderBy: { id: 'desc' },
+    });
+
+    const formatted = pending.map((tx) => {
+      const verifiedPaid = (tx.invoice?.transactions || []).reduce(
+        (sum, t) => sum + (parseFloat(t.amount) || 0),
+        0
+      );
+      const totalAmount = parseFloat(tx.invoice?.totalAmount) || 0;
+      const remainingBalance = Math.max(totalAmount - verifiedPaid, 0);
+      const refMatch = tx.remarks?.match(/Ref:\s*([^|]+)/i);
+
+      return {
+        id: tx.id,
+        transactionNumber: tx.transactionNumber,
+        amount: tx.amount,
+        paymentDate: tx.paymentDate,
+        receiptFile: tx.receiptFile,
+        status: tx.status,
+        remarks: tx.remarks,
+        referenceNo: refMatch ? refMatch[1].trim() : null,
+        paymentMethod: tx.paymentMethod?.name || 'Bank Transfer',
+        student: tx.student,
+        invoice: {
+          id: tx.invoice?.id,
+          invoiceNumber: tx.invoice?.invoiceNumber,
+          title: tx.invoice?.title,
+          totalAmount,
+          paidAmount: verifiedPaid,
+          remainingBalance,
+          dueDate: tx.invoice?.dueDate,
+          className: tx.invoice?.class
+            ? `${tx.invoice.class.name}${tx.invoice.class.section ? ` (${tx.invoice.class.section})` : ''}`
+            : 'Unassigned',
+        },
+      };
+    });
+
+    return res.status(200).json({ success: true, data: formatted });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/**
+ * Authenticated Protected Receipt File Stream (Admin or owning Student/Parent)
+ */
+export const getTransactionReceiptFile = async (req, res) => {
+  try {
+    const instituteId = req.instituteId;
+    const transactionId = parseInt(req.params.transactionId, 10);
+
+    const tx = await prisma.transaction.findFirst({
+      where: { id: transactionId, instituteId },
+    });
+
+    if (!tx || !tx.receiptFile) {
+      return res.status(404).json({ success: false, message: 'Receipt file not found.' });
+    }
+
+    if (req.user?.role === 'STUDENT' || req.user?.role === 'PARENT') {
+      const allowedIds = await resolveAccessibleStudentIds(req);
+      if (!allowedIds.includes(tx.studentId)) {
+        return res.status(403).json({ success: false, message: 'Access denied.' });
+      }
+    }
+
+    const safeName = path.basename(tx.receiptFile);
+    const filePath = path.join(process.cwd(), 'uploads', 'receipts', safeName);
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({ success: false, message: 'Receipt file is missing on server.' });
+    }
+
+    const ext = path.extname(safeName).toLowerCase();
+    const mimeMap = {
+      '.jpg': 'image/jpeg',
+      '.jpeg': 'image/jpeg',
+      '.png': 'image/png',
+      '.webp': 'image/webp',
+      '.pdf': 'application/pdf',
+    };
+    res.setHeader('Content-Type', mimeMap[ext] || 'application/octet-stream');
+    res.setHeader('Content-Disposition', `inline; filename="${safeName}"`);
+    return res.sendFile(filePath);
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/**
+ * Admin: Not Uploaded / Unpaid Students Report (with Class & Billing Period/Month filters)
+ */
+export const getUnpaidStudentsReport = async (req, res) => {
+  try {
+    const instituteId = req.instituteId;
+    const { classId, period = 'this_month', month, startDate, endDate, search } = req.query;
+
+    let rangeStart = null;
+    let rangeEnd = null;
+    let periodLabel = 'All Time';
+
+    if (month && /^\d{4}-\d{2}$/.test(month)) {
+      const [yStr, mStr] = month.split('-');
+      const y = parseInt(yStr, 10);
+      const m = parseInt(mStr, 10) - 1;
+      rangeStart = new Date(y, m, 1, 0, 0, 0, 0);
+      rangeEnd = new Date(y, m + 1, 0, 23, 59, 59, 999);
+      periodLabel = new Date(y, m, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    } else if (period && period !== 'all_time') {
+      const range = getDateRange(period, startDate, endDate);
+      rangeStart = range.startDate;
+      rangeEnd = range.endDate;
+      periodLabel = period.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+    }
+
+    const parsedClassId = classId ? parseInt(classId, 10) : null;
+
+    const [institute, instituteSetting, targetClass, activeStudents] = await Promise.all([
+      prisma.institute.findUnique({
+        where: { id: instituteId },
+        select: { id: true, name: true, logo: true, updatedAt: true },
+      }),
+      prisma.instituteSetting.findUnique({
+        where: { instituteId },
+        select: { currencySymbol: true },
+      }).catch(() => null),
+      parsedClassId
+        ? prisma.class.findFirst({
+            where: { id: parsedClassId, instituteId },
+            select: { id: true, name: true, section: true },
+          })
+        : Promise.resolve(null),
+      prisma.student.findMany({
+        where: {
+          instituteId,
+          ...(parsedClassId ? { classId: parsedClassId } : {}),
+        },
+        include: {
+          class: { select: { id: true, name: true, section: true } },
+          parents: {
+            include: {
+              parent: { select: { name: true, phone: true } },
+            },
+          },
+          invoices: {
+            where: {
+              instituteId,
+              ...(rangeStart || rangeEnd
+                ? {
+                    createdAt: {
+                      ...(rangeStart ? { gte: rangeStart } : {}),
+                      ...(rangeEnd ? { lte: rangeEnd } : {}),
+                    },
+                  }
+                : {}),
+            },
+            include: {
+              transactions: {
+                select: { id: true, amount: true, status: true },
+              },
+            },
+            orderBy: { dueDate: 'asc' },
+          },
+        },
+        orderBy: { name: 'asc' },
+      }),
+    ]);
+
+    const now = new Date();
+    const q = (search || '').trim().toLowerCase();
+    const rows = [];
+
+    for (const st of activeStudents) {
+      const parentPhone =
+        st.parents?.map((p) => p.parent?.phone).find(Boolean) || st.guardianPhone || null;
+      const clsName = st.class
+        ? `${st.class.name}${st.class.section ? ` (${st.class.section})` : ''}`
+        : 'Unassigned';
+      const rollNo = st.rollNo || st.admissionNumber || 'N/A';
+
+      if (q) {
+        const hay = `${st.name || ''} ${rollNo} ${clsName} ${st.phone || ''} ${parentPhone || ''}`.toLowerCase();
+        if (!hay.includes(q)) continue;
+      }
+
+      if (!st.invoices || st.invoices.length === 0) {
+        // Enrolled student with no invoice / no slip uploaded for this period
+        rows.push({
+          rowKey: `no-inv-${st.id}`,
+          studentId: st.id,
+          studentName: st.name || 'Student',
+          rollNo,
+          className: clsName,
+          phone: st.phone || null,
+          parentPhone,
+          invoiceId: null,
+          invoiceNumber: '—',
+          invoiceTitle: 'No Invoice / Slip Uploaded',
+          amountDue: 0,
+          dueDate: null,
+          statusLabel: 'Not Uploaded',
+        });
+        continue;
+      }
+
+      for (const inv of st.invoices) {
+        const verifiedPaid = (inv.transactions || [])
+          .filter((t) => t.status === 'VERIFIED')
+          .reduce((sum, t) => sum + (parseFloat(t.amount) || 0), 0);
+        const hasPendingSlip = (inv.transactions || []).some((t) => t.status === 'PENDING');
+        const total = parseFloat(inv.totalAmount) || 0;
+        const balance = Math.max(total - verifiedPaid, 0);
+
+        // Exclude fully paid invoices or invoices that already have a pending slip awaiting approval
+        if (balance <= 0 || hasPendingSlip) continue;
+
+        const isPastDue = new Date(inv.dueDate) < now;
+        const statusLabel = isPastDue
+          ? 'Overdue'
+          : verifiedPaid > 0
+          ? 'Partial'
+          : 'Not Uploaded';
+
+        rows.push({
+          rowKey: `inv-${inv.id}`,
+          studentId: st.id,
+          studentName: st.name || 'Student',
+          rollNo,
+          className: clsName,
+          phone: st.phone || null,
+          parentPhone,
+          invoiceId: inv.id,
+          invoiceNumber: inv.invoiceNumber,
+          invoiceTitle: inv.title,
+          amountDue: balance,
+          dueDate: inv.dueDate,
+          statusLabel,
+        });
+      }
+    }
+
+    const totalOutstandingAmount = rows.reduce((sum, r) => sum + (parseFloat(r.amountDue) || 0), 0);
+    const uniqueStudentCount = new Set(rows.map((r) => r.studentId)).size;
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        institute: institute || null,
+        currencySymbol: instituteSetting?.currencySymbol || 'LKR',
+        className: targetClass
+          ? `${targetClass.name}${targetClass.section ? ` (${targetClass.section})` : ''}`
+          : 'All Classes',
+        periodLabel,
+        totalPendingStudents: uniqueStudentCount,
+        totalRecords: rows.length,
+        totalOutstandingAmount,
+        rows,
+      },
+    });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }

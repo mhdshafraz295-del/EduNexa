@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { apiRequest } from '../../services/api';
+import { apiRequest, fetchProtectedAssetBlobUrl, revokeProtectedAssetBlobUrl } from '../../services/api';
 import InstituteBrandingHeader from '../../components/common/InstituteBrandingHeader';
+import { escapeHtml, resolveInstituteLogoDataUrl } from '../../utils/pdfBranding';
 import {
   AnalyticsCard,
   ResponsiveBarChart,
@@ -44,6 +45,11 @@ import {
   Percent,
   Layers,
   ChevronDown,
+  Eye,
+  XCircle,
+  FileSpreadsheet,
+  Phone,
+  Upload,
 } from 'lucide-react';
 
 const PERIOD_OPTIONS = [
@@ -58,9 +64,10 @@ const PERIOD_OPTIONS = [
 
 const STATUS_FILTERS = [
   { id: 'ALL', label: 'All Invoices' },
+  { id: 'PENDING_APPROVAL', label: 'Pending Approvals', color: 'bg-amber-50 text-amber-800 border-amber-200' },
+  { id: 'NOT_UPLOADED_UNPAID', label: 'Not Uploaded / Unpaid', color: 'bg-rose-50 text-rose-700 border-rose-200' },
   { id: 'PAID', label: 'Paid', color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   { id: 'PARTIALLY_PAID', label: 'Partially Paid', color: 'bg-blue-50 text-blue-700 border-blue-200' },
-  { id: 'UNPAID', label: 'Unpaid / Pending', color: 'bg-amber-50 text-amber-800 border-amber-200' },
   { id: 'OVERDUE', label: 'Overdue', color: 'bg-rose-50 text-rose-700 border-rose-200' },
 ];
 
@@ -112,6 +119,23 @@ export default function InvoicesPage() {
   });
   const [paymentLoading, setPaymentLoading] = useState(false);
   const [paymentError, setPaymentError] = useState('');
+
+  // Pending Approvals Queue & Unpaid Students Report State
+  const [pendingSlips, setPendingSlips] = useState([]);
+  const [pendingSlipsLoading, setPendingSlipsLoading] = useState(false);
+  const [reviewSlip, setReviewSlip] = useState(null);
+  const [reviewSlipBlobUrl, setReviewSlipBlobUrl] = useState(null);
+  const [reviewSlipLoading, setReviewSlipLoading] = useState(false);
+  const [verifiedAmountInput, setVerifiedAmountInput] = useState('');
+  const [rejectReasonInput, setRejectReasonInput] = useState('');
+  const [showRejectBox, setShowRejectBox] = useState(false);
+  const [reviewActionLoading, setReviewActionLoading] = useState(false);
+  const [actionToast, setActionToast] = useState('');
+
+  const [unpaidReport, setUnpaidReport] = useState(null);
+  const [unpaidLoading, setUnpaidLoading] = useState(false);
+  const [unpaidMonth, setUnpaidMonth] = useState('');
+  const [exportingUnpaidPdf, setExportingUnpaidPdf] = useState(false);
 
   // Fetch Analytics
   const fetchAnalytics = async () => {
@@ -170,24 +194,329 @@ export default function InvoicesPage() {
     }
   };
 
+  // Fetch Pending Payment Slips Queue
+  const fetchPendingSlips = useCallback(async () => {
+    try {
+      setPendingSlipsLoading(true);
+      let url = '/fees/transactions/pending';
+      if (selectedClassFilter) url += `?classId=${selectedClassFilter}`;
+      const res = await apiRequest(url);
+      if (res.success) setPendingSlips(res.data || []);
+    } catch (err) {
+      console.error('Failed to load pending slips:', err);
+    } finally {
+      setPendingSlipsLoading(false);
+    }
+  }, [selectedClassFilter]);
+
+  // Fetch Not Uploaded / Unpaid Students Report
+  const fetchUnpaidStudents = useCallback(async () => {
+    try {
+      setUnpaidLoading(true);
+      let url = `/fees/unpaid-students?period=${period}`;
+      if (unpaidMonth) url += `&month=${unpaidMonth}`;
+      if (period === 'custom') {
+        if (customStartDate) url += `&startDate=${customStartDate}`;
+        if (customEndDate) url += `&endDate=${customEndDate}`;
+      }
+      if (selectedClassFilter) url += `&classId=${selectedClassFilter}`;
+      if (searchQuery) url += `&search=${encodeURIComponent(searchQuery)}`;
+      const res = await apiRequest(url);
+      if (res.success) setUnpaidReport(res.data);
+    } catch (err) {
+      console.error('Failed to load unpaid students report:', err);
+    } finally {
+      setUnpaidLoading(false);
+    }
+  }, [period, unpaidMonth, customStartDate, customEndDate, selectedClassFilter, searchQuery]);
+
   // Initial Load and on Period/Filter change
   useEffect(() => {
     fetchAnalytics();
     fetchInvoicesAndMetadata();
-  }, [period, customStartDate, customEndDate, selectedClassFilter, selectedStatusFilter]);
+    fetchPendingSlips();
+  }, [period, customStartDate, customEndDate, selectedClassFilter, selectedStatusFilter, fetchPendingSlips]);
+
+  useEffect(() => {
+    if (selectedStatusFilter === 'NOT_UPLOADED_UNPAID') {
+      fetchUnpaidStudents();
+    }
+  }, [selectedStatusFilter, fetchUnpaidStudents]);
 
   // Debounced search trigger for invoices list
   useEffect(() => {
     const handler = setTimeout(() => {
       fetchInvoicesAndMetadata();
+      if (selectedStatusFilter === 'NOT_UPLOADED_UNPAID') {
+        fetchUnpaidStudents();
+      }
     }, 300);
     return () => clearTimeout(handler);
   }, [searchQuery]);
+
+  // Cleanup slip preview blob URL on unmount/change
+  useEffect(() => {
+    return () => {
+      if (reviewSlipBlobUrl) revokeProtectedAssetBlobUrl(reviewSlipBlobUrl);
+    };
+  }, [reviewSlipBlobUrl]);
 
   // Refresh All Data
   const handleRefresh = () => {
     fetchAnalytics();
     fetchInvoicesAndMetadata();
+    fetchPendingSlips();
+    if (selectedStatusFilter === 'NOT_UPLOADED_UNPAID') {
+      fetchUnpaidStudents();
+    }
+  };
+
+  // Open Slip Review Modal & fetch protected slip image/PDF
+  const openSlipReview = async (tx, startReject = false) => {
+    if (reviewSlipBlobUrl) {
+      revokeProtectedAssetBlobUrl(reviewSlipBlobUrl);
+      setReviewSlipBlobUrl(null);
+    }
+    setReviewSlip(tx);
+    setVerifiedAmountInput(String(tx.amount ?? ''));
+    setRejectReasonInput('');
+    setShowRejectBox(startReject);
+
+    if (tx.receiptFile) {
+      try {
+        setReviewSlipLoading(true);
+        const blobUrl = await fetchProtectedAssetBlobUrl(`/fees/transactions/${tx.id}/receipt`);
+        setReviewSlipBlobUrl(blobUrl);
+      } catch (err) {
+        console.error('Failed to preview slip:', err);
+      } finally {
+        setReviewSlipLoading(false);
+      }
+    }
+  };
+
+  // Approve Pending Payment Slip (1-click or with adjusted amount)
+  const handleApproveSlip = async (tx, customAmount = null) => {
+    const amtToVerify = customAmount !== null ? parseFloat(customAmount) : parseFloat(tx.amount);
+    if (isNaN(amtToVerify) || amtToVerify <= 0) {
+      alert('Please enter a valid verified amount greater than 0.');
+      return;
+    }
+    try {
+      setReviewActionLoading(true);
+      const res = await apiRequest(`/fees/transactions/${tx.id}/verify`, {
+        method: 'PATCH',
+        body: JSON.stringify({ verifiedAmount: amtToVerify }),
+      });
+      if (res.success) {
+        setReviewSlip(null);
+        setActionToast(`Approved slip for ${tx.student?.name || 'student'} (${formatMoney(amtToVerify)}). Invoice & KPIs updated.`);
+        setTimeout(() => setActionToast(''), 5000);
+        if (res.data?.invoice) {
+          setPreviewInvoice(res.data.invoice);
+        }
+        handleRefresh();
+      }
+    } catch (err) {
+      alert(err.message || 'Failed to approve payment slip.');
+    } finally {
+      setReviewActionLoading(false);
+    }
+  };
+
+  // Reject Pending Payment Slip with Reason
+  const handleRejectSlip = async (tx, reason) => {
+    const cleanReason = String(reason || '').trim();
+    if (!cleanReason) {
+      alert('Please enter a short rejection reason (e.g. Blurry slip) so the student can re-upload.');
+      return;
+    }
+    try {
+      setReviewActionLoading(true);
+      const res = await apiRequest(`/fees/transactions/${tx.id}/reject`, {
+        method: 'PATCH',
+        body: JSON.stringify({ remarks: cleanReason }),
+      });
+      if (res.success) {
+        setReviewSlip(null);
+        setShowRejectBox(false);
+        setActionToast(`Rejected slip for ${tx.student?.name || 'student'}. Reason sent to student.`);
+        setTimeout(() => setActionToast(''), 5000);
+        handleRefresh();
+      }
+    } catch (err) {
+      alert(err.message || 'Failed to reject payment slip.');
+    } finally {
+      setReviewActionLoading(false);
+    }
+  };
+
+  // Export Unpaid / Not Uploaded Students CSV
+  const handleExportUnpaidCsv = () => {
+    const rows = unpaidReport?.rows || [];
+    if (rows.length === 0) return;
+    const headers = [
+      'Student Name',
+      'Roll / Admission No',
+      'Class / Batch',
+      'Phone',
+      'Parent Phone',
+      'Invoice',
+      'Amount Due',
+      'Due Date',
+      'Status',
+    ];
+    const esc = (v) => {
+      const s = String(v ?? '');
+      return s.includes(',') || s.includes('"') || s.includes('\n') ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const lines = [
+      headers.join(','),
+      ...rows.map((r) =>
+        [
+          r.studentName,
+          r.rollNo,
+          r.className,
+          r.phone || '—',
+          r.parentPhone || '—',
+          r.invoiceNumber !== '—' ? `${r.invoiceTitle} (${r.invoiceNumber})` : r.invoiceTitle,
+          r.amountDue || 0,
+          r.dueDate ? new Date(r.dueDate).toLocaleDateString() : '—',
+          r.statusLabel,
+        ]
+          .map(esc)
+          .join(',')
+      ),
+    ];
+    const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `unpaid_not_uploaded_students_${Date.now()}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  // Export Unpaid / Not Uploaded Students Branded PDF
+  const handleExportUnpaidPdf = async () => {
+    const rows = unpaidReport?.rows || [];
+    const printWin = window.open('', '_blank', 'width=980,height=760');
+    if (!printWin) {
+      alert('Please allow pop-ups to export/print the PDF report.');
+      return;
+    }
+    printWin.document.write(
+      '<!doctype html><html><body style="font-family:system-ui,sans-serif;padding:32px;color:#475569;">Preparing Pending Fee / Slip Not Uploaded Report...</body></html>'
+    );
+    setExportingUnpaidPdf(true);
+    try {
+      const effectiveInst = unpaidReport?.institute || institute || {};
+      const instituteName = effectiveInst?.name?.trim() || 'Institute';
+      const logoDataUrl = await resolveInstituteLogoDataUrl(effectiveInst);
+      const curr = unpaidReport?.currencySymbol || currency || 'LKR';
+
+      const logoMarkup = logoDataUrl
+        ? `<div class="header-logo-wrap"><img src="${logoDataUrl}" alt="${escapeHtml(instituteName)} Logo" class="header-logo" /></div>`
+        : '';
+
+      const tableRowsHtml = rows
+        .map(
+          (r, idx) => `
+          <tr>
+            <td style="text-align:center;">${idx + 1}</td>
+            <td><strong>${escapeHtml(r.studentName)}</strong></td>
+            <td style="font-family:monospace;">${escapeHtml(r.rollNo)}</td>
+            <td>${escapeHtml(r.className)}</td>
+            <td>${escapeHtml(r.phone || r.parentPhone || '—')}${
+            r.phone && r.parentPhone ? `<br/><span style="color:#64748b;font-size:10px;">Parent: ${escapeHtml(r.parentPhone)}</span>` : ''
+          }</td>
+            <td style="text-align:right;font-weight:700;">${escapeHtml(curr)} ${(parseFloat(r.amountDue) || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+            <td>${r.dueDate ? escapeHtml(new Date(r.dueDate).toLocaleDateString()) : '—'}</td>
+            <td style="text-align:center;">
+              <span style="padding:2px 7px;border-radius:999px;font-size:10px;font-weight:700;${
+                r.statusLabel === 'Overdue'
+                  ? 'background:#fee2e2;color:#b91c1c;'
+                  : r.statusLabel === 'Partial'
+                  ? 'background:#dbeafe;color:#1d4ed8;'
+                  : 'background:#fef3c7;color:#92400e;'
+              }">${escapeHtml(r.statusLabel)}</span>
+            </td>
+          </tr>`
+        )
+        .join('');
+
+      printWin.document.open();
+      printWin.document.write(`
+        <!doctype html>
+        <html>
+          <head>
+            <title>Pending Fee / Slip Not Uploaded Report - ${escapeHtml(instituteName)}</title>
+            <style>
+              * { box-sizing: border-box; }
+              body { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #0f172a; padding: 28px; margin: 0; }
+              .report-header { display: flex; align-items: center; gap: 16px; padding-bottom: 16px; margin-bottom: 18px; border-bottom: 2px solid #0f172a; }
+              .header-logo-wrap { flex-shrink: 0; width: 64px; height: 64px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; display: flex; align-items: center; justify-content: center; padding: 4px; overflow: hidden; }
+              .header-logo { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+              .header-info { flex: 1; min-width: 0; }
+              .institute-name { font-size: 21px; font-weight: 800; color: #0f172a; margin: 0 0 2px; }
+              .report-title { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #b91c1c; margin: 0 0 8px; }
+              .meta-grid { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12px; color: #475569; }
+              .meta-item strong { color: #0f172a; }
+              .kpi-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 18px; }
+              .kpi { border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 14px; background: #f8fafc; }
+              .kpi span { display: block; font-size: 10px; font-weight: 700; text-transform: uppercase; color: #64748b; }
+              .kpi strong { display: block; font-size: 16px; font-weight: 800; color: #0f172a; margin-top: 2px; }
+              table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+              th, td { border: 1px solid #e2e8f0; padding: 7px 9px; text-align: left; }
+              th { background: #f8fafc; font-weight: 700; text-transform: uppercase; font-size: 10px; color: #475569; }
+              @media print { body { padding: 12px; } }
+            </style>
+          </head>
+          <body>
+            <div class="report-header">
+              ${logoMarkup}
+              <div class="header-info">
+                <h1 class="institute-name">${escapeHtml(instituteName)}</h1>
+                <div class="report-title">Pending Fee / Slip Not Uploaded Report</div>
+                <div class="meta-grid">
+                  <span class="meta-item">Class / Batch: <strong>${escapeHtml(unpaidReport?.className || 'All Classes')}</strong></span>
+                  <span class="meta-item">Billing Period: <strong>${escapeHtml(unpaidReport?.periodLabel || period)}</strong></span>
+                  <span class="meta-item">Generated: <strong>${escapeHtml(new Date().toLocaleString())}</strong></span>
+                </div>
+              </div>
+            </div>
+            <div class="kpi-row">
+              <div class="kpi"><span>Total Pending Students</span><strong>${unpaidReport?.totalPendingStudents ?? rows.length}</strong></div>
+              <div class="kpi"><span>Total Outstanding Amount</span><strong>${escapeHtml(curr)} ${(parseFloat(unpaidReport?.totalOutstandingAmount) || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong></div>
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th style="text-align:center;">#</th>
+                  <th>Student Name</th>
+                  <th>Roll / Adm No</th>
+                  <th>Class / Batch</th>
+                  <th>Phone / Parent Phone</th>
+                  <th style="text-align:right;">Amount Due</th>
+                  <th>Due Date</th>
+                  <th style="text-align:center;">Status</th>
+                </tr>
+              </thead>
+              <tbody>${tableRowsHtml}</tbody>
+            </table>
+            <script>window.onload = function() { setTimeout(function() { window.print(); }, 150); };</script>
+          </body>
+        </html>
+      `);
+      printWin.document.close();
+    } catch (err) {
+      if (!printWin.closed) printWin.close();
+      alert(err.message || 'Failed to generate Unpaid List PDF.');
+    } finally {
+      setExportingUnpaidPdf(false);
+    }
   };
 
   // Handle Create Fee Invoice
@@ -917,24 +1246,381 @@ export default function InvoicesPage() {
           </div>
         </div>
 
+        {/* Action Toast */}
+        {actionToast && (
+          <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+              <span>{actionToast}</span>
+            </div>
+            <button onClick={() => setActionToast('')} className="text-emerald-700 hover:text-emerald-900">
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
         {/* Status Filter Tabs */}
         <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
           {STATUS_FILTERS.map((tab) => (
             <button
               key={tab.id}
               onClick={() => setSelectedStatusFilter(tab.id)}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all inline-flex items-center gap-1.5 ${
                 selectedStatusFilter === tab.id
                   ? 'bg-slate-900 text-white shadow-xs'
                   : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
               }`}
             >
-              {tab.label}
+              <span>{tab.label}</span>
+              {tab.id === 'PENDING_APPROVAL' && pendingSlips.length > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black leading-none">
+                  {pendingSlips.length}
+                </span>
+              )}
             </button>
           ))}
         </div>
 
-        {/* Invoices List Table */}
+        {/* VIEW A: PENDING BANK SLIP APPROVALS QUEUE */}
+        {selectedStatusFilter === 'PENDING_APPROVAL' ? (
+          <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+            {pendingSlipsLoading ? (
+              <div className="py-16 flex justify-center">
+                <div className="w-8 h-8 border-4 border-slate-900 border-t-[#FFD978] rounded-full animate-spin" />
+              </div>
+            ) : pendingSlips.length === 0 ? (
+              <div className="py-16 text-center text-slate-400 text-sm px-4">
+                <CheckCircle2 className="w-12 h-12 mx-auto text-emerald-300 mb-3" />
+                <p className="font-bold text-slate-700">All caught up! No pending bank slips awaiting approval.</p>
+                <p className="text-xs text-slate-400 mt-1">
+                  When students or parents upload payment slips, they will appear here for 1-click verification.
+                </p>
+              </div>
+            ) : (
+              <>
+                {/* Desktop Table */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        <th className="py-3 px-4">Student &amp; Class</th>
+                        <th className="py-3 px-4">Invoice</th>
+                        <th className="py-3 px-4">Claimed Amount</th>
+                        <th className="py-3 px-4">Method &amp; Ref</th>
+                        <th className="py-3 px-4">Slip</th>
+                        <th className="py-3 px-4 text-right">1-Click Review</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {pendingSlips.map((tx) => (
+                        <tr key={tx.id} className="hover:bg-slate-50/70">
+                          <td className="py-3.5 px-4">
+                            <p className="font-bold text-slate-900">{tx.student?.name || 'Student'}</p>
+                            <p className="text-[11px] text-slate-500">
+                              {tx.invoice?.className} •{' '}
+                              <span className="font-mono">{tx.student?.rollNo || tx.student?.admissionNumber || '—'}</span>
+                            </p>
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <p className="font-semibold text-slate-800">{tx.invoice?.title}</p>
+                            <p className="text-[11px] font-mono text-slate-400">#{tx.invoice?.invoiceNumber}</p>
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <p className="font-black text-slate-900">{formatMoney(tx.amount)}</p>
+                            <p className="text-[10px] text-slate-400">
+                              Bal: {formatMoney(tx.invoice?.remainingBalance)}
+                            </p>
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold text-[10px]">
+                              {tx.paymentMethod}
+                            </span>
+                            <p className="text-[11px] text-slate-500 mt-0.5">
+                              {tx.referenceNo ? `Ref: ${tx.referenceNo}` : new Date(tx.paymentDate).toLocaleDateString()}
+                            </p>
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <button
+                              type="button"
+                              onClick={() => openSlipReview(tx, false)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-[11px]"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              <span>Preview</span>
+                            </button>
+                          </td>
+                          <td className="py-3.5 px-4 text-right whitespace-nowrap space-x-1.5">
+                            <button
+                              type="button"
+                              disabled={reviewActionLoading}
+                              onClick={() => handleApproveSlip(tx)}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] disabled:opacity-50"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                              <span>Approve</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={reviewActionLoading}
+                              onClick={() => openSlipReview(tx, true)}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-[11px] disabled:opacity-50"
+                            >
+                              <XCircle className="w-3.5 h-3.5" />
+                              <span>Reject</span>
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Mobile Stacked Cards */}
+                <div className="md:hidden p-3 space-y-2.5">
+                  {pendingSlips.map((tx) => (
+                    <div
+                      key={tx.id}
+                      className="p-3.5 rounded-xl border border-slate-200 bg-white space-y-2.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-slate-900 truncate">
+                            {tx.student?.name || 'Student'}
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            {tx.invoice?.className} • {tx.invoice?.title}
+                          </p>
+                        </div>
+                        <span className="shrink-0 font-black text-xs text-slate-900">
+                          {formatMoney(tx.amount)}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                        <span>{tx.paymentMethod}{tx.referenceNo ? ` • Ref: ${tx.referenceNo}` : ''}</span>
+                        <span>{new Date(tx.paymentDate).toLocaleDateString()}</span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-1.5 pt-2 border-t border-slate-100">
+                        <button
+                          type="button"
+                          onClick={() => openSlipReview(tx, false)}
+                          className="py-1.5 rounded-lg bg-slate-100 text-slate-800 text-[11px] font-bold flex items-center justify-center gap-1"
+                        >
+                          <Eye className="w-3 h-3" /> Slip
+                        </button>
+                        <button
+                          type="button"
+                          disabled={reviewActionLoading}
+                          onClick={() => handleApproveSlip(tx)}
+                          className="py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-bold flex items-center justify-center gap-1"
+                        >
+                          <Check className="w-3 h-3" /> Approve
+                        </button>
+                        <button
+                          type="button"
+                          disabled={reviewActionLoading}
+                          onClick={() => openSlipReview(tx, true)}
+                          className="py-1.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-bold flex items-center justify-center gap-1"
+                        >
+                          <XCircle className="w-3 h-3" /> Reject
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        ) : selectedStatusFilter === 'NOT_UPLOADED_UNPAID' ? (
+          /* VIEW B: NOT UPLOADED / UNPAID STUDENTS FILTER & BRANDED PDF EXPORT */
+          <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden space-y-0">
+            {/* Unpaid Filter & Export Bar */}
+            <div className="p-4 sm:p-5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <select
+                  value={selectedClassFilter}
+                  onChange={(e) => setSelectedClassFilter(e.target.value)}
+                  className="px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-800 focus:outline-none focus:border-slate-900"
+                >
+                  <option value="">All Classes / Batches</option>
+                  {classes.map((c) => (
+                    <option key={c.id} value={String(c.id)}>
+                      {c.name} {c.section ? `(${c.section})` : ''}
+                    </option>
+                  ))}
+                </select>
+
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="month"
+                    value={unpaidMonth}
+                    onChange={(e) => setUnpaidMonth(e.target.value)}
+                    className="px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-800 focus:outline-none focus:border-slate-900"
+                    title="Filter by Billing Month"
+                  />
+                  {unpaidMonth && (
+                    <button
+                      type="button"
+                      onClick={() => setUnpaidMonth('')}
+                      className="text-xs text-slate-500 hover:text-slate-900 px-1.5"
+                      title="Clear month filter"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={!unpaidReport?.rows?.length}
+                  onClick={handleExportUnpaidCsv}
+                  className="px-3 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-bold flex items-center gap-1.5 disabled:opacity-40"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Export CSV</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={exportingUnpaidPdf || !unpaidReport?.rows?.length}
+                  onClick={handleExportUnpaidPdf}
+                  className="px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-40"
+                >
+                  <Printer className="w-3.5 h-3.5 text-[#FFD978]" />
+                  <span>{exportingUnpaidPdf ? 'Generating...' : 'Export Unpaid List (PDF)'}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Summary Strip */}
+            {unpaidReport && (
+              <div className="px-4 sm:px-5 py-3 bg-rose-50/60 border-b border-rose-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-rose-900">
+                  Pending Students: <strong>{unpaidReport.totalPendingStudents}</strong> ({unpaidReport.className} • {unpaidReport.periodLabel})
+                </span>
+                <span className="font-black text-rose-800">
+                  Total Outstanding: {formatMoney(unpaidReport.totalOutstandingAmount)}
+                </span>
+              </div>
+            )}
+
+            {unpaidLoading ? (
+              <div className="py-16 flex justify-center">
+                <div className="w-8 h-8 border-4 border-slate-900 border-t-[#FFD978] rounded-full animate-spin" />
+              </div>
+            ) : !unpaidReport?.rows || unpaidReport.rows.length === 0 ? (
+              <div className="py-16 text-center text-slate-400 text-sm px-4">
+                <CheckCircle2 className="w-12 h-12 mx-auto text-emerald-300 mb-3" />
+                <p className="font-bold text-slate-700">No unpaid or un-uploaded students found for this selection.</p>
+              </div>
+            ) : (
+              <>
+                {/* Desktop Table */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        <th className="py-3 px-4">Student Name</th>
+                        <th className="py-3 px-4">Roll / Adm No</th>
+                        <th className="py-3 px-4">Class / Batch</th>
+                        <th className="py-3 px-4">Phone / Parent Phone</th>
+                        <th className="py-3 px-4 text-right">Amount Due</th>
+                        <th className="py-3 px-4">Due Date</th>
+                        <th className="py-3 px-4 text-center">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {unpaidReport.rows.map((row) => (
+                        <tr key={row.rowKey} className="hover:bg-slate-50/70">
+                          <td className="py-3 px-4">
+                            <p className="font-bold text-slate-900">{row.studentName}</p>
+                            <p className="text-[10px] text-slate-400">{row.invoiceTitle}</p>
+                          </td>
+                          <td className="py-3 px-4 font-mono text-slate-600">{row.rollNo}</td>
+                          <td className="py-3 px-4 font-medium text-slate-700">{row.className}</td>
+                          <td className="py-3 px-4 text-slate-600">
+                            <p>{row.phone || '—'}</p>
+                            {row.parentPhone && (
+                              <p className="text-[10px] text-slate-400">Parent: {row.parentPhone}</p>
+                            )}
+                          </td>
+                          <td className="py-3 px-4 text-right font-black text-rose-700">
+                            {formatMoney(row.amountDue)}
+                          </td>
+                          <td className="py-3 px-4 text-slate-500 whitespace-nowrap">
+                            {row.dueDate ? new Date(row.dueDate).toLocaleDateString() : '—'}
+                          </td>
+                          <td className="py-3 px-4 text-center">
+                            <span
+                              className={`inline-block whitespace-nowrap px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                                row.statusLabel === 'Overdue'
+                                  ? 'bg-rose-100 text-rose-700'
+                                  : row.statusLabel === 'Partial'
+                                  ? 'bg-blue-100 text-blue-700'
+                                  : 'bg-amber-100 text-amber-800'
+                              }`}
+                            >
+                              {row.statusLabel}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Mobile Stacked Cards */}
+                <div className="md:hidden p-3 space-y-2.5">
+                  {unpaidReport.rows.map((row) => (
+                    <div
+                      key={row.rowKey}
+                      className="p-3.5 rounded-xl border border-slate-200 bg-white space-y-2"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-slate-900 truncate">{row.studentName}</p>
+                          <p className="text-[11px] text-slate-500">
+                            <span className="font-mono">{row.rollNo}</span> • {row.className}
+                          </p>
+                        </div>
+                        <span
+                          className={`shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            row.statusLabel === 'Overdue'
+                              ? 'bg-rose-100 text-rose-700'
+                              : row.statusLabel === 'Partial'
+                              ? 'bg-blue-100 text-blue-700'
+                              : 'bg-amber-100 text-amber-800'
+                          }`}
+                        >
+                          {row.statusLabel}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
+                        <span className="font-black text-rose-700">Due: {formatMoney(row.amountDue)}</span>
+                        <span className="text-[11px] text-slate-500">
+                          {row.dueDate ? `Due ${new Date(row.dueDate).toLocaleDateString()}` : 'No due date'}
+                        </span>
+                      </div>
+                      {(row.phone || row.parentPhone) && (
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-600">
+                          {row.phone && (
+                            <span className="inline-flex items-center gap-1">
+                              <Phone className="w-3 h-3 text-slate-400" /> {row.phone}
+                            </span>
+                          )}
+                          {row.parentPhone && (
+                            <span className="text-slate-500">Parent: {row.parentPhone}</span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        ) : (
+        /* VIEW C: STANDARD INVOICES LIST TABLE + MOBILE STACKED CARDS */
         <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
           {loading ? (
             <div className="py-16 flex justify-center">
@@ -947,94 +1633,314 @@ export default function InvoicesPage() {
               <p className="text-xs text-slate-400 mt-1">Adjust your filters or issue a new fee invoice.</p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-slate-50/75 border-b border-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    <th className="py-3 px-6">Invoice No & Title</th>
-                    <th className="py-3 px-6">Student</th>
-                    <th className="py-3 px-6">Total Amount</th>
-                    <th className="py-3 px-6">Paid / Balance</th>
-                    <th className="py-3 px-6">Due Date</th>
-                    <th className="py-3 px-6">Status</th>
-                    <th className="py-3 px-6 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-sm">
-                  {invoices.map((inv) => (
-                    <tr key={inv.id} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="py-4 px-6">
-                        <p className="font-bold text-slate-900">{inv.title}</p>
-                        <span className="font-mono text-xs text-slate-400">{inv.invoiceNumber}</span>
-                      </td>
-
-                      <td className="py-4 px-6">
-                        <p className="font-semibold text-slate-800">{inv.student?.name || 'Student'}</p>
-                        <p className="text-xs text-slate-400 font-mono">{inv.student?.admissionNumber || inv.student?.rollNo || '-'}</p>
-                      </td>
-
-                      <td className="py-4 px-6 font-bold text-slate-900">
-                        {formatMoney(inv.totalAmount)}
-                      </td>
-
-                      <td className="py-4 px-6">
-                        <p className="text-xs font-bold text-emerald-700">Paid: {formatMoney(inv.paidAmount || 0)}</p>
-                        <p className="text-xs font-semibold text-slate-500">Bal: {formatMoney(inv.balance || 0)}</p>
-                      </td>
-
-                      <td className="py-4 px-6 text-xs text-slate-500">
-                        {new Date(inv.dueDate).toLocaleDateString()}
-                      </td>
-
-                      <td className="py-4 px-6">
-                        <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full uppercase tracking-wider ${
-                          (inv.computedStatus || inv.status) === 'PAID'
-                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                            : (inv.computedStatus || inv.status) === 'PARTIALLY_PAID'
-                            ? 'bg-blue-50 text-blue-700 border border-blue-200'
-                            : (inv.computedStatus || inv.status) === 'OVERDUE'
-                            ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                            : 'bg-amber-50 text-amber-800 border border-amber-200'
-                        }`}>
-                          {inv.computedStatus || inv.status}
-                        </span>
-                      </td>
-
-                      <td className="py-4 px-6 text-right space-x-2 whitespace-nowrap">
-                        {(inv.balance > 0 || (inv.computedStatus || inv.status) !== 'PAID') && (
-                          <button
-                            onClick={() => {
-                              setPaymentModalInvoice(inv);
-                              setPaymentForm({
-                                amount: inv.balance ? inv.balance.toString() : '',
-                                paymentMethodId: paymentMethods[0]?.id || '',
-                                paymentMethodName: paymentMethods[0]?.name || 'Cash',
-                                paymentDate: new Date().toISOString().split('T')[0],
-                                remarks: '',
-                              });
-                            }}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition-colors"
-                          >
-                            <DollarSign className="w-3.5 h-3.5" />
-                            <span>Record Payment</span>
-                          </button>
-                        )}
-
-                        <button
-                          onClick={() => setPreviewInvoice(inv)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors"
-                        >
-                          <FileText className="w-3.5 h-3.5" />
-                          <span>View / Print</span>
-                        </button>
-                      </td>
+            <>
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50/75 border-b border-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      <th className="py-3 px-6">Invoice No &amp; Title</th>
+                      <th className="py-3 px-6">Student</th>
+                      <th className="py-3 px-6">Total Amount</th>
+                      <th className="py-3 px-6">Paid / Balance</th>
+                      <th className="py-3 px-6">Due Date</th>
+                      <th className="py-3 px-6">Status</th>
+                      <th className="py-3 px-6 text-right">Actions</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-sm">
+                    {invoices.map((inv) => (
+                      <tr key={inv.id} className="hover:bg-slate-50/80 transition-colors">
+                        <td className="py-4 px-6">
+                          <p className="font-bold text-slate-900">{inv.title}</p>
+                          <span className="font-mono text-xs text-slate-400">{inv.invoiceNumber}</span>
+                        </td>
+
+                        <td className="py-4 px-6">
+                          <p className="font-semibold text-slate-800">{inv.student?.name || 'Student'}</p>
+                          <p className="text-xs text-slate-400 font-mono">{inv.student?.admissionNumber || inv.student?.rollNo || '-'}</p>
+                        </td>
+
+                        <td className="py-4 px-6 font-bold text-slate-900">
+                          {formatMoney(inv.totalAmount)}
+                        </td>
+
+                        <td className="py-4 px-6">
+                          <p className="text-xs font-bold text-emerald-700">Paid: {formatMoney(inv.paidAmount || 0)}</p>
+                          <p className="text-xs font-semibold text-slate-500">Bal: {formatMoney(inv.balance || 0)}</p>
+                        </td>
+
+                        <td className="py-4 px-6 text-xs text-slate-500">
+                          {new Date(inv.dueDate).toLocaleDateString()}
+                        </td>
+
+                        <td className="py-4 px-6">
+                          <div className="flex flex-col items-start gap-1">
+                            <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full uppercase tracking-wider ${
+                              (inv.computedStatus || inv.status) === 'PAID'
+                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                : (inv.computedStatus || inv.status) === 'PARTIALLY_PAID'
+                                ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                                : (inv.computedStatus || inv.status) === 'OVERDUE'
+                                ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                : 'bg-amber-50 text-amber-800 border border-amber-200'
+                            }`}>
+                              {inv.computedStatus || inv.status}
+                            </span>
+                            {inv.hasPendingSlip && (
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-200">
+                                Slip Pending
+                              </span>
+                            )}
+                          </div>
+                        </td>
+
+                        <td className="py-4 px-6 text-right space-x-2 whitespace-nowrap">
+                          {(inv.balance > 0 || (inv.computedStatus || inv.status) !== 'PAID') && (
+                            <button
+                              onClick={() => {
+                                setPaymentModalInvoice(inv);
+                                setPaymentForm({
+                                  amount: inv.balance ? inv.balance.toString() : '',
+                                  paymentMethodId: paymentMethods[0]?.id || '',
+                                  paymentMethodName: paymentMethods[0]?.name || 'Cash',
+                                  paymentDate: new Date().toISOString().split('T')[0],
+                                  remarks: '',
+                                });
+                              }}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition-colors"
+                            >
+                              <DollarSign className="w-3.5 h-3.5" />
+                              <span>Record Payment</span>
+                            </button>
+                          )}
+
+                          <button
+                            onClick={() => setPreviewInvoice(inv)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors"
+                          >
+                            <FileText className="w-3.5 h-3.5" />
+                            <span>View / Print</span>
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Mobile Stacked Cards */}
+              <div className="md:hidden p-3 space-y-2.5">
+                {invoices.map((inv) => (
+                  <div
+                    key={inv.id}
+                    className="p-3.5 rounded-xl border border-slate-200 bg-white space-y-2"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-900 truncate">{inv.student?.name || 'Student'}</p>
+                        <p className="text-[11px] text-slate-500 truncate">{inv.title} • #{inv.invoiceNumber}</p>
+                      </div>
+                      <span className={`shrink-0 whitespace-nowrap text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${
+                        (inv.computedStatus || inv.status) === 'PAID'
+                          ? 'bg-emerald-100 text-emerald-700'
+                          : (inv.computedStatus || inv.status) === 'OVERDUE'
+                          ? 'bg-rose-100 text-rose-700'
+                          : 'bg-amber-100 text-amber-800'
+                      }`}>
+                        {inv.computedStatus || inv.status}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-xs pt-1.5 border-t border-slate-100">
+                      <span className="font-bold text-slate-900">{formatMoney(inv.totalAmount)}</span>
+                      <span className="text-[11px] text-slate-500">Bal: {formatMoney(inv.balance || 0)}</span>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1">
+                      {(inv.balance > 0 || (inv.computedStatus || inv.status) !== 'PAID') && (
+                        <button
+                          onClick={() => {
+                            setPaymentModalInvoice(inv);
+                            setPaymentForm({
+                              amount: inv.balance ? inv.balance.toString() : '',
+                              paymentMethodId: paymentMethods[0]?.id || '',
+                              paymentMethodName: paymentMethods[0]?.name || 'Cash',
+                              paymentDate: new Date().toISOString().split('T')[0],
+                              remarks: '',
+                            });
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-bold"
+                        >
+                          Record Payment
+                        </button>
+                      )}
+                      <button
+                        onClick={() => setPreviewInvoice(inv)}
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold"
+                      >
+                        View / Print
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
           )}
         </div>
+        )}
+
+        {/* SLIP PREVIEW & VERIFY / REJECT MODAL */}
+        {reviewSlip && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 overflow-hidden">
+            <div className="relative w-full max-w-2xl max-h-[90vh] flex flex-col bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden">
+              <div className="shrink-0 px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-white">
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-bold text-slate-900 truncate">
+                    Review Payment Slip — {reviewSlip.student?.name}
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    {reviewSlip.invoice?.title} (#{reviewSlip.invoice?.invoiceNumber}) • {reviewSlip.paymentMethod}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setReviewSlip(null)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-4">
+                {/* Slip Image / PDF Preview */}
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 min-h-[200px] flex items-center justify-center">
+                  {reviewSlipLoading ? (
+                    <div className="w-7 h-7 border-4 border-slate-900 border-t-[#FFD978] rounded-full animate-spin" />
+                  ) : reviewSlipBlobUrl ? (
+                    reviewSlip.receiptFile?.toLowerCase().endsWith('.pdf') ? (
+                      <div className="w-full space-y-2">
+                        <iframe
+                          src={reviewSlipBlobUrl}
+                          title="Bank Slip PDF"
+                          className="w-full h-72 rounded-lg border border-slate-200 bg-white"
+                        />
+                        <a
+                          href={reviewSlipBlobUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-700 hover:underline"
+                        >
+                          Open PDF in New Tab
+                        </a>
+                      </div>
+                    ) : (
+                      <img
+                        src={reviewSlipBlobUrl}
+                        alt="Uploaded Bank Slip"
+                        className="max-h-80 w-auto object-contain rounded-lg"
+                      />
+                    )
+                  ) : (
+                    <p className="text-xs text-slate-400">Slip preview unavailable.</p>
+                  )}
+                </div>
+
+                {/* Details & Verified Amount Confirmation */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-slate-400 block">Claimed Amount</span>
+                    <span className="font-black text-slate-900">{formatMoney(reviewSlip.amount)}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-slate-400 block">Invoice Remaining Balance</span>
+                    <span className="font-bold text-slate-800">{formatMoney(reviewSlip.invoice?.remainingBalance)}</span>
+                  </div>
+                  {reviewSlip.remarks && (
+                    <div className="sm:col-span-2">
+                      <span className="text-[10px] font-bold uppercase text-slate-400 block">Reference / Student Note</span>
+                      <span className="text-slate-700">{reviewSlip.remarks}</span>
+                    </div>
+                  )}
+                </div>
+
+                {!showRejectBox ? (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Confirm / Adjust Verified Amount *
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="1"
+                      value={verifiedAmountInput}
+                      onChange={(e) => setVerifiedAmountInput(e.target.value)}
+                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-bold text-slate-900 focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <label className="block text-xs font-semibold text-rose-700 mb-1">
+                      Rejection Reason (shown to student) *
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Blurry bank slip, amount does not match, please re-upload"
+                      value={rejectReasonInput}
+                      onChange={(e) => setRejectReasonInput(e.target.value)}
+                      className="w-full px-3 py-2 bg-white border border-rose-300 rounded-lg text-xs text-slate-900 focus:outline-none focus:border-rose-600 focus:ring-1 focus:ring-rose-600"
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="shrink-0 px-5 py-3.5 border-t border-slate-100 bg-white flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setReviewSlip(null)}
+                  className="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold"
+                >
+                  Cancel
+                </button>
+                {!showRejectBox ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setShowRejectBox(true)}
+                      className="px-4 py-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold"
+                    >
+                      Reject Slip
+                    </button>
+                    <button
+                      type="button"
+                      disabled={reviewActionLoading}
+                      onClick={() => handleApproveSlip(reviewSlip, verifiedAmountInput)}
+                      className="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-50 flex items-center gap-1.5"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      <span>{reviewActionLoading ? 'Approving...' : 'Approve & Mark Paid'}</span>
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setShowRejectBox(false)}
+                      className="px-4 py-2 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold"
+                    >
+                      Back to Approve
+                    </button>
+                    <button
+                      type="button"
+                      disabled={reviewActionLoading}
+                      onClick={() => handleRejectSlip(reviewSlip, rejectReasonInput)}
+                      className="px-5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold disabled:opacity-50"
+                    >
+                      {reviewActionLoading ? 'Rejecting...' : 'Confirm Rejection'}
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* CREATE INVOICE MODAL */}

@@ -8,20 +8,35 @@ import {
   verifyTransaction,
   rejectTransaction,
   getPaymentMethods,
+  getMyInvoices,
+  submitPaymentSlip,
+  getPendingTransactions,
+  getTransactionReceiptFile,
+  getUnpaidStudentsReport,
 } from '../controllers/fee.controller.js';
 import { authenticate } from '../middleware/auth.middleware.js';
 import { tenantMiddleware } from '../middleware/tenant.middleware.js';
 import { requireInstituteAdmin } from '../middleware/role.middleware.js';
 import { requireFeature } from '../middleware/subscription.middleware.js';
+import { uploadReceipt } from '../middleware/upload.middleware.js';
 
 const router = Router();
 
 // Base middleware for all invoice/fee routes: Auth + Tenant Isolation + Subscription Feature Guard
 router.use(authenticate, tenantMiddleware, requireFeature('INVOICES'));
 
-// Analytics Endpoint
+// Analytics & Unpaid Students Report
 router.get('/analytics', requireInstituteAdmin, getAnalytics);
 router.get('/invoices/analytics', requireInstituteAdmin, getAnalytics);
+router.get('/unpaid-students', requireInstituteAdmin, getUnpaidStudentsReport);
+
+// Student / Parent Self-Service Invoices & Bank Slip Upload
+router.get('/my-invoices', getMyInvoices);
+router.post('/invoices/:id/submit-slip', uploadReceipt.single('receipt'), submitPaymentSlip);
+
+// Admin Pending Approvals Queue & Protected Slip Preview
+router.get('/transactions/pending', requireInstituteAdmin, getPendingTransactions);
+router.get('/transactions/:transactionId/receipt', getTransactionReceiptFile);
 
 // Invoices CRUD & Details
 router.get('/invoices', getInvoices);

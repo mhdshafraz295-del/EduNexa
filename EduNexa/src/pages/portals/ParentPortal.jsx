@@ -15,6 +15,7 @@ import InstituteGalleryViewer from '../../components/gallery/InstituteGalleryVie
 import MessagingWorkspace from '../../components/messaging/MessagingWorkspace';
 import PlatformAboutViewer from '../../components/cms/PlatformAboutViewer';
 import RecipientPollsTab from '../../components/common/RecipientPollsTab';
+import PortalFeeSlipsTab from '../../components/fees/PortalFeeSlipsTab';
 import MobileBottomNav from '../../components/common/MobileBottomNav';
 import {
  AnalyticsCard,
@@ -1312,37 +1313,16 @@ export default function ParentPortal() {
  </div>
  )}
 
- {/* 4. INVOICES TAB */}
+ {/* 4. INVOICES & BANK SLIPS TAB */}
  {activeTab === 'invoices' && (
- <GlassCard padding="p-6 md:p-8" className="space-y-4">
- <div className="pb-3 border-b border-slate-100">
- <h3 className="text-base font-black text-slate-900">Child's Fee Invoices</h3>
- <p className="text-xs text-slate-400">Tuition and fee statements issued for {activeChild.name}.</p>
- </div>
-
- {invoices.length === 0 ? (
- <EmptyState
- icon={Receipt}
- title="No Fee Invoices"
- description="There are no fee invoices on record for this student."
+ hasFeature('INVOICES') ? (
+ <PortalFeeSlipsTab
+ studentId={activeChild?.id}
+ studentName={activeChild?.name}
  />
  ) : (
- <div className="divide-y divide-slate-100 border border-slate-200 rounded-2xl overflow-hidden">
- {invoices.map((inv) => (
- <div key={inv.id} className="p-4 flex items-center justify-between hover:bg-slate-50/80">
- <div>
- <p className="font-bold text-slate-900 text-sm">{inv.title}</p>
- <p className="text-xs font-mono text-slate-400 mt-0.5">Invoice #{inv.invoiceNumber}</p>
- </div>
- <div className="text-right">
- <p className="font-bold text-slate-900 text-sm">${inv.totalAmount?.toFixed(2)}</p>
- <StatusBadge status={inv.status} />
- </div>
- </div>
- ))}
- </div>
- )}
- </GlassCard>
+ <LockedFeaturePage featureCode="INVOICES" featureName="Fees & Payment Slips" />
+ )
  )}
 
  {/* 5. PARENT PROFILE TAB */}
