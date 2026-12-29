@@ -41,6 +41,14 @@ export default function MobileBottomNav({
   const overflowTabs = showMoreButton ? remainingTabs : [];
   const isOverflowActive = overflowTabs.some((t) => t.key === activeTab);
 
+  // Sum unread/badge counts across all overflow tabs inside "More"
+  const moreUnreadCount = overflowTabs.reduce((sum, t) => {
+    const numericBadge = Number(t.badge) || 0;
+    if (numericBadge > 0) return sum + numericBadge;
+    if (t.hasUnread) return sum + 1;
+    return sum;
+  }, 0);
+
   const handleSelect = (key) => {
     setMoreOpen(false);
     setInstallTip('');
@@ -64,9 +72,9 @@ export default function MobileBottomNav({
       {/* Fixed Bottom Navigation Bar */}
       <nav
         aria-label="Mobile Navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 border-t border-slate-200 px-2 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 border-t border-slate-200 px-1.5 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
       >
-        <div className="flex items-center justify-around gap-1 max-w-lg mx-auto">
+        <div className="flex items-center justify-around gap-0.5 max-w-lg mx-auto">
           {barTabs.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.key;
@@ -75,7 +83,7 @@ export default function MobileBottomNav({
                 key={tab.key}
                 type="button"
                 onClick={() => handleSelect(tab.key)}
-                className={`relative flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 py-1.5 px-1.5 rounded-xl transition-all duration-150 ease-out active:scale-[0.96] cursor-pointer ${
+                className={`relative flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 py-1.5 px-0.5 rounded-xl transition-all duration-150 ease-out active:scale-[0.96] cursor-pointer ${
                   isActive
                     ? 'bg-amber-100/90 text-slate-900'
                     : 'text-slate-500 hover:text-slate-800'
@@ -88,13 +96,13 @@ export default function MobileBottomNav({
                     }`}
                   />
                   {tab.badge > 0 && (
-                    <span className="absolute -top-1 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-slate-950 text-[10px] font-bold flex items-center justify-center leading-none">
+                    <span className="absolute -top-1 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center leading-none">
                       {tab.badge > 99 ? '99+' : tab.badge}
                     </span>
                   )}
                 </div>
                 <span
-                  className={`text-[11px] leading-tight truncate max-w-full ${
+                  className={`text-[10px] leading-tight whitespace-nowrap ${
                     isActive ? 'font-semibold text-slate-900' : 'font-medium text-slate-500'
                   }`}
                 >
@@ -111,19 +119,26 @@ export default function MobileBottomNav({
             <button
               type="button"
               onClick={() => setMoreOpen(true)}
-              className={`relative flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 py-1.5 px-1.5 rounded-xl transition-all duration-150 ease-out active:scale-[0.96] cursor-pointer ${
+              className={`relative flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 py-1.5 px-0.5 rounded-xl transition-all duration-150 ease-out active:scale-[0.96] cursor-pointer ${
                 isOverflowActive || moreOpen
                   ? 'bg-amber-100/90 text-slate-900'
                   : 'text-slate-500 hover:text-slate-800'
               }`}
             >
-              <MoreHorizontal
-                className={`w-5 h-5 ${
-                  isOverflowActive || moreOpen ? 'text-slate-900 stroke-[2.25]' : 'text-slate-500'
-                }`}
-              />
+              <div className="relative">
+                <MoreHorizontal
+                  className={`w-5 h-5 ${
+                    isOverflowActive || moreOpen ? 'text-slate-900 stroke-[2.25]' : 'text-slate-500'
+                  }`}
+                />
+                {moreUnreadCount > 0 && (
+                  <span className="absolute -top-1 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center leading-none">
+                    {moreUnreadCount > 99 ? '99+' : moreUnreadCount}
+                  </span>
+                )}
+              </div>
               <span
-                className={`text-[11px] leading-tight ${
+                className={`text-[10px] leading-tight whitespace-nowrap ${
                   isOverflowActive || moreOpen
                     ? 'font-semibold text-slate-900'
                     : 'font-medium text-slate-500'
@@ -205,12 +220,17 @@ export default function MobileBottomNav({
                 {overflowTabs.map((tab) => {
                   const Icon = tab.icon;
                   const isActive = activeTab === tab.key;
+                  const badgeCount = Number(tab.badge) || 0;
+                  const cleanLabel =
+                    badgeCount > 0
+                      ? tab.label.replace(/\s*\(\d+\)$/, '')
+                      : tab.label;
                   return (
                     <button
                       key={tab.key}
                       type="button"
                       onClick={() => handleSelect(tab.key)}
-                      className={`flex items-center gap-2.5 p-3 rounded-xl border text-left transition-all duration-150 ease-out active:scale-[0.98] cursor-pointer ${
+                      className={`flex items-center gap-2 p-3 rounded-xl border text-left transition-all duration-150 ease-out active:scale-[0.98] cursor-pointer ${
                         isActive
                           ? 'bg-amber-50 border-amber-300 text-slate-900 font-semibold'
                           : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 font-medium'
@@ -225,7 +245,12 @@ export default function MobileBottomNav({
                       >
                         <Icon className="w-4 h-4" />
                       </div>
-                      <span className="text-xs leading-snug truncate flex-1">{tab.label}</span>
+                      <span className="text-xs leading-snug truncate flex-1">{cleanLabel}</span>
+                      {badgeCount > 0 && (
+                        <span className="min-w-[18px] h-[18px] px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center leading-none shrink-0">
+                          {badgeCount > 99 ? '99+' : badgeCount}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
