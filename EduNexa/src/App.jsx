@@ -5,6 +5,7 @@ import { SubscriptionProvider } from './context/SubscriptionContext';
 import ProtectedRoute from './components/guards/ProtectedRoute';
 import SubscriptionGuard from './components/guards/SubscriptionGuard';
 import FeatureGuard from './components/guards/FeatureGuard';
+import PwaInstallPrompt from './components/common/PwaInstallPrompt';
 
 // Dynamic Public Landing Page & Super Admin Landing CMS (Lazy Loaded)
 const LandingPage = lazy(() => import('./pages/public/LandingPage'));
@@ -325,6 +326,7 @@ export default function App() {
 
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          <PwaInstallPrompt />
         </Router>
       </SubscriptionProvider>
     </AuthProvider>
