@@ -646,22 +646,23 @@ export default function PollsManagementPage() {
 
       {/* Create / Edit Poll Modal */}
       {showCreateModal && (
-        <div className="fixed inset-0 bg-slate-900/60 flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <div className="bg-white rounded-xl max-w-2xl w-full p-6 md:p-8 space-y-6 shadow-md border border-slate-200 my-8">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-              <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-                <Vote className="w-5 h-5 text-amber-500" />
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 overflow-hidden">
+          <div className="relative w-full max-w-2xl max-h-[90vh] flex flex-col bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden">
+            <div className="shrink-0 px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-white">
+              <h2 className="text-lg font-semibold text-slate-900 tracking-tight flex items-center gap-2">
+                <Vote className="w-5 h-5 text-amber-600" />
                 {editingPollId ? 'Edit Poll Configuration' : 'Create New Interactive Poll'}
               </h2>
               <button
+                type="button"
                 onClick={() => setShowCreateModal(false)}
-                className="text-slate-400 hover:text-slate-600"
+                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="space-y-4 max-h-[70vh] overflow-y-auto pr-1">
+            <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5 space-y-4">
               {/* Title */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
@@ -863,11 +864,11 @@ export default function PollsManagementPage() {
             </div>
 
             {/* Modal Actions */}
-            <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
+            <div className="shrink-0 px-6 py-4 border-t border-slate-100 bg-white flex flex-wrap items-center justify-end gap-3">
               <button
                 type="button"
                 onClick={() => setShowCreateModal(false)}
-                className="px-4 py-2.5 text-sm font-semibold text-slate-600 hover:text-slate-800"
+                className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors cursor-pointer"
               >
                 Cancel
               </button>
@@ -876,7 +877,7 @@ export default function PollsManagementPage() {
                 type="button"
                 disabled={submitting}
                 onClick={() => handleSubmitPoll(false)}
-                className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-900 text-sm font-semibold rounded-xl transition-all disabled:opacity-50 cursor-pointer"
+                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold rounded-lg transition-colors disabled:opacity-50 cursor-pointer"
               >
                 Save as Draft
               </button>
@@ -885,7 +886,7 @@ export default function PollsManagementPage() {
                 type="button"
                 disabled={submitting}
                 onClick={() => handleSubmitPoll(true)}
-                className="px-6 py-2.5 bg-slate-900 hover:bg-slate-800 text-[#FFD978] text-sm font-bold rounded-xl shadow-xs transition-all disabled:opacity-50 cursor-pointer"
+                className="px-5 py-2 bg-slate-900 hover:bg-slate-800 text-[#FFD978] text-xs font-semibold rounded-lg transition-all duration-150 ease-out active:scale-[0.98] disabled:opacity-50 cursor-pointer"
               >
                 {submitting ? 'Publishing...' : 'Publish Poll'}
               </button>
@@ -896,24 +897,27 @@ export default function PollsManagementPage() {
 
       {/* Analytics Modal */}
       {showAnalyticsModal && selectedPollAnalytics && (
-        <div className="fixed inset-0 bg-slate-900/60 flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <div className="bg-white rounded-xl max-w-2xl w-full p-6 md:p-8 space-y-6 shadow-md border border-slate-200">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 overflow-hidden">
+          <div className="relative w-full max-w-2xl max-h-[90vh] flex flex-col bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden">
+            <div className="shrink-0 px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-white">
               <div>
-                <span className="text-[10px] font-extrabold px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded-md uppercase">
+                <span className="text-[10px] font-semibold px-2 py-0.5 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-md uppercase">
                   {selectedPollAnalytics.status}
                 </span>
-                <h2 className="text-lg font-bold text-slate-900 mt-1">
+                <h2 className="text-lg font-semibold text-slate-900 tracking-tight mt-1">
                   {selectedPollAnalytics.title}
                 </h2>
               </div>
               <button
+                type="button"
                 onClick={() => setShowAnalyticsModal(false)}
-                className="text-slate-400 hover:text-slate-600"
+                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
+
+            <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5">
 
             {analyticsLoading ? (
               <div className="py-8 text-center">
@@ -985,10 +989,13 @@ export default function PollsManagementPage() {
               </div>
             )}
 
-            <div className="flex justify-end pt-3 border-t border-slate-100">
+            </div>
+
+            <div className="shrink-0 px-6 py-4 border-t border-slate-100 bg-white flex flex-wrap items-center justify-end gap-3">
               <button
+                type="button"
                 onClick={() => setShowAnalyticsModal(false)}
-                className="px-5 py-2 bg-slate-900 text-[#FFD978] font-semibold text-xs rounded-xl cursor-pointer"
+                className="px-5 py-2 bg-slate-900 text-[#FFD978] font-semibold text-xs rounded-lg cursor-pointer"
               >
                 Close Analytics
               </button>
@@ -999,27 +1006,28 @@ export default function PollsManagementPage() {
 
       {/* Delete / Archive Confirmation Modal */}
       {pollToDelete && (
-        <div className="fixed inset-0 bg-slate-900/60 flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <div className="bg-white rounded-xl max-w-md w-full p-6 space-y-5 shadow-md border border-slate-200 animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 overflow-hidden">
+          <div className="relative w-full max-w-md max-h-[90vh] flex flex-col bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden">
+            <div className="shrink-0 px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-white">
               <div className="flex items-center gap-2 text-rose-600">
-                <div className="p-2 bg-rose-50 border border-rose-200 rounded-xl">
-                  <Trash2 className="w-5 h-5" />
+                <div className="p-2 bg-rose-50 border border-rose-200 rounded-lg">
+                  <Trash2 className="w-4 h-4" />
                 </div>
-                <h3 className="text-base font-bold text-slate-900">
+                <h3 className="text-base font-semibold text-slate-900 tracking-tight">
                   {(pollToDelete.totalVotes || 0) > 0 ? 'Archive Poll' : 'Delete Poll'}
                 </h3>
               </div>
               <button
+                type="button"
                 onClick={() => setPollToDelete(null)}
                 disabled={isDeleting}
-                className="text-slate-400 hover:text-slate-600 cursor-pointer disabled:opacity-50"
+                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer disabled:opacity-50"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="space-y-3 text-sm text-slate-600">
+            <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5 space-y-3 text-sm text-slate-600">
               <p className="font-semibold text-slate-900">
                 "{pollToDelete.title}"
               </p>
@@ -1041,7 +1049,7 @@ export default function PollsManagementPage() {
               )}
             </div>
 
-            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
+            <div className="shrink-0 px-6 py-4 border-t border-slate-100 bg-white flex flex-wrap items-center justify-end gap-3">
               <button
                 type="button"
                 disabled={isDeleting}

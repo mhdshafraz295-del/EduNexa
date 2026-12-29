@@ -383,24 +383,25 @@ export default function ParentsPage() {
 
       {/* Register Parent Modal */}
       {isRegisterModalOpen && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-lg rounded-xl shadow-md border border-slate-100 overflow-hidden max-h-[90vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
-            <div className="px-6 py-5 bg-slate-900 text-white flex items-center justify-between shrink-0">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 overflow-hidden">
+          <div className="relative w-full max-w-lg max-h-[90vh] flex flex-col bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden">
+            <div className="shrink-0 px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-white">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[#FFD978] text-slate-900 flex items-center justify-center font-bold">
-                  <UserPlus className="w-5 h-5" />
+                <div className="w-9 h-9 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center">
+                  <UserPlus className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-bold">Register Parent / Guardian</h3>
-                  <p className="text-xs text-slate-400">Scoped strictly to your institute</p>
+                  <h3 className="text-base font-semibold text-slate-900 tracking-tight">Register Parent / Guardian</h3>
+                  <p className="text-xs text-slate-500">Scoped strictly to your institute</p>
                 </div>
               </div>
-              <button onClick={() => setIsRegisterModalOpen(false)} className="text-slate-400 hover:text-white">
+              <button type="button" onClick={() => setIsRegisterModalOpen(false)} className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleCreateParent} className="p-6 space-y-4 overflow-y-auto">
+            <form onSubmit={handleCreateParent} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+              <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5 space-y-4">
               {formError && (
                 <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs font-medium flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0" />
@@ -485,18 +486,20 @@ export default function ParentsPage() {
                 </select>
               </div>
 
-              <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
+              </div>
+
+              <div className="shrink-0 px-6 py-4 border-t border-slate-100 bg-white flex flex-wrap items-center justify-end gap-3">
                 <button
                   type="button"
                   onClick={() => setIsRegisterModalOpen(false)}
-                  className="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 text-xs font-semibold"
+                  className="px-4 py-2 rounded-lg text-slate-600 hover:bg-slate-100 border border-slate-200 text-xs font-semibold cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={formLoading}
-                  className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-xs"
+                  className="px-5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs cursor-pointer"
                 >
                   {formLoading ? 'Registering...' : 'Register Parent Account'}
                 </button>
@@ -508,16 +511,17 @@ export default function ParentsPage() {
 
       {/* Edit Parent Modal */}
       {editingParent && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-md rounded-xl shadow-md border border-slate-100 overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-200">
-            <div className="px-6 py-5 bg-slate-900 text-white flex items-center justify-between shrink-0">
-              <h3 className="text-lg font-bold">Edit Parent Profile</h3>
-              <button onClick={() => setEditingParent(null)} className="text-slate-400 hover:text-white">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 overflow-hidden">
+          <div className="relative w-full max-w-md max-h-[90vh] flex flex-col bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden">
+            <div className="shrink-0 px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-white">
+              <h3 className="text-base font-semibold text-slate-900 tracking-tight">Edit Parent Profile</h3>
+              <button type="button" onClick={() => setEditingParent(null)} className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleUpdateParent} className="p-6 space-y-4">
+            <form onSubmit={handleUpdateParent} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+              <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5 space-y-4">
               {formError && (
                 <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs font-medium flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0" />
@@ -556,18 +560,20 @@ export default function ParentsPage() {
                 />
               </div>
 
-              <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
+              </div>
+
+              <div className="shrink-0 px-6 py-4 border-t border-slate-100 bg-white flex flex-wrap items-center justify-end gap-3">
                 <button
                   type="button"
                   onClick={() => setEditingParent(null)}
-                  className="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 text-xs font-semibold"
+                  className="px-4 py-2 rounded-lg text-slate-600 hover:bg-slate-100 border border-slate-200 text-xs font-semibold cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={formLoading}
-                  className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-xs"
+                  className="px-5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs cursor-pointer"
                 >
                   {formLoading ? 'Saving...' : 'Save Changes'}
                 </button>
@@ -579,19 +585,20 @@ export default function ParentsPage() {
 
       {/* Link Student Modal */}
       {isLinkModalOpen && selectedParentForLink && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-md rounded-xl shadow-md border border-slate-100 overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-200">
-            <div className="px-6 py-5 bg-slate-900 text-white flex items-center justify-between shrink-0">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 overflow-hidden">
+          <div className="relative w-full max-w-md max-h-[90vh] flex flex-col bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden">
+            <div className="shrink-0 px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-white">
               <div>
-                <h3 className="text-lg font-bold">Link Student to Parent</h3>
-                <p className="text-xs text-slate-400">Parent: {selectedParentForLink.name}</p>
+                <h3 className="text-base font-semibold text-slate-900 tracking-tight">Link Student to Parent</h3>
+                <p className="text-xs text-slate-500">Parent: {selectedParentForLink.name}</p>
               </div>
-              <button onClick={() => setIsLinkModalOpen(false)} className="text-slate-400 hover:text-white">
+              <button type="button" onClick={() => setIsLinkModalOpen(false)} className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleLinkStudent} className="p-6 space-y-4">
+            <form onSubmit={handleLinkStudent} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+              <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5 space-y-4">
               {linkError && (
                 <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs font-medium flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0" />
@@ -630,11 +637,13 @@ export default function ParentsPage() {
                 </select>
               </div>
 
-              <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
+              </div>
+
+              <div className="shrink-0 px-6 py-4 border-t border-slate-100 bg-white flex flex-wrap items-center justify-end gap-3">
                 <button
                   type="button"
                   onClick={() => setIsLinkModalOpen(false)}
-                  className="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 text-xs font-semibold"
+                  className="px-4 py-2 rounded-lg text-slate-600 hover:bg-slate-100 border border-slate-200 text-xs font-semibold cursor-pointer"
                 >
                   Cancel
                 </button>

@@ -897,7 +897,7 @@ export default function ExamsPage() {
           Modal: Create / Edit Live Exam
       ------------------------------------------------------------- */}
       {createModalOpen && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 overflow-hidden">
           <div className="bg-white w-full max-w-3xl rounded-xl shadow-md border border-slate-100 overflow-hidden max-h-[92vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
             {/* Modal Header */}
             <div className="px-6 py-5 bg-slate-900 text-white flex items-center justify-between shrink-0">
@@ -1447,8 +1447,8 @@ export default function ExamsPage() {
           Modal: Publish Confirmation Dialog
       ------------------------------------------------------------- */}
       {publishConfirmExam && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-md rounded-xl shadow-md border border-slate-100 overflow-hidden animate-in fade-in zoom-in-95 duration-200 p-6 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 overflow-hidden">
+          <div className="bg-white w-full max-w-md max-h-[90vh] overflow-y-auto rounded-xl shadow-lg border border-slate-200 p-6 space-y-4">
             <div className="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold">
               <Send className="w-6 h-6" />
             </div>
@@ -1663,7 +1663,7 @@ function QuestionBuilderModal({ exam, onClose }) {
   const isMarksMatching = Math.abs(calculatedMarksTotal - exam.totalMarks) < 0.01;
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 overflow-hidden">
       <div className="bg-white w-full max-w-3xl rounded-xl shadow-md border border-slate-100 overflow-hidden max-h-[90vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
         <div className="px-6 py-5 bg-slate-900 text-white flex items-center justify-between shrink-0">
           <div>
@@ -1916,7 +1916,7 @@ function AttemptMonitorModal({ exam, onClose }) {
   }, [exam.id]);
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 overflow-hidden">
       <div className="bg-white w-full max-w-3xl rounded-xl shadow-md border border-slate-100 overflow-hidden max-h-[90vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
         <div className="px-6 py-5 bg-slate-900 text-white flex items-center justify-between shrink-0">
           <div>
@@ -2022,7 +2022,7 @@ function ExamAnalyticsModal({ exam, onClose }) {
   }, [exam.id]);
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 overflow-hidden">
       <div className="bg-white w-full max-w-2xl rounded-xl shadow-md border border-slate-100 overflow-hidden max-h-[90vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
         <div className="px-6 py-5 bg-slate-900 text-white flex items-center justify-between shrink-0">
           <div>

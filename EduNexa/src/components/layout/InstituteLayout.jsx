@@ -118,9 +118,9 @@ export default function InstituteLayout() {
   });
 
   return (
-    <div className="min-h-screen flex flex-col md:flex-row bg-slate-50 overflow-x-hidden">
+    <div className="h-screen w-full flex flex-col md:flex-row overflow-hidden bg-white">
       {/* Mobile Top Header */}
-      <div className="md:hidden flex items-center justify-between px-4 py-3 bg-white border-b border-slate-200 sticky top-0 z-40">
+      <div className="md:hidden shrink-0 flex items-center justify-between px-4 py-3 bg-white border-b border-slate-200 z-40">
         <EduNexaLogo size="sm" />
         <div className="flex items-center gap-2">
           <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-700">
@@ -146,11 +146,11 @@ export default function InstituteLayout() {
 
       {/* Sidebar (Desktop + Mobile Drawer) */}
       <aside
-        className={`fixed md:sticky top-0 h-screen z-50 w-68 bg-white border-r border-slate-200 flex flex-col justify-between transition-transform duration-200 ease-out shrink-0 ${
+        className={`fixed inset-y-0 left-0 md:static h-full z-50 w-68 bg-slate-50/70 border-r border-slate-200 flex flex-col shrink-0 transition-transform duration-200 ease-out ${
           mobileMenuOpen ? 'translate-x-0 shadow-md md:shadow-none' : '-translate-x-full md:translate-x-0'
         }`}
       >
-        <div className="p-4 md:p-5 overflow-y-auto flex-1 space-y-5">
+        <div className="p-4 md:p-5 flex-1 min-h-0 overflow-y-auto space-y-5">
           {/* Platform Brand Header */}
           <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
             <EduNexaLogo size="sm" />
@@ -207,7 +207,7 @@ export default function InstituteLayout() {
         </div>
 
         {/* User Profile & Logout */}
-        <div className="p-4 border-t border-slate-200 bg-white">
+        <div className="shrink-0 p-4 border-t border-slate-200 bg-white">
           <div className="flex items-center gap-3 px-2 py-1.5 mb-2">
             <div className="w-8 h-8 rounded-lg bg-[#FFD978] border border-amber-300/80 text-slate-900 flex items-center justify-center font-semibold text-xs shrink-0">
               {user?.name?.slice(0, 2).toUpperCase() || 'AD'}
@@ -228,7 +228,7 @@ export default function InstituteLayout() {
       </aside>
 
       {/* Main Content Area */}
-      <main className="flex-1 flex flex-col min-w-0 overflow-y-auto">
+      <main className="flex-1 min-w-0 h-full flex flex-col overflow-y-auto overflow-x-hidden bg-white">
         {/* Expiry Warning Banner (7 days or less remaining) */}
         {isExpiringSoon() && user?.role === 'ADMIN' && (
           <div className="bg-amber-50 border-b border-amber-200 text-amber-950 px-6 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs font-medium">

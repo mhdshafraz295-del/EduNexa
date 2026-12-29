@@ -1174,11 +1174,11 @@ export default function StudyMaterialsPage() {
       {/* 4. ADD / EDIT NOTE MODAL                                  */}
       {/* ========================================================= */}
       {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 overflow-y-auto">
-          <GlassCard className="w-full max-w-2xl bg-white p-6 md:p-8 rounded-xl shadow-md my-8">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 overflow-hidden">
+          <div className="relative w-full max-w-2xl max-h-[90vh] flex flex-col bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden">
+            <div className="shrink-0 px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-white">
               <div>
-                <h3 className="text-lg font-black text-slate-900">
+                <h3 className="text-lg font-semibold text-slate-900 tracking-tight">
                   {editingMaterial ? 'Edit Study Note / Tute' : 'Upload New Study Note / Tute'}
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
@@ -1186,20 +1186,21 @@ export default function StudyMaterialsPage() {
                 </p>
               </div>
               <button
+                type="button"
                 onClick={() => setIsAddModalOpen(false)}
-                className="p-1 text-slate-400 hover:text-slate-700 rounded-lg"
+                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            {formError && (
-              <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs font-medium mt-4">
-                {formError}
-              </div>
-            )}
-
-            <form onSubmit={handleFormSubmit} className="space-y-4 mt-4">
+            <form onSubmit={handleFormSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+              <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5 space-y-4">
+                {formError && (
+                  <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-rose-700 text-xs font-medium">
+                    {formError}
+                  </div>
+                )}
               {/* Title */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
@@ -1402,12 +1403,14 @@ export default function StudyMaterialsPage() {
                 </div>
               </div>
 
+              </div>
+
               {/* Publish or Draft Actions */}
-              <div className="flex items-center justify-end gap-2 pt-4 border-t border-slate-100">
+              <div className="shrink-0 px-6 py-4 border-t border-slate-100 bg-white flex flex-wrap items-center justify-end gap-3">
                 <button
                   type="button"
                   onClick={() => setIsAddModalOpen(false)}
-                  className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl"
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -1418,7 +1421,7 @@ export default function StudyMaterialsPage() {
                     setFormData((prev) => ({ ...prev, status: 'DRAFT' }));
                     setTimeout(() => handleFormSubmit(e), 50);
                   }}
-                  className="px-4 py-2 text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl"
+                  className="px-4 py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg transition-colors cursor-pointer"
                 >
                   Save as Draft
                 </button>
@@ -1426,13 +1429,13 @@ export default function StudyMaterialsPage() {
                   type="submit"
                   disabled={formSubmitting}
                   onClick={() => setFormData((prev) => ({ ...prev, status: 'PUBLISHED' }))}
-                  className="px-5 py-2 text-xs font-black bg-[#FFD978] hover:bg-[#F2CD6A] text-slate-900 border border-[#E6BC50] rounded-xl shadow-xs"
+                  className="px-5 py-2 text-xs font-semibold bg-[#FFD978] hover:bg-[#F5CC64] text-slate-900 border border-amber-300/80 rounded-lg transition-all duration-150 ease-out active:scale-[0.98] cursor-pointer"
                 >
                   {formSubmitting ? 'Processing...' : 'Publish Note'}
                 </button>
               </div>
             </form>
-          </GlassCard>
+          </div>
         </div>
       )}
 
@@ -1440,9 +1443,9 @@ export default function StudyMaterialsPage() {
       {/* 5. PDF PREVIEW MODAL                                      */}
       {/* ========================================================= */}
       {pdfPreviewModal.open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/80 ">
-          <div className="w-full max-w-5xl h-[90vh] bg-white rounded-xl overflow-hidden shadow-md flex flex-col">
-            <div className="flex items-center justify-between px-6 py-3 border-b border-slate-200 bg-slate-50">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 overflow-hidden">
+          <div className="relative w-full max-w-5xl h-[90vh] max-h-[90vh] bg-white border border-slate-200 rounded-xl overflow-hidden shadow-lg flex flex-col">
+            <div className="shrink-0 flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-white">
               <div className="flex items-center gap-2">
                 <FileText className="w-5 h-5 text-amber-600" />
                 <h3 className="text-sm font-bold text-slate-900 truncate max-w-md">
@@ -1481,9 +1484,9 @@ export default function StudyMaterialsPage() {
       {/* 6. RECEIPT PREVIEW LIGHTBOX MODAL                         */}
       {/* ========================================================= */}
       {receiptPreviewModal.open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/80 ">
-          <div className="w-full max-w-2xl bg-white rounded-xl overflow-hidden shadow-md flex flex-col max-h-[90vh]">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-slate-50">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 overflow-hidden">
+          <div className="relative w-full max-w-2xl max-h-[90vh] bg-white border border-slate-200 rounded-xl overflow-hidden shadow-lg flex flex-col">
+            <div className="shrink-0 flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-white">
               <div>
                 <h3 className="text-sm font-black text-slate-900">
                   Payment Receipt Verification
@@ -1546,39 +1549,41 @@ export default function StudyMaterialsPage() {
       {/* 7. APPROVAL CONFIRMATION MODAL                            */}
       {/* ========================================================= */}
       {approveConfirmModal.open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 ">
-          <GlassCard className="w-full max-w-md bg-white p-6 rounded-xl shadow-md space-y-4">
-            <div className="flex items-center gap-3 text-emerald-600">
-              <CheckCircle2 className="w-8 h-8 flex-shrink-0" />
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 overflow-hidden">
+          <div className="relative w-full max-w-md max-h-[90vh] flex flex-col bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden">
+            <div className="shrink-0 px-6 py-4 border-b border-slate-100 flex items-center gap-3 text-emerald-600 bg-white">
+              <CheckCircle2 className="w-6 h-6 shrink-0" />
               <div>
-                <h3 className="text-base font-black text-slate-900">Approve Note Payment?</h3>
+                <h3 className="text-base font-semibold text-slate-900 tracking-tight">Approve Note Payment?</h3>
                 <p className="text-xs text-slate-500">Student will permanently unlock this note.</p>
               </div>
             </div>
 
-            <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 text-xs space-y-1.5">
-              <div className="flex justify-between">
-                <span className="text-slate-500">Student:</span>
-                <strong className="text-slate-800">{approveConfirmModal.payment?.student?.name}</strong>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Material:</span>
-                <strong className="text-slate-800">{approveConfirmModal.payment?.material?.title}</strong>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Amount:</span>
-                <strong className="text-emerald-700 font-mono">
-                  {approveConfirmModal.payment?.currency} {approveConfirmModal.payment?.amount}
-                </strong>
+            <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5">
+              <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-1.5">
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Student:</span>
+                  <strong className="text-slate-800">{approveConfirmModal.payment?.student?.name}</strong>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Material:</span>
+                  <strong className="text-slate-800">{approveConfirmModal.payment?.material?.title}</strong>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Amount:</span>
+                  <strong className="text-emerald-700 font-mono">
+                    {approveConfirmModal.payment?.currency} {approveConfirmModal.payment?.amount}
+                  </strong>
+                </div>
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2">
+            <div className="shrink-0 px-6 py-4 border-t border-slate-100 bg-white flex flex-wrap items-center justify-end gap-3">
               <button
                 type="button"
                 disabled={approveConfirmModal.processing}
                 onClick={() => setApproveConfirmModal({ open: false, payment: null, processing: false })}
-                className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl"
+                className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 border border-slate-200 rounded-lg cursor-pointer"
               >
                 Cancel
               </button>
@@ -1586,12 +1591,12 @@ export default function StudyMaterialsPage() {
                 type="button"
                 disabled={approveConfirmModal.processing}
                 onClick={handleApprovePayment}
-                className="px-5 py-2 text-xs font-black bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl shadow-xs"
+                className="px-5 py-2 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg cursor-pointer"
               >
                 {approveConfirmModal.processing ? 'Approving...' : 'Confirm Approval'}
               </button>
             </div>
-          </GlassCard>
+          </div>
         </div>
       )}
 
@@ -1599,18 +1604,18 @@ export default function StudyMaterialsPage() {
       {/* 8. REJECT PAYMENT MODAL                                   */}
       {/* ========================================================= */}
       {rejectModal.open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 ">
-          <GlassCard className="w-full max-w-md bg-white p-6 rounded-xl shadow-md space-y-4">
-            <div className="flex items-center gap-3 text-rose-600">
-              <XCircle className="w-8 h-8 flex-shrink-0" />
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 overflow-hidden">
+          <div className="relative w-full max-w-md max-h-[90vh] flex flex-col bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden">
+            <div className="shrink-0 px-6 py-4 border-b border-slate-100 flex items-center gap-3 text-rose-600 bg-white">
+              <XCircle className="w-6 h-6 shrink-0" />
               <div>
-                <h3 className="text-base font-black text-slate-900">Reject Note Payment</h3>
+                <h3 className="text-base font-semibold text-slate-900 tracking-tight">Reject Note Payment</h3>
                 <p className="text-xs text-slate-500">Please provide a reason for the student.</p>
               </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+            <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5">
+              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
                 Rejection Reason *
               </label>
               <textarea
@@ -1619,16 +1624,16 @@ export default function StudyMaterialsPage() {
                 value={rejectModal.reason}
                 onChange={(e) => setRejectModal({ ...rejectModal, reason: e.target.value })}
                 placeholder="e.g. Bank receipt image is unclear / transaction reference does not match institute records."
-                className="w-full px-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-rose-400"
+                className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
               />
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2">
+            <div className="shrink-0 px-6 py-4 border-t border-slate-100 bg-white flex flex-wrap items-center justify-end gap-3">
               <button
                 type="button"
                 disabled={rejectModal.processing}
                 onClick={() => setRejectModal({ open: false, payment: null, reason: '', processing: false })}
-                className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl"
+                className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 border border-slate-200 rounded-lg cursor-pointer"
               >
                 Cancel
               </button>
@@ -1636,12 +1641,12 @@ export default function StudyMaterialsPage() {
                 type="button"
                 disabled={rejectModal.processing || !rejectModal.reason.trim()}
                 onClick={handleRejectPayment}
-                className="px-5 py-2 text-xs font-black bg-rose-600 hover:bg-rose-700 text-white rounded-xl shadow-xs"
+                className="px-5 py-2 text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white rounded-lg disabled:opacity-50 cursor-pointer"
               >
                 {rejectModal.processing ? 'Rejecting...' : 'Reject Payment'}
               </button>
             </div>
-          </GlassCard>
+          </div>
         </div>
       )}
     </div>

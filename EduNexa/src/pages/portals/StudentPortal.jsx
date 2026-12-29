@@ -251,7 +251,7 @@ export default function StudentPortal() {
   const currentDaySessions = sessionsByDay[selectedDay] || [];
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 overflow-x-hidden">
+    <div className="min-h-screen flex flex-col bg-white overflow-x-hidden">
       {/* Top Header */}
       <header className="bg-white border-b border-slate-200 px-4 sm:px-6 h-16 flex items-center justify-between sticky top-0 z-30">
         <div className="flex items-center gap-3 min-w-0">
@@ -1399,8 +1399,8 @@ export default function StudentPortal() {
 
         {/* Student Result View Modal */}
         {selectedResult && (
-          <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/50 flex items-center justify-center p-4">
-            <div className="bg-white w-full max-w-md rounded-xl p-6 sm:p-8 shadow-md border border-slate-200 text-center">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 overflow-hidden">
+            <div className="bg-white w-full max-w-md max-h-[90vh] overflow-y-auto rounded-xl p-6 sm:p-8 shadow-lg border border-slate-200 text-center">
               <div className={`w-14 h-14 rounded-2xl flex items-center justify-center mx-auto mb-4 ${
                 selectedResult.result?.status === 'PASS' ? 'bg-emerald-50 text-emerald-600 border border-emerald-200' : 'bg-rose-50 text-rose-600 border border-rose-200'
               }`}>

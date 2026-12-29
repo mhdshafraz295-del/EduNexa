@@ -1168,20 +1168,20 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
       {/* ADMIN BROADCAST COMPOSER MODAL                                            */}
       {/* ========================================================================= */}
       {isBroadcastModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 ">
-          <div className="w-full max-w-lg bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
-            <div className="p-4 border-b border-slate-200 flex items-center justify-between bg-amber-50/50 flex-shrink-0">
-              <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
-                <Megaphone className="w-4 h-4 text-amber-700" />
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 overflow-hidden">
+          <div className="relative w-full max-w-2xl max-h-[90vh] flex flex-col bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden">
+            <div className="shrink-0 px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-white">
+              <h3 className="text-base font-semibold text-slate-900 tracking-tight flex items-center gap-2">
+                <Megaphone className="w-4 h-4 text-amber-600" />
                 <span>Compose Institute Broadcast</span>
               </h3>
-              <button onClick={() => setIsBroadcastModalOpen(false)} className="p-1 rounded-lg text-slate-400 hover:text-slate-700">
+              <button type="button" onClick={() => setIsBroadcastModalOpen(false)} className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <form onSubmit={(e) => { e.preventDefault(); setShowSendConfirmation(true); }} className="flex flex-col flex-1 min-h-0 overflow-hidden">
-              <div className="p-4 overflow-y-auto space-y-4 flex-1 min-h-0">
+              <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5 space-y-4">
                 {broadcastModalError && (
                   <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
                     <AlertCircle className="w-4 h-4 flex-shrink-0" />
@@ -1290,18 +1290,18 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
               </div>
 
               {/* Modal Footer (Sticky / Always Visible at Bottom) */}
-              <div className="p-4 border-t border-slate-200 bg-white flex items-center justify-end gap-2 flex-shrink-0">
+              <div className="shrink-0 px-6 py-4 border-t border-slate-100 bg-white flex flex-wrap items-center justify-end gap-3">
                 <button
                   type="button"
                   onClick={() => setIsBroadcastModalOpen(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                  className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 border border-slate-200 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={!broadcastTitle.trim() || !broadcastBody.trim() || (previewStats && previewStats.recipientCount === 0)}
-                  className="px-4 py-2 rounded-xl text-xs font-black bg-amber-500 text-slate-950 hover:bg-amber-400 disabled:opacity-50 flex items-center gap-1.5 shadow-xs"
+                  className="px-4 py-2 rounded-lg text-xs font-semibold bg-[#FFD978] hover:bg-[#F5CC64] text-slate-900 border border-amber-300/80 disabled:opacity-50 flex items-center gap-1.5 transition-all duration-150 ease-out active:scale-[0.98] cursor-pointer"
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>Review & Send</span>
@@ -1314,28 +1314,32 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
 
       {/* Confirmation Modal */}
       {showSendConfirmation && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 ">
-          <div className="w-full max-w-sm bg-white rounded-2xl p-5 shadow-md border border-slate-200 text-center space-y-4">
-            <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-900 flex items-center justify-center mx-auto">
-              <Megaphone className="w-6 h-6 text-amber-700" />
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 overflow-hidden">
+          <div className="relative w-full max-w-sm max-h-[90vh] flex flex-col bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden">
+            <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5 text-center space-y-4">
+              <div className="w-12 h-12 rounded-xl bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center mx-auto">
+                <Megaphone className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="text-base font-semibold text-slate-900 tracking-tight">Confirm Broadcast Delivery</h3>
+                <p className="text-xs text-slate-600 mt-1">
+                  You are about to deliver this announcement to <span className="font-semibold text-slate-900">{previewStats?.recipientCount || 0} eligible recipients</span>.
+                </p>
+              </div>
             </div>
-            <div>
-              <h3 className="text-sm font-black text-slate-900">Confirm Broadcast Delivery</h3>
-              <p className="text-xs text-slate-500 mt-1">
-                You are about to deliver this announcement to <span className="font-bold text-slate-900">{previewStats?.recipientCount || 0} eligible recipients</span>.
-              </p>
-            </div>
-            <div className="flex items-center justify-center gap-2">
+            <div className="shrink-0 px-6 py-4 border-t border-slate-100 bg-white flex flex-wrap items-center justify-end gap-3">
               <button
+                type="button"
                 onClick={() => setShowSendConfirmation(false)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 border border-slate-200 cursor-pointer"
               >
                 Go Back
               </button>
               <button
+                type="button"
                 onClick={handleSendBroadcast}
                 disabled={sending}
-                className="px-4 py-2 rounded-xl text-xs font-black bg-amber-500 text-slate-950 hover:bg-amber-400 flex items-center gap-1.5 shadow-xs"
+                className="px-4 py-2 rounded-lg text-xs font-semibold bg-[#FFD978] hover:bg-[#F5CC64] text-slate-900 border border-amber-300/80 flex items-center gap-1.5 cursor-pointer"
               >
                 {sending ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
                 <span>{sending ? 'Sending...' : 'Confirm & Send'}</span>
@@ -1349,25 +1353,26 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
       {/* NEW DIRECT MESSAGE MODAL                                                  */}
       {/* ========================================================================= */}
       {isNewModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 ">
-          <div className="w-full max-w-lg bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden flex flex-col max-h-[90vh] animate-in fade-in zoom-in-95 duration-150">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 overflow-hidden">
+          <div className="relative w-full max-w-xl max-h-[90vh] flex flex-col bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden">
             {/* Modal Header */}
-            <div className="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-900 text-white">
+            <div className="shrink-0 px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-white">
               <div className="flex items-center gap-2">
-                <Send className="w-4 h-4 text-[#FFD978]" />
-                <h3 className="text-sm font-black tracking-tight">New Direct Message</h3>
+                <Send className="w-4 h-4 text-amber-600" />
+                <h3 className="text-base font-semibold text-slate-900 tracking-tight">New Direct Message</h3>
               </div>
               <button
                 type="button"
                 onClick={handleCloseNewModal}
-                className="p-1 rounded-lg text-slate-400 hover:text-white transition-colors"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {/* Modal Form */}
-            <form onSubmit={handleCreateNewConversation} className="p-4 overflow-y-auto space-y-4 flex-1">
+            <form onSubmit={handleCreateNewConversation} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+              <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5 space-y-4">
               {/* Error Banner */}
               {newModalError && (
                 <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center justify-between gap-2">
@@ -1570,19 +1575,21 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
                 <p className="text-[10px] text-slate-400">Accepted: PDF, JPG, PNG, WEBP, DOC, DOCX (Max 10MB)</p>
               </div>
 
+              </div>
+
               {/* Modal Footer */}
-              <div className="pt-3 border-t border-slate-200 flex items-center justify-end gap-2">
+              <div className="shrink-0 px-6 py-4 border-t border-slate-100 bg-white flex flex-wrap items-center justify-end gap-3">
                 <button
                   type="button"
                   onClick={handleCloseNewModal}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                  className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 border border-slate-200 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={!selectedRecipient || (!newBody.trim() && !newFile) || sending}
-                  className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-50 flex items-center gap-1.5 shadow-xs cursor-pointer"
+                  className="px-4 py-2 rounded-lg text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-50 flex items-center gap-1.5 transition-all duration-150 ease-out active:scale-[0.98] cursor-pointer"
                 >
                   {sending ? (
                     <>

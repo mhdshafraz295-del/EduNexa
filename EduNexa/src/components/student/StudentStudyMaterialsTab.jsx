@@ -526,8 +526,8 @@ export default function StudentStudyMaterialsTab({ student, institute }) {
       {/* 4. BUY & UNLOCK MODAL (BANK TRANSFER + RECEIPT UPLOAD)     */}
       {/* ========================================================= */}
       {purchaseModal.open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 overflow-y-auto">
-          <GlassCard className="w-full max-w-lg bg-white p-6 md:p-8 rounded-xl shadow-md my-8 space-y-5">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 overflow-hidden">
+          <GlassCard className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white p-6 rounded-xl border border-slate-200 shadow-lg space-y-5">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <h3 className="text-base md:text-lg font-black text-slate-900">
@@ -715,7 +715,7 @@ export default function StudentStudyMaterialsTab({ student, institute }) {
       {/* 5. MY PURCHASES HISTORY MODAL                             */}
       {/* ========================================================= */}
       {purchasesHistoryOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 ">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 overflow-hidden ">
           <GlassCard className="w-full max-w-2xl bg-white p-6 rounded-xl shadow-md flex flex-col max-h-[85vh]">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">

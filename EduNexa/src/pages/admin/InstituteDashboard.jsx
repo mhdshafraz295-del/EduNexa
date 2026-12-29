@@ -318,7 +318,7 @@ export default function InstituteDashboard() {
       )}
 
       {/* Reusable Stat Cards Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <StatCard
           title="Enrolled Students"
           value={counts.students || 0}

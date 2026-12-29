@@ -1268,7 +1268,7 @@ export default function WrittenMarkingPage() {
       {/* Audit Reason Modal (Prompted when modifying already published results) */}
       {showAuditModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 ">
-          <div className="bg-white p-6 md:p-7 rounded-xl border border-indigo-100 shadow-md max-w-md w-full space-y-4">
+          <div className="bg-white p-6 max-h-[90vh] overflow-y-auto rounded-xl border border-slate-200 shadow-lg max-w-md w-full space-y-4">
             <div className="flex items-center gap-3 text-amber-600">
               <AlertTriangle className="w-6 h-6" />
               <h3 className="text-base font-black text-slate-900">Modify Published Academic Result</h3>

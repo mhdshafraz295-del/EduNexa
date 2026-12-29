@@ -179,8 +179,8 @@ export default function AcademicYearsTab({ years, onRefresh }) {
 
       {/* Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 animate-in fade-in duration-200">
-          <div className="w-full max-w-md bg-white rounded-xl border border-slate-200 p-6 sm:p-8 shadow-md space-y-5">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 overflow-hidden animate-in fade-in duration-200">
+          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-white rounded-xl border border-slate-200 p-6 shadow-lg space-y-5">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-black text-slate-900">
                 {editingYear ? 'Edit Academic Year' : 'New Academic Year'}

@@ -1566,8 +1566,8 @@ export default function LiveExamPage() {
 
         {/* Final Submission Confirmation Modal */}
         {showSubmitConfirm && (
-          <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/70 flex items-center justify-center p-4">
-            <div className="bg-white w-full max-w-md rounded-xl p-6 sm:p-8 shadow-md border border-slate-100 text-center animate-in fade-in zoom-in-95 duration-200">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 overflow-hidden">
+            <div className="bg-white w-full max-w-md max-h-[90vh] overflow-y-auto rounded-xl p-6 sm:p-8 shadow-lg border border-slate-200 text-center">
               <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-600 border border-emerald-200 flex items-center justify-center mx-auto mb-4">
                 <CheckCircle2 className="w-7 h-7" />
               </div>
@@ -1876,8 +1876,8 @@ export default function LiveExamPage() {
 
       {/* Submit Confirmation Modal */}
       {showSubmitConfirm && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/70 flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-md min-w-0 rounded-xl p-6 sm:p-8 shadow-md border border-slate-100 text-center animate-in fade-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 overflow-hidden">
+          <div className="bg-white w-full max-w-md min-w-0 max-h-[90vh] overflow-y-auto rounded-xl p-6 sm:p-8 shadow-lg border border-slate-200 text-center">
             <div className={`w-14 h-14 rounded-2xl flex items-center justify-center mx-auto mb-4 ${
               unansweredCount > 0 ? 'bg-amber-50 text-amber-600 border border-amber-200' : 'bg-emerald-50 text-emerald-600 border border-emerald-200'
             }`}>

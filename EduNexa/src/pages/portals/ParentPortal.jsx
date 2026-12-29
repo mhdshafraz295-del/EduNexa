@@ -318,7 +318,7 @@ export default function ParentPortal() {
   }, [allTabs, hasFeature]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 overflow-x-hidden">
+    <div className="min-h-screen flex flex-col bg-white overflow-x-hidden">
       {/* Top Header */}
       <header className="bg-white border-b border-slate-200 px-4 sm:px-6 h-16 flex items-center justify-between sticky top-0 z-30">
         <div className="flex items-center gap-3 min-w-0">
