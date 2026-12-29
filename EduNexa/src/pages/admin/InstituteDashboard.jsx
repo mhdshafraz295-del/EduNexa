@@ -326,6 +326,7 @@ export default function InstituteDashboard() {
           subtitle="Registered learners"
           linkTo="/admin/students"
           linkLabel="Students Directory"
+          variant="indigo"
         />
         <StatCard
           title="Faculty & Teachers"
@@ -334,6 +335,7 @@ export default function InstituteDashboard() {
           subtitle="Active educators"
           linkTo="/admin/teachers"
           linkLabel="Faculty List"
+          variant="emerald"
         />
         <StatCard
           title="Classes & Sections"
@@ -342,6 +344,7 @@ export default function InstituteDashboard() {
           subtitle="Active grade batches"
           linkTo="/admin/academic?tab=classes"
           linkLabel="Grade Divisions"
+          variant="amber"
         />
         <StatCard
           title="Fee Invoices"
@@ -350,6 +353,7 @@ export default function InstituteDashboard() {
           subtitle="Invoices generated"
           linkTo="/admin/invoices"
           linkLabel="Fee Ledger"
+          variant="violet"
         />
       </div>
 
