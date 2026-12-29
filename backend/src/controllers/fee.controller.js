@@ -759,11 +759,14 @@ export const getTransactionReceiptFile = async (req, res) => {
       });
     }
 
-    if (req.user?.role === 'STUDENT' || req.user?.role === 'PARENT') {
+    const role = req.user?.role;
+    if (role === 'STUDENT' || role === 'PARENT') {
       const allowedIds = await resolveAccessibleStudentIds(req);
       if (!allowedIds.includes(tx.studentId)) {
         return res.status(403).json({ success: false, message: 'Access denied.' });
       }
+    } else if (!['ADMIN', 'SUPER_ADMIN', 'INSTITUTE_ADMIN'].includes(role)) {
+      return res.status(403).json({ success: false, message: 'Access denied.' });
     }
 
     const safeName = path.basename(tx.receiptFile);

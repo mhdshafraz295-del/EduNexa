@@ -1093,13 +1093,13 @@ export const getParentChildAttendance = async (req, res) => {
 // =========================================================================
 export const joinLiveClassAttendance = async (req, res) => {
   try {
-    const instituteId = req.instituteId;
-    const userId = req.user.id;
+    const instituteId = req.user?.instituteId;
+    const userId = req.user?.id;
 
-    if (req.user.role !== 'STUDENT') {
+    if (req.user?.role !== 'STUDENT' || !instituteId || !userId) {
       return res.status(403).json({
         success: false,
-        message: 'Only authenticated students can auto-mark live class attendance.',
+        message: 'Only authenticated institute students can auto-mark live class attendance.',
       });
     }
 
@@ -1130,17 +1130,60 @@ export const joinLiveClassAttendance = async (req, res) => {
       timetableSession?.classId ||
       (rawClassId ? parseInt(rawClassId, 10) : null) ||
       student.classId;
-    const resolvedSubjectId =
+    let resolvedSubjectId =
       timetableSession?.subjectId ||
       (rawSubjectId ? parseInt(rawSubjectId, 10) : null) ||
       null;
     const resolvedTeacherId = timetableSession?.teacherId || null;
 
-    if (!resolvedClassId) {
+    if (!resolvedClassId || isNaN(resolvedClassId)) {
       return res.status(400).json({
         success: false,
         message: 'Class ID is required to mark live class attendance.',
       });
+    }
+
+    // Tenant & enrollment verification: class must belong to student's institute AND student must be enrolled in it
+    const targetClass = await prisma.class.findFirst({
+      where: { id: resolvedClassId, instituteId },
+      select: { id: true },
+    });
+    if (!targetClass) {
+      return res.status(403).json({
+        success: false,
+        message: 'Access denied: Class does not belong to your institute.',
+      });
+    }
+
+    if (student.classId !== resolvedClassId) {
+      const activeEnrollment = await prisma.studentEnrollment.findFirst({
+        where: {
+          instituteId,
+          studentId: student.id,
+          classId: resolvedClassId,
+          status: 'ACTIVE',
+        },
+        select: { id: true },
+      });
+      if (!activeEnrollment) {
+        return res.status(403).json({
+          success: false,
+          message: 'Access denied: You are not enrolled in this class.',
+        });
+      }
+    }
+
+    // Verify subject belongs to this institute if provided
+    if (resolvedSubjectId && !isNaN(resolvedSubjectId)) {
+      const validSubject = await prisma.subject.findFirst({
+        where: { id: resolvedSubjectId, instituteId },
+        select: { id: true },
+      });
+      if (!validSubject) {
+        resolvedSubjectId = null;
+      }
+    } else {
+      resolvedSubjectId = null;
     }
 
     // Verify meeting URL (prefer DB timetableSession URL if available)
