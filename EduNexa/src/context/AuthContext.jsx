@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { apiRequest } from '../services/api';
+import { updateAppBadge } from '../utils/appBadge';
 
 const AuthContext = createContext(null);
 
@@ -113,6 +114,7 @@ export const AuthProvider = ({ children }) => {
     setUser(null);
     setInstitute(null);
     setInactiveInstituteMessage(null);
+    updateAppBadge(0);
   };
 
   const updateInstituteContext = (newInstData) => {

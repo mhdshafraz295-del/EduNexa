@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { MoreHorizontal, X, Download, Share } from 'lucide-react';
 import { usePwaInstall } from '../../context/PwaContext';
+import { updateAppBadge } from '../../utils/appBadge';
 
 /**
  * Reusable Native-Feel Mobile Bottom Navigation Bar (visible < 768px / md:hidden)
@@ -48,6 +49,18 @@ export default function MobileBottomNav({
     if (t.hasUnread) return sum + 1;
     return sum;
   }, 0);
+
+  // Sum total unread/badge counts across all tabs for the PWA Home Screen App Icon Badge
+  const totalUnreadCount = tabs.reduce((sum, t) => {
+    const numericBadge = Number(t.badge) || 0;
+    if (numericBadge > 0) return sum + numericBadge;
+    if (t.hasUnread) return sum + 1;
+    return sum;
+  }, 0);
+
+  useEffect(() => {
+    updateAppBadge(totalUnreadCount);
+  }, [totalUnreadCount]);
 
   const handleSelect = (key) => {
     setMoreOpen(false);

@@ -3,6 +3,7 @@ import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useSubscription } from '../../context/SubscriptionContext';
 import { apiRequest } from '../../services/api';
+import { updateAppBadge } from '../../utils/appBadge';
 import EduNexaLogo from '../common/EduNexaLogo';
 import InstituteBrandingHeader from '../common/InstituteBrandingHeader';
 import {
@@ -45,7 +46,9 @@ export default function InstituteLayout() {
       try {
         const res = await apiRequest('/messages/unread-count');
         if (res.success && isMounted) {
-          setUnreadMessages(res.unreadCount || 0);
+          const count = res.unreadCount || 0;
+          setUnreadMessages(count);
+          updateAppBadge(count);
         }
       } catch {
         // non-blocking

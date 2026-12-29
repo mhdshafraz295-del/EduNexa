@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from './AuthContext';
 import useDynamicManifest from '../hooks/useDynamicManifest';
+import { updateAppBadge } from '../utils/appBadge';
 
 const PwaContext = createContext(null);
 const SESSION_DISMISS_KEY = 'edunexa_pwa_dismissed_session';
@@ -37,7 +38,7 @@ export function PwaProvider({ children }) {
   const [dismissed, setDismissed] = useState(() => readSessionDismissed());
   const prevUserIdRef = useRef(user?.id ?? null);
 
-  // Clear per-session dismiss whenever user logs out or starts a new login session
+  // Clear per-session dismiss & app badge whenever user logs out or starts a new login session
   useEffect(() => {
     const currentUserId = user?.id ?? null;
     if (prevUserIdRef.current !== currentUserId) {
@@ -48,6 +49,9 @@ export function PwaProvider({ children }) {
         // ignore storage errors
       }
       setDismissed(false);
+    }
+    if (!currentUserId) {
+      updateAppBadge(0);
     }
   }, [user?.id]);
 
@@ -127,6 +131,7 @@ export function PwaProvider({ children }) {
         dismissed,
         dismissPrompt,
         promptInstall,
+        updateAppBadge,
       }}
     >
       {children}
