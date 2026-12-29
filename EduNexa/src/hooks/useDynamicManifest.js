@@ -43,7 +43,8 @@ export default function useDynamicManifest(institute) {
   useEffect(() => {
     if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
-    const startUrl = toAbsoluteUrl('/');
+    const startUrl = toAbsoluteUrl('/login');
+    const scopeUrl = toAbsoluteUrl('/');
     const iconUrl = resolvedLogoUrl || toAbsoluteUrl('/logo.png');
 
     const manifest = {
@@ -51,7 +52,7 @@ export default function useDynamicManifest(institute) {
       short_name: shortName,
       description: `${appName} — Powered by EduNexa`,
       start_url: startUrl,
-      scope: startUrl,
+      scope: scopeUrl,
       display: 'standalone',
       orientation: 'portrait-primary',
       background_color: '#F8F7F4',

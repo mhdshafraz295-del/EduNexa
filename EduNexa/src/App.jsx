@@ -1,6 +1,6 @@
 import React, { Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { SubscriptionProvider } from './context/SubscriptionContext';
 import ProtectedRoute from './components/guards/ProtectedRoute';
 import SubscriptionGuard from './components/guards/SubscriptionGuard';
@@ -17,6 +17,59 @@ function PageLoader() {
       <div className="w-8 h-8 border-3 border-amber-400 border-t-transparent rounded-full animate-spin" />
     </div>
   );
+}
+
+function getRoleDashboardPath(role) {
+  switch (role) {
+    case 'SUPER_ADMIN':
+      return '/super-admin';
+    case 'ADMIN':
+      return '/admin';
+    case 'TEACHER':
+      return '/teacher';
+    case 'STUDENT':
+      return '/student';
+    case 'PARENT':
+      return '/parent';
+    default:
+      return '/login';
+  }
+}
+
+function isStandalonePwa() {
+  if (typeof window === 'undefined') return false;
+  return (
+    window.matchMedia?.('(display-mode: standalone)')?.matches ||
+    window.navigator?.standalone === true
+  );
+}
+
+function RootLandingRoute() {
+  const { user, loading } = useAuth();
+  const isStandalone = isStandalonePwa();
+
+  if (isStandalone) {
+    if (loading) return <PageLoader />;
+    if (user) return <Navigate to={getRoleDashboardPath(user.role)} replace />;
+    return <Navigate to="/login" replace />;
+  }
+
+  return (
+    <Suspense fallback={<PageLoader />}>
+      <LandingPage />
+    </Suspense>
+  );
+}
+
+function LoginRouteGuard() {
+  const { user, loading } = useAuth();
+  const isStandalone = isStandalonePwa();
+
+  if (isStandalone && !loading && user) {
+    return <Navigate to={getRoleDashboardPath(user.role)} replace />;
+  }
+
+  return <LoginPage />;
 }
 
 // Layouts
@@ -69,15 +122,8 @@ export default function App() {
         <Router>
           <Routes>
             {/* Public Routes */}
-            <Route
-              path="/"
-              element={
-                <Suspense fallback={<PageLoader />}>
-                  <LandingPage />
-                </Suspense>
-              }
-            />
-            <Route path="/login" element={<LoginPage />} />
+            <Route path="/" element={<RootLandingRoute />} />
+            <Route path="/login" element={<LoginRouteGuard />} />
             <Route path="/register" element={<RegisterInstitutePage />} />
             <Route path="/register-institute" element={<RegisterInstitutePage />} />
             <Route path="/about" element={<AboutEduNexaPage />} />

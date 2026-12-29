@@ -1,10 +1,19 @@
 import React, { useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import useDynamicManifest from '../../hooks/useDynamicManifest';
 import { X, Download, Share } from 'lucide-react';
 
 const DISMISS_STORAGE_KEY = 'edunexa_pwa_install_dismissed_at';
 const DISMISS_COOLDOWN_MS = 24 * 60 * 60 * 1000; // 24 hours
+const PUBLIC_OR_AUTH_ROUTES = new Set([
+  '/',
+  '/login',
+  '/register',
+  '/register-institute',
+  '/about',
+  '/forgot-password',
+]);
 
 function isRunningStandalone() {
   if (typeof window === 'undefined') return false;
@@ -35,7 +44,8 @@ function isRecentlyDismissed() {
 }
 
 export default function PwaInstallPrompt() {
-  const { institute } = useAuth();
+  const { user, institute } = useAuth();
+  const location = useLocation();
   const { appName, logoUrl } = useDynamicManifest(institute);
 
   const [deferredPrompt, setDeferredPrompt] = useState(null);
@@ -48,6 +58,7 @@ export default function PwaInstallPrompt() {
     setImgError(false);
   }, [logoUrl]);
 
+  // Always capture beforeinstallprompt in the background (even before login)
   useEffect(() => {
     if (isRunningStandalone() || isRecentlyDismissed()) {
       setDismissed(true);
@@ -108,8 +119,10 @@ export default function PwaInstallPrompt() {
     }
   };
 
-  // Only show if not dismissed/standalone and either Chromium prompt is ready or iOS Safari is detected
-  if (dismissed || (!deferredPrompt && !isIosSafari)) {
+  const isPublicOrAuthRoute = PUBLIC_OR_AUTH_ROUTES.has(location.pathname);
+
+  // Only render when authenticated, NOT on public/auth routes, not standalone/dismissed, and prompt/iOS is available
+  if (!user || isPublicOrAuthRoute || dismissed || (!deferredPrompt && !isIosSafari)) {
     return null;
   }
 
@@ -119,10 +132,10 @@ export default function PwaInstallPrompt() {
       aria-label={`Install ${appName}`}
       className="fixed bottom-20 md:bottom-5 inset-x-3 md:left-auto md:right-5 md:max-w-sm z-50"
     >
-      <div className="bg-white border border-slate-200 rounded-xl shadow-lg p-4 space-y-3">
-        <div className="flex items-center gap-3">
+      <div className="bg-white border border-slate-200 rounded-xl shadow-lg p-3.5 sm:p-4 space-y-3">
+        <div className="flex items-center gap-2.5 sm:gap-3">
           {/* Institute / EduNexa Logo Thumbnail */}
-          <div className="w-11 h-11 rounded-lg border border-slate-100 bg-slate-50 overflow-hidden shrink-0 flex items-center justify-center p-1">
+          <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-lg border border-slate-100 bg-slate-50 overflow-hidden shrink-0 flex items-center justify-center p-1">
             <img
               src={imgError ? '/logo.png' : logoUrl}
               alt={appName}
@@ -133,20 +146,20 @@ export default function PwaInstallPrompt() {
 
           {/* Title & Subtitle */}
           <div className="flex-1 min-w-0">
-            <h4 className="text-sm font-semibold text-slate-900 tracking-tight truncate">
+            <h4 className="text-[13px] sm:text-sm font-semibold text-slate-900 tracking-tight leading-tight line-clamp-1">
               Install {appName}
             </h4>
-            <p className="text-xs text-slate-500 leading-snug">
+            <p className="text-[11px] sm:text-xs text-slate-500 leading-snug mt-0.5 line-clamp-1">
               Add to your phone for quick app access
             </p>
           </div>
 
           {/* Install Button + Close X */}
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               onClick={handleInstallClick}
-              className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg px-3.5 py-2 text-xs font-semibold transition-all duration-150 ease-out active:scale-[0.98] cursor-pointer"
+              className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg px-3 py-2 text-xs font-semibold transition-all duration-150 ease-out active:scale-[0.98] cursor-pointer whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5 text-[#FFD978]" />
               <span>Install App</span>
