@@ -732,8 +732,8 @@ export default function LiveExamPage() {
     const isPendingRelease = isWritten || resultData.score === undefined;
 
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-        <div className="max-w-lg w-full bg-white rounded-3xl p-8 border border-slate-200/80 shadow-2xl text-center animate-in fade-in zoom-in-95 duration-300">
+      <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-slate-50 flex items-center justify-center p-4">
+        <div className="max-w-lg w-full min-w-0 bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-2xl text-center animate-in fade-in zoom-in-95 duration-300">
           <div className={`w-16 h-16 rounded-3xl flex items-center justify-center mx-auto mb-5 shadow-inner ${
             isPendingRelease ? 'bg-slate-900 text-[#FFD978]' : (isPassed ? 'bg-emerald-50 text-emerald-600 border border-emerald-200' : 'bg-rose-50 text-rose-600 border border-rose-200')
           }`}>
@@ -746,11 +746,11 @@ export default function LiveExamPage() {
             )}
           </div>
 
-          <h2 className="text-2xl font-black text-slate-900 mb-1">
+          <h2 className="text-xl sm:text-2xl font-black text-slate-900 mb-1 break-words whitespace-normal">
             {isWritten ? 'Written Exam Submitted Successfully' : (isPendingRelease ? 'Exam Completed & Submitted' : (isPassed ? 'Congratulations! Exam Passed' : 'Exam Attempt Completed'))}
           </h2>
 
-          <p className="text-xs text-slate-500 mb-6">
+          <p className="text-xs text-slate-500 mb-6 break-words whitespace-normal">
             {examData?.exam?.title || preExamData?.title} • {examData?.exam?.subject?.name || preExamData?.subject?.name || 'Subject'}
           </p>
 
@@ -825,64 +825,64 @@ export default function LiveExamPage() {
     const isWritten = preExamData.examType === 'WRITTEN';
 
     return (
-      <div className="min-h-screen bg-slate-50/80 flex flex-col justify-center py-10 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-2xl w-full mx-auto bg-white rounded-3xl border border-slate-200/80 shadow-xl overflow-hidden">
+      <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-slate-50/80 flex flex-col justify-center py-8 sm:py-10 px-3 sm:px-6 lg:px-8">
+        <div className="max-w-2xl w-full min-w-0 mx-auto bg-white rounded-3xl border border-slate-200/80 shadow-xl overflow-hidden">
           {/* Header Banner */}
-          <div className="bg-slate-900 px-6 sm:px-8 py-6 text-white flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-[#FFD978] text-slate-950 flex items-center justify-center font-bold text-base shadow-xs">
+          <div className="bg-slate-900 px-4 sm:px-8 py-5 sm:py-6 text-white flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0 flex-1">
+              <div className="w-10 h-10 rounded-2xl bg-[#FFD978] text-slate-950 flex items-center justify-center font-bold text-base shadow-xs shrink-0">
                 <BookOpen className="w-5 h-5" />
               </div>
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[#FFD978]">
+              <div className="min-w-0 flex-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#FFD978] block">
                   {isWritten ? 'Written Examination Instructions' : 'Online Examination Instructions'}
                 </span>
-                <h2 className="text-base sm:text-lg font-black text-white">{preExamData.title}</h2>
+                <h2 className="text-base sm:text-lg font-black text-white break-words whitespace-normal">{preExamData.title}</h2>
               </div>
             </div>
-            <span className="text-xs font-mono font-bold px-3 py-1 rounded-xl bg-slate-800 text-[#FFD978] border border-slate-700">
+            <span className="text-xs font-mono font-bold px-3 py-1 rounded-xl bg-slate-800 text-[#FFD978] border border-slate-700 shrink-0">
               {preExamData.durationMinutes} Minutes
             </span>
           </div>
 
-          <div className="p-6 sm:p-8 space-y-6">
+          <div className="p-4 sm:p-8 space-y-6 min-w-0">
             {error && (
-              <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{error}</span>
+              <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span className="min-w-0 break-words">{error}</span>
               </div>
             )}
 
             {/* Exam Quick Specs Grid */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/70">
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/70 min-w-0">
                 <p className="text-[10px] uppercase font-bold text-slate-400">Subject</p>
                 <p className="text-xs font-bold text-slate-900 truncate">{preExamData.subject?.name || 'Subject'}</p>
               </div>
-              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/70">
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/70 min-w-0">
                 <p className="text-[10px] uppercase font-bold text-slate-400">Class / Batch</p>
                 <p className="text-xs font-bold text-slate-900 truncate">
                   {preExamData.class?.name} {preExamData.class?.section || ''}
                 </p>
               </div>
-              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/70">
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/70 min-w-0">
                 <p className="text-[10px] uppercase font-bold text-slate-400">Exam Type</p>
-                <p className="text-xs font-bold text-slate-900">
+                <p className="text-xs font-bold text-slate-900 break-words">
                   {isWritten ? 'WRITTEN (Upload)' : 'MCQ (Live)'}
                 </p>
               </div>
-              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/70">
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/70 min-w-0">
                 <p className="text-[10px] uppercase font-bold text-slate-400">Total Marks</p>
                 <p className="text-xs font-bold text-slate-900">{preExamData.totalMarks} Marks</p>
               </div>
             </div>
 
             {/* Instructions Content */}
-            <div className="space-y-3">
+            <div className="space-y-3 min-w-0">
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
                 Assessment Instructions & Guidelines
               </h4>
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-700 leading-relaxed space-y-2 whitespace-pre-line font-medium">
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-700 leading-relaxed space-y-2 whitespace-pre-line break-words [overflow-wrap:anywhere] font-medium">
                 {preExamData.instructions || (
                   isWritten
                     ? '1. Write your answers clearly on physical answer sheets.\n2. When finished, take photos of each page with your camera, choose from gallery, or upload a PDF.\n3. Verify all pages are readable and in correct order.\n4. Click Final Submit before the countdown timer reaches 00:00:00.'
@@ -894,7 +894,7 @@ export default function LiveExamPage() {
             {/* Critical Server-Timing Warning */}
             <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200/80 flex items-start gap-3">
               <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-              <div className="text-xs text-amber-900 space-y-1">
+              <div className="text-xs text-amber-900 space-y-1 min-w-0 flex-1 break-words">
                 <p className="font-bold">Important Notice:</p>
                 <p className="leading-relaxed">
                   Once you start the examination, the timer will continue running on the server even if you refresh or close your browser window. You can resume your session and replace your staged answer at any time before the deadline.
@@ -908,19 +908,19 @@ export default function LiveExamPage() {
                 type="checkbox"
                 checked={instructionsRead}
                 onChange={(e) => setInstructionsRead(e.target.checked)}
-                className="mt-0.5 w-4 h-4 text-slate-900 rounded focus:ring-slate-900"
+                className="mt-0.5 w-4 h-4 shrink-0 text-slate-900 rounded focus:ring-slate-900"
               />
-              <span className="text-xs font-bold text-slate-800">
+              <span className="text-xs font-bold text-slate-800 min-w-0 flex-1 break-words whitespace-normal">
                 I have read and understood all examination rules and instructions.
               </span>
             </label>
 
             {/* Action Buttons */}
-            <div className="flex items-center gap-3 pt-2">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2">
               <button
                 type="button"
                 onClick={() => navigate('/student')}
-                className="px-5 py-3 rounded-2xl border border-slate-200 text-slate-700 hover:bg-slate-50 font-bold text-xs transition-colors"
+                className="px-5 py-3 rounded-2xl border border-slate-200 text-slate-700 hover:bg-slate-50 font-bold text-xs transition-colors text-center"
               >
                 Back to Dashboard
               </button>
@@ -930,7 +930,7 @@ export default function LiveExamPage() {
                 onClick={startOrResumeExam}
                 className="flex-1 py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-md transition-all disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
               >
-                <Sparkles className="w-4 h-4 text-[#FFD978]" />
+                <Sparkles className="w-4 h-4 text-[#FFD978] shrink-0" />
                 <span>Start Written Examination</span>
               </button>
             </div>
@@ -1620,18 +1620,18 @@ export default function LiveExamPage() {
   const unansweredCount = Math.max(0, totalQuestions - answeredCount);
 
   return (
-    <div className="min-h-screen bg-slate-100/70 flex flex-col">
+    <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-slate-100/70 flex flex-col">
       {/* Network Disconnection Banner */}
       {!isOnline && (
         <div className="bg-rose-600 text-white px-4 py-2 text-xs font-bold text-center flex items-center justify-center gap-2 sticky top-0 z-50 animate-pulse">
-          <WifiOff className="w-4 h-4" />
-          <span>Connection lost. Your saved answers remain safe locally. Reconnecting...</span>
+          <WifiOff className="w-4 h-4 shrink-0" />
+          <span className="break-words whitespace-normal">Connection lost. Your saved answers remain safe locally. Reconnecting...</span>
         </div>
       )}
 
       {/* Sticky Top Assessment Header */}
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-2xs px-4 sm:px-8 py-3 flex items-center justify-between">
-        <div className="flex items-center gap-3">
+      <header className="sticky top-0 z-40 w-full bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-2xs px-3 sm:px-8 py-3 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+        <div className="flex items-center gap-3 min-w-0 flex-1">
           <div className="w-8 h-8 rounded-xl bg-slate-900 text-[#FFD978] flex items-center justify-center font-bold text-xs shrink-0">
             {examData?.exam?.institute?.logo ? (
               <img src={examData.exam.institute.logo} alt="Logo" className="w-full h-full object-contain p-1" />
@@ -1639,18 +1639,18 @@ export default function LiveExamPage() {
               (examData?.exam?.institute?.name?.slice(0, 2) || 'EX').toUpperCase()
             )}
           </div>
-          <div className="min-w-0">
-            <h1 className="text-xs sm:text-sm font-black text-slate-900 truncate">
+          <div className="min-w-0 flex-1">
+            <h1 className="text-xs sm:text-sm font-black text-slate-900 break-words whitespace-normal line-clamp-2 sm:line-clamp-1">
               {examData?.exam?.title}
             </h1>
-            <p className="text-[10px] text-slate-400 font-medium truncate">
+            <p className="text-[10px] text-slate-400 font-medium break-words whitespace-normal truncate">
               {examData?.exam?.institute?.name} • Multi-Tenant Online Exam System
             </p>
           </div>
         </div>
 
         {/* Server Authoritative Timer */}
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3 shrink-0">
           <CountdownTimer
             serverDeadline={examData?.serverDeadline}
             remainingSeconds={examData?.remainingSeconds}
@@ -1658,7 +1658,7 @@ export default function LiveExamPage() {
           />
           <button
             onClick={() => setShowSubmitConfirm(true)}
-            className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs transition-colors"
+            className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs transition-colors shrink-0"
           >
             <Send className="w-3.5 h-3.5" />
             <span>Finish Exam</span>
@@ -1667,31 +1667,31 @@ export default function LiveExamPage() {
       </header>
 
       {/* Main Exam Workspace */}
-      <div className="flex-1 max-w-6xl w-full mx-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-4 gap-6">
+      <div className="flex-1 max-w-6xl w-full max-w-full mx-auto p-3 sm:p-6 grid grid-cols-1 lg:grid-cols-4 gap-4 sm:gap-6 min-w-0">
         {/* Left / Center Column: Active Question */}
-        <div className="lg:col-span-3 space-y-6">
+        <div className="lg:col-span-3 min-w-0 w-full max-w-full space-y-6">
           {error && (
-            <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{error}</span>
+            <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-start gap-2 min-w-0">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span className="min-w-0 flex-1 break-words whitespace-normal">{error}</span>
             </div>
           )}
 
           {currentQ ? (
-            <div className="bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 shadow-xs space-y-6">
+            <div className="w-full max-w-full min-w-0 overflow-hidden bg-white rounded-3xl border border-slate-200/80 p-4 sm:p-8 shadow-xs space-y-6">
               {/* Question Header & Meta */}
-              <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-                <div className="flex items-center gap-2">
-                  <span className="px-3 py-1 rounded-xl bg-slate-900 text-[#FFD978] font-bold text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  <span className="px-3 py-1 rounded-xl bg-slate-900 text-[#FFD978] font-bold text-xs shrink-0">
                     Question {currentIndex + 1} of {totalQuestions}
                   </span>
-                  <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 font-semibold text-[11px]">
+                  <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 font-semibold text-[11px] shrink-0">
                     {currentQ.marks} {currentQ.marks === 1 ? 'Mark' : 'Marks'}
                   </span>
                 </div>
 
                 {/* Save status badge */}
-                <div className="text-[11px] font-semibold flex items-center gap-1.5">
+                <div className="text-[11px] font-semibold flex items-center gap-1.5 shrink-0">
                   {saveStatus[currentQ.id] === 'saving' && (
                     <span className="text-amber-600 flex items-center gap-1">
                       <RotateCcw className="w-3 h-3 animate-spin" /> Saving...
@@ -1711,19 +1711,19 @@ export default function LiveExamPage() {
               </div>
 
               {/* Question Text */}
-              <div className="space-y-4">
-                <h3 className="text-base sm:text-lg font-bold text-slate-900 leading-relaxed select-none">
+              <div className="space-y-4 min-w-0 w-full max-w-full">
+                <h3 className="text-base sm:text-lg font-bold text-slate-900 leading-relaxed select-none break-words whitespace-normal [overflow-wrap:anywhere]">
                   {currentQ.question}
                 </h3>
                 {currentQ.image && (
-                  <div className="max-w-md rounded-2xl overflow-hidden border border-slate-200">
+                  <div className="w-full max-w-md rounded-2xl overflow-hidden border border-slate-200">
                     <img src={currentQ.image} alt="Question diagram" className="w-full h-auto object-contain" />
                   </div>
                 )}
               </div>
 
               {/* MCQ Options with Radio Semantics & Large Tap Targets */}
-              <div className="space-y-3 pt-2" role="radiogroup" aria-label={`Question ${currentIndex + 1} options`}>
+              <div className="space-y-3 pt-2 min-w-0 w-full max-w-full" role="radiogroup" aria-label={`Question ${currentIndex + 1} options`}>
                 {(currentQ.options || []).map((opt, idx) => {
                   const optId = typeof opt === 'object' ? (opt.id || opt.key || opt.text) : opt;
                   const optText = typeof opt === 'object' ? opt.text : opt;
@@ -1733,7 +1733,7 @@ export default function LiveExamPage() {
                     <label
                       key={idx}
                       onClick={() => saveAnswer(currentQ.id, optId)}
-                      className={`flex items-start gap-3.5 p-4 rounded-2xl border-2 transition-all cursor-pointer select-none ${
+                      className={`w-full max-w-full min-w-0 flex items-start gap-3 p-3 sm:p-4 text-left rounded-2xl border-2 transition-all cursor-pointer select-none ${
                         isSelected
                           ? 'border-slate-900 bg-slate-900/5 shadow-xs'
                           : 'border-slate-200/80 hover:border-slate-300 hover:bg-slate-50/60 bg-white'
@@ -1745,36 +1745,34 @@ export default function LiveExamPage() {
                         value={optId}
                         checked={isSelected}
                         onChange={() => saveAnswer(currentQ.id, optId)}
-                        className="mt-1 w-4 h-4 text-slate-900 focus:ring-slate-900"
+                        className="mt-1 w-4 h-4 shrink-0 text-slate-900 focus:ring-slate-900"
                       />
-                      <div className="flex-1 min-w-0">
-                        <span className={`text-xs font-bold mr-2 ${isSelected ? 'text-slate-900' : 'text-slate-500'}`}>
-                          {String.fromCharCode(65 + idx)}.
-                        </span>
-                        <span className={`text-sm font-medium ${isSelected ? 'text-slate-900 font-bold' : 'text-slate-700'}`}>
-                          {optText}
-                        </span>
-                      </div>
+                      <span className={`shrink-0 text-xs font-bold mt-0.5 ${isSelected ? 'text-slate-900' : 'text-slate-500'}`}>
+                        {String.fromCharCode(65 + idx)}.
+                      </span>
+                      <span className={`flex-1 min-w-0 text-sm font-medium leading-relaxed break-words whitespace-normal [overflow-wrap:anywhere] ${isSelected ? 'text-slate-900 font-bold' : 'text-slate-700'}`}>
+                        {optText}
+                      </span>
                     </label>
                   );
                 })}
               </div>
 
               {/* Navigation Actions */}
-              <div className="flex items-center justify-between pt-6 border-t border-slate-100">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-between gap-2 pt-6 border-t border-slate-100">
                 <button
                   onClick={() => setCurrentIndex((prev) => Math.max(0, prev - 1))}
                   disabled={currentIndex === 0}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 font-bold text-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 font-bold text-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                 >
-                  <ChevronLeft className="w-4 h-4" />
+                  <ChevronLeft className="w-4 h-4 shrink-0" />
                   <span>Previous</span>
                 </button>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
                   <button
                     onClick={() => setPaletteOpen(!paletteOpen)}
-                    className="lg:hidden px-3 py-2 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs"
+                    className="lg:hidden w-full sm:w-auto px-3 py-2.5 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs text-center"
                   >
                     Question Grid ({answeredCount}/{totalQuestions})
                   </button>
@@ -1782,17 +1780,17 @@ export default function LiveExamPage() {
                   {currentIndex < totalQuestions - 1 ? (
                     <button
                       onClick={() => setCurrentIndex((prev) => Math.min(totalQuestions - 1, prev + 1))}
-                      className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-xs transition-colors"
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-xs transition-colors"
                     >
                       <span>Next</span>
-                      <ChevronRight className="w-4 h-4 text-[#FFD978]" />
+                      <ChevronRight className="w-4 h-4 text-[#FFD978] shrink-0" />
                     </button>
                   ) : (
                     <button
                       onClick={() => setShowSubmitConfirm(true)}
-                      className="inline-flex items-center gap-1.5 px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs transition-colors"
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs transition-colors"
                     >
-                      <Send className="w-3.5 h-3.5" />
+                      <Send className="w-3.5 h-3.5 shrink-0" />
                       <span>Finish & Submit</span>
                     </button>
                   )}
@@ -1800,15 +1798,15 @@ export default function LiveExamPage() {
               </div>
             </div>
           ) : (
-            <div className="bg-white rounded-3xl p-12 text-center border border-slate-200">
+            <div className="w-full bg-white rounded-3xl p-8 sm:p-12 text-center border border-slate-200">
               <p className="text-xs text-slate-400">No questions found in this assessment.</p>
             </div>
           )}
         </div>
 
         {/* Right Column: Question Palette Navigation */}
-        <div className={`lg:col-span-1 ${paletteOpen ? 'block' : 'hidden lg:block'}`}>
-          <div className="bg-white rounded-3xl border border-slate-200/80 p-5 shadow-xs space-y-5 sticky top-20">
+        <div className={`lg:col-span-1 min-w-0 w-full max-w-full ${paletteOpen ? 'block' : 'hidden lg:block'}`}>
+          <div className="w-full max-w-full bg-white rounded-3xl border border-slate-200/80 p-4 sm:p-5 shadow-xs space-y-5 lg:sticky lg:top-20">
             <div>
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
                 Question Palette
@@ -1819,7 +1817,7 @@ export default function LiveExamPage() {
             </div>
 
             {/* Questions Grid */}
-            <div className="grid grid-cols-5 gap-2">
+            <div className="grid grid-cols-5 sm:grid-cols-8 md:grid-cols-10 lg:grid-cols-5 gap-2">
               {questions.map((q, idx) => {
                 const isAnswered = answers[q.id] !== undefined && answers[q.id] !== '';
                 const isCurrent = currentIndex === idx;
@@ -1851,15 +1849,15 @@ export default function LiveExamPage() {
             {/* Legend */}
             <div className="border-t border-slate-100 pt-4 space-y-2 text-[10px] font-semibold text-slate-500">
               <div className="flex items-center gap-2">
-                <span className="w-3.5 h-3.5 rounded-md bg-slate-900 text-[#FFD978] text-[8px] flex items-center justify-center font-bold">●</span>
+                <span className="w-3.5 h-3.5 shrink-0 rounded-md bg-slate-900 text-[#FFD978] text-[8px] flex items-center justify-center font-bold">●</span>
                 <span>Current Question</span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="w-3.5 h-3.5 rounded-md bg-emerald-100 border border-emerald-300 flex items-center justify-center text-emerald-800 text-[8px] font-bold">✓</span>
+                <span className="w-3.5 h-3.5 shrink-0 rounded-md bg-emerald-100 border border-emerald-300 flex items-center justify-center text-emerald-800 text-[8px] font-bold">✓</span>
                 <span>Answered ({answeredCount})</span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="w-3.5 h-3.5 rounded-md bg-slate-100 border border-slate-200" />
+                <span className="w-3.5 h-3.5 shrink-0 rounded-md bg-slate-100 border border-slate-200" />
                 <span>Unanswered ({unansweredCount})</span>
               </div>
             </div>
@@ -1869,7 +1867,7 @@ export default function LiveExamPage() {
               onClick={() => setShowSubmitConfirm(true)}
               className="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs transition-colors flex items-center justify-center gap-2 mt-4"
             >
-              <Send className="w-3.5 h-3.5" />
+              <Send className="w-3.5 h-3.5 shrink-0" />
               <span>Submit Entire Exam</span>
             </button>
           </div>
@@ -1879,28 +1877,28 @@ export default function LiveExamPage() {
       {/* Submit Confirmation Modal */}
       {showSubmitConfirm && (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-md rounded-3xl p-6 sm:p-8 shadow-2xl border border-slate-100 text-center animate-in fade-in zoom-in-95 duration-200">
+          <div className="bg-white w-full max-w-md min-w-0 rounded-3xl p-6 sm:p-8 shadow-2xl border border-slate-100 text-center animate-in fade-in zoom-in-95 duration-200">
             <div className={`w-14 h-14 rounded-2xl flex items-center justify-center mx-auto mb-4 ${
               unansweredCount > 0 ? 'bg-amber-50 text-amber-600 border border-amber-200' : 'bg-emerald-50 text-emerald-600 border border-emerald-200'
             }`}>
               {unansweredCount > 0 ? <AlertTriangle className="w-7 h-7" /> : <CheckCircle2 className="w-7 h-7" />}
             </div>
 
-            <h3 className="text-lg font-bold text-slate-900 mb-2">
+            <h3 className="text-lg font-bold text-slate-900 mb-2 break-words whitespace-normal">
               Ready to submit your exam?
             </h3>
 
             {unansweredCount > 0 ? (
-              <p className="text-xs text-amber-800 bg-amber-50 p-3 rounded-xl border border-amber-200 mb-6">
+              <p className="text-xs text-amber-800 bg-amber-50 p-3 rounded-xl border border-amber-200 mb-6 break-words whitespace-normal">
                 You still have <strong>{unansweredCount} unanswered</strong> {unansweredCount === 1 ? 'question' : 'questions'}. Are you sure you want to submit?
               </p>
             ) : (
-              <p className="text-xs text-slate-500 mb-6">
+              <p className="text-xs text-slate-500 mb-6 break-words whitespace-normal">
                 All {totalQuestions} questions answered. Once submitted, your answers will be finalized and graded.
               </p>
             )}
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
               <button
                 type="button"
                 onClick={() => setShowSubmitConfirm(false)}
