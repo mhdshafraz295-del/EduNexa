@@ -377,7 +377,7 @@ export default function InstituteGalleryViewer({ role = 'STUDENT' }) {
 
         {/* Album Category Badges */}
         {albums.length > 0 && (
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 mt-4 pt-3 border-t border-slate-100 no-scrollbar">
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 mt-4 pt-3 border-t border-slate-100 no-scrollbar">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 shrink-0">
               Albums:
             </span>

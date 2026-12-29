@@ -21,6 +21,7 @@ import MessagingWorkspace from '../../components/messaging/MessagingWorkspace';
 import PlatformAboutViewer from '../../components/cms/PlatformAboutViewer';
 import StudentStudyMaterialsTab from '../../components/student/StudentStudyMaterialsTab';
 import RecipientPollsTab from '../../components/common/RecipientPollsTab';
+import MobileBottomNav from '../../components/common/MobileBottomNav';
 import {
   GraduationCap,
   BookOpen,
@@ -250,6 +251,41 @@ export default function StudentPortal() {
 
   const currentDaySessions = sessionsByDay[selectedDay] || [];
 
+  const visibleStudentTabs = [
+    { key: 'overview', label: 'Today & Overview', shortLabel: 'Home', icon: Clock },
+    {
+      key: 'exams',
+      label: `Online Exams / Live Exams${(examsData.available?.length || 0) + (examsData.upcoming?.length || 0) > 0 ? ` (${(examsData.available?.length || 0) + (examsData.upcoming?.length || 0)})` : ''}`,
+      shortLabel: 'Exams',
+      badge: (examsData.available?.length || 0) + (examsData.upcoming?.length || 0),
+      icon: Award,
+      feature: 'ONLINE_EXAMS',
+    },
+    { key: 'term_reports', label: 'Term Report Cards', shortLabel: 'Reports', icon: FileText, feature: 'ONLINE_EXAMS' },
+    { key: 'attendance', label: 'My Attendance', shortLabel: 'Attendance', icon: UserCheck, feature: 'ATTENDANCE' },
+    {
+      key: 'messages',
+      label: unreadMessages > 0 ? `Messages (${unreadMessages})` : 'Messages',
+      shortLabel: 'Messages',
+      badge: unreadMessages,
+      icon: MessageSquare,
+      feature: 'INTERNAL_MESSAGES',
+    },
+    { key: 'gallery', label: 'Campus Gallery', shortLabel: 'Gallery', icon: GalleryIcon, feature: 'GALLERY' },
+    {
+      key: 'study_materials',
+      label: 'Study Notes & Tutes',
+      shortLabel: 'Notes',
+      icon: BookOpen,
+      feature: 'STUDY_MATERIALS',
+    },
+    { key: 'polls', label: 'Polls & Voting', shortLabel: 'Polls', icon: Vote, feature: 'POLLS' },
+    { key: 'subjects', label: `My Subjects (${stats.enrolledSubjectsCount || 0})`, shortLabel: 'Subjects', icon: BookOpen },
+    { key: 'timetable', label: `Class Timetable (${stats.weeklySessionsCount || 0})`, shortLabel: 'Timetable', icon: Calendar, feature: 'TIMETABLE' },
+    { key: 'profile', label: 'Student Profile', shortLabel: 'Profile', icon: GraduationCap },
+    { key: 'about', label: 'About EduNexa', shortLabel: 'About', icon: Info },
+  ].filter((t) => !t.feature || hasFeature(t.feature));
+
   return (
     <div className="min-h-screen flex flex-col bg-[#F8F7F4] overflow-x-hidden">
       {/* Top Header */}
@@ -281,45 +317,46 @@ export default function StudentPortal() {
       </header>
 
       {/* Main Workspace */}
-      <main className="max-w-6xl mx-auto p-4 md:p-8 space-y-6 flex-1 w-full min-w-0">
-        {/* Welcome Card */}
-        <GlassCard padding="p-6" className="bg-gradient-to-r from-amber-50/90 via-orange-50/40 to-white border-amber-200/70 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <main className="max-w-6xl mx-auto p-3.5 sm:p-4 md:p-8 pb-24 md:pb-8 space-y-4 sm:space-y-6 flex-1 w-full min-w-0">
+        {/* Compact Mobile / Full Desktop Welcome Card */}
+        <GlassCard padding="p-4 sm:p-6" className="bg-gradient-to-r from-amber-50/90 via-orange-50/40 to-white border-amber-200/70 flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-200">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <span className="px-2 py-0.5 rounded-md text-[11px] sm:text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-200">
                 Student Workspace
               </span>
               {currentClass && (
-                <span className="font-semibold text-xs px-2.5 py-0.5 rounded-md bg-slate-900 text-[#FFD978]">
-                  {currentClass.name} {currentClass.section ? `• Section ${currentClass.section}` : ''}
+                <span className="font-semibold text-[11px] sm:text-xs px-2 py-0.5 rounded-md bg-slate-900 text-[#FFD978]">
+                  {currentClass.name} {currentClass.section ? `• ${currentClass.section}` : ''}
                 </span>
               )}
               {student?.admissionNumber && (
-                <span className="font-mono text-xs font-medium px-2 py-0.5 rounded-md bg-slate-50 text-slate-600 border border-slate-200">
+                <span className="hidden sm:inline-block font-mono text-xs font-medium px-2 py-0.5 rounded-md bg-slate-50 text-slate-600 border border-slate-200">
                   Adm: {student.admissionNumber}
                 </span>
               )}
             </div>
-            <h2 className="text-2xl font-semibold text-slate-900 tracking-tight mt-2">
+            <h2 className="text-lg sm:text-2xl font-semibold text-slate-900 tracking-tight mt-1.5 sm:mt-2 truncate">
               Welcome, {student?.name || user?.name || 'Student'}
             </h2>
-            <p className="text-sm text-slate-600 mt-1">
-              Enrolled at <strong className="text-slate-900 font-semibold">{institute?.name}</strong> ({institute?.code})
+            <p className="text-xs sm:text-sm text-slate-600 mt-0.5 sm:mt-1 truncate">
+              Enrolled at <strong className="text-slate-900 font-semibold">{institute?.name}</strong>
+              <span className="hidden sm:inline"> ({institute?.code})</span>
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg bg-amber-50 text-[11px] sm:text-xs text-amber-900 font-semibold border border-amber-200">
+              <Calendar className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-700" />
+              <span>Today: {todaySessions.length} {todaySessions.length === 1 ? 'Class' : 'Classes'}</span>
+            </div>
             <button
               onClick={fetchStudentData}
-              className="p-2 text-slate-500 hover:text-slate-900 bg-white hover:bg-slate-50 rounded-lg border border-slate-200 transition-all duration-150 ease-out cursor-pointer"
+              className="p-1.5 sm:p-2 text-slate-500 hover:text-slate-900 bg-white hover:bg-slate-50 rounded-lg border border-slate-200 transition-all duration-150 ease-out active:scale-[0.98] cursor-pointer"
               title="Refresh Workspace"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
-            <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-amber-50 text-xs text-amber-900 font-semibold border border-amber-200">
-              <Calendar className="w-4 h-4 text-amber-700" />
-              <span>Today's Classes: {todaySessions.length}</span>
-            </div>
           </div>
         </GlassCard>
 
@@ -329,56 +366,26 @@ export default function StudentPortal() {
           </div>
         )}
 
-        {/* Navigation Tabs */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-2 border-b border-slate-200 text-sm">
-          {[
-            { key: 'overview', label: 'Today & Overview', icon: Clock },
-            {
-              key: 'exams',
-              label: `Online Exams / Live Exams${(examsData.available?.length || 0) + (examsData.upcoming?.length || 0) > 0 ? ` (${(examsData.available?.length || 0) + (examsData.upcoming?.length || 0)})` : ''}`,
-              icon: Award,
-              feature: 'ONLINE_EXAMS',
-            },
-            { key: 'term_reports', label: 'Term Report Cards', icon: FileText, feature: 'ONLINE_EXAMS' },
-            { key: 'attendance', label: 'My Attendance', icon: UserCheck, feature: 'ATTENDANCE' },
-            {
-              key: 'messages',
-              label: unreadMessages > 0 ? `Messages (${unreadMessages})` : 'Messages',
-              icon: MessageSquare,
-              feature: 'INTERNAL_MESSAGES',
-            },
-            { key: 'gallery', label: 'Campus Gallery', icon: GalleryIcon, feature: 'GALLERY' },
-            {
-              key: 'study_materials',
-              label: 'Study Notes & Tutes',
-              icon: BookOpen,
-              feature: 'STUDY_MATERIALS',
-            },
-            { key: 'polls', label: 'Polls & Voting', icon: Vote, feature: 'POLLS' },
-            { key: 'subjects', label: `My Subjects (${stats.enrolledSubjectsCount || 0})`, icon: BookOpen },
-            { key: 'timetable', label: `Class Timetable (${stats.weeklySessionsCount || 0})`, icon: Calendar, feature: 'TIMETABLE' },
-            { key: 'profile', label: 'Student Profile', icon: GraduationCap },
-            { key: 'about', label: 'About EduNexa', icon: Info },
-          ]
-            .filter((t) => !t.feature || hasFeature(t.feature))
-            .map((t) => {
-              const Icon = t.icon;
-              const isActive = activeTab === t.key;
-              return (
-                <button
-                  key={t.key}
-                  onClick={() => handleTabChange(t.key)}
-                  className={`flex items-center gap-2 px-3.5 py-2 rounded-lg font-semibold transition-all duration-150 ease-out whitespace-nowrap text-xs md:text-[13px] cursor-pointer ${
-                    isActive
-                      ? 'bg-[#FFD978] text-slate-900 border border-amber-300/80'
-                      : 'bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 border border-slate-200'
-                  }`}
-                >
-                  <Icon className="w-4 h-4" />
-                  <span>{t.label}</span>
-                </button>
-              );
-            })}
+        {/* Desktop Navigation Tabs (Mobile uses Fixed Bottom Nav) */}
+        <div className="hidden md:flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-2 border-b border-slate-200 text-sm">
+          {visibleStudentTabs.map((t) => {
+            const Icon = t.icon;
+            const isActive = activeTab === t.key;
+            return (
+              <button
+                key={t.key}
+                onClick={() => handleTabChange(t.key)}
+                className={`flex items-center gap-2 px-3.5 py-2 rounded-lg font-semibold transition-all duration-150 ease-out active:scale-[0.98] whitespace-nowrap text-xs md:text-[13px] cursor-pointer ${
+                  isActive
+                    ? 'bg-[#FFD978] text-slate-900 border border-amber-300/80'
+                    : 'bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 border border-slate-200'
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+                <span>{t.label}</span>
+              </button>
+            );
+          })}
         </div>
 
         {/* Tab Content Area */}
@@ -696,7 +703,7 @@ export default function StudentPortal() {
                   </div>
 
                   {/* Day Selector */}
-                  <div className="flex items-center gap-1.5 overflow-x-auto pb-2">
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-2">
                     {DAYS_ORDER.map((day) => {
                       const count = (sessionsByDay[day] || []).length;
                       const isSelected = selectedDay === day;
@@ -1501,6 +1508,13 @@ export default function StudentPortal() {
           </div>
         )}
       </main>
+
+      <MobileBottomNav
+        tabs={visibleStudentTabs}
+        primaryKeys={['overview', 'exams', 'study_materials', 'attendance']}
+        activeTab={activeTab}
+        onSelectTab={handleTabChange}
+      />
     </div>
   );
 }

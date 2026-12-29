@@ -274,7 +274,7 @@ export default function StudentStudyMaterialsTab({ student, institute }) {
       )}
 
       {/* 1. PRIMARY LANGUAGE FILTER PILLS */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs md:text-sm font-bold">
+      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 text-xs md:text-sm font-bold">
         <span className="text-slate-400 uppercase text-[11px] font-black mr-1 hidden sm:inline">Language:</span>
         {[
           { key: 'ALL', label: 'All Languages' },
@@ -303,7 +303,7 @@ export default function StudentStudyMaterialsTab({ student, institute }) {
       <GlassCard className="p-4 bg-white">
         <div className="flex flex-col md:flex-row items-center justify-between gap-3">
           {/* Sub Filters: All, Free, Paid, Purchased, Pending */}
-          <div className="flex items-center gap-1.5 overflow-x-auto w-full md:w-auto pb-1 md:pb-0">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar w-full md:w-auto pb-1 md:pb-0">
             {[
               { key: 'ALL', label: 'All Notes' },
               { key: 'FREE', label: 'Free' },

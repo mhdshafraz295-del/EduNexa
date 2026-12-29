@@ -417,7 +417,7 @@ export default function PollsManagementPage() {
       {/* Filter Tabs & Search Controls */}
       <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-4">
         {/* Tab Row */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 border-b border-slate-100 scrollbar-none">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 border-b border-slate-100 scrollbar-none">
           {['ALL', 'ACTIVE', 'SCHEDULED', 'DRAFT', 'CLOSED', 'ARCHIVED'].map((tab) => (
             <button
               key={tab}

@@ -657,7 +657,7 @@ export default function PlatformCmsPage() {
       )}
 
       {/* Section Navigation Tabs */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-2 border-b border-slate-200 text-xs sm:text-sm font-bold">
+      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-2 border-b border-slate-200 text-xs sm:text-sm font-bold">
         {SECTIONS.map((section) => {
           const Icon = section.icon;
           const isActive = activeSection === section.id;

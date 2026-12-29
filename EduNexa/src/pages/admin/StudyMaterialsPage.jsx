@@ -609,7 +609,7 @@ export default function StudyMaterialsPage() {
       </div>
 
       {/* Main Tabs Navigation */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-2 border-b border-slate-200 text-xs md:text-sm font-bold">
+      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-2 border-b border-slate-200 text-xs md:text-sm font-bold">
         {[
           { key: 'all', label: 'All Notes' },
           { key: 'TAMIL', label: 'தமிழ் (Tamil)', badge: kpis.tamilNotes },

@@ -248,7 +248,7 @@ export default function PlanModal({ isOpen, onClose, onSaved, planToEdit }) {
         </div>
 
         {/* Tab Navigation */}
-        <div className="flex items-center gap-2 px-6 py-3 border-b border-slate-100 bg-slate-50/75 shrink-0 overflow-x-auto">
+        <div className="flex items-center gap-2 px-6 py-3 border-b border-slate-100 bg-slate-50/75 shrink-0 overflow-x-auto no-scrollbar">
           {[
             { id: 'details', label: '1. Plan Details & Pricing' },
             { id: 'limits', label: '2. Usage Limits' },

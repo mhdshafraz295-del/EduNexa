@@ -283,7 +283,7 @@ export default function TimetablePage() {
         </div>
 
         {/* Day Filter Tabs */}
-        <div className="w-full md:w-auto flex items-center gap-1 bg-slate-100 p-1 rounded-2xl overflow-x-auto">
+        <div className="w-full md:w-auto flex items-center gap-1 bg-slate-100 p-1 rounded-2xl overflow-x-auto no-scrollbar">
           <button
             onClick={() => setSelectedViewDay('ALL')}
             className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${

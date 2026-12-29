@@ -432,7 +432,7 @@ export default function TermReportCardPage() {
       {/* -------------------------------------------------------------
           Navigation Tabs (Theme: #FFD978 active accent)
       ------------------------------------------------------------- */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-2 border-b border-slate-200 text-sm font-semibold">
+      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-2 border-b border-slate-200 text-sm font-semibold">
         {[
           { key: 'bulk_marks', label: '1. Subject Bulk Marks Entry', icon: FileSpreadsheet },
           { key: 'matrix', label: '2. Class Result Sheet & Ranks', icon: Layers },

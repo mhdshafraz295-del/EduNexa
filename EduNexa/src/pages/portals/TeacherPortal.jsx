@@ -15,6 +15,7 @@ import InstituteGalleryViewer from '../../components/gallery/InstituteGalleryVie
 import MessagingWorkspace from '../../components/messaging/MessagingWorkspace';
 import PlatformAboutViewer from '../../components/cms/PlatformAboutViewer';
 import RecipientPollsTab from '../../components/common/RecipientPollsTab';
+import MobileBottomNav from '../../components/common/MobileBottomNav';
 import {
   AnalyticsCard,
   ResponsiveBarChart,
@@ -221,6 +222,27 @@ export default function TeacherPortal() {
 
   const currentDaySessions = sessionsByDay[selectedDay] || [];
 
+  const visibleTeacherTabs = [
+    { key: 'overview', label: 'Overview & Today', shortLabel: 'Home', icon: Clock },
+    { key: 'exams', label: 'Online Assessments', shortLabel: 'Exams', icon: Award },
+    { key: 'attendance', label: 'Mark Attendance', shortLabel: 'Attendance', icon: UserCheck },
+    { key: 'classes', label: `My Classes (${stats.assignedClassesCount || 0})`, shortLabel: 'Classes', icon: School },
+    {
+      key: 'messages',
+      label: unreadMessages > 0 ? `Messages (${unreadMessages})` : 'Messages',
+      shortLabel: 'Messages',
+      badge: unreadMessages,
+      icon: MessageSquare,
+      feature: 'INTERNAL_MESSAGES',
+    },
+    { key: 'gallery', label: 'Campus Gallery', shortLabel: 'Gallery', icon: GalleryIcon, feature: 'GALLERY' },
+    { key: 'polls', label: 'Polls & Voting', shortLabel: 'Polls', icon: Vote, feature: 'POLLS' },
+    { key: 'subjects', label: `My Subjects (${stats.assignedSubjectsCount || 0})`, shortLabel: 'Subjects', icon: BookOpen },
+    { key: 'timetable', label: `Weekly Timetable (${stats.weeklySessionsCount || 0})`, shortLabel: 'Timetable', icon: Calendar },
+    { key: 'profile', label: 'Faculty Profile', shortLabel: 'Profile', icon: Award },
+    { key: 'about', label: 'About EduNexa', shortLabel: 'About', icon: Info },
+  ].filter((tab) => !tab.feature || hasFeature(tab.feature));
+
   return (
     <div className="min-h-screen flex flex-col bg-[#F8F7F4] overflow-x-hidden">
       {/* Top Header */}
@@ -250,40 +272,40 @@ export default function TeacherPortal() {
       </header>
 
       {/* Main Workspace */}
-      <main className="max-w-6xl mx-auto p-4 md:p-8 space-y-6 flex-1 w-full min-w-0">
-        {/* Welcome Header */}
-        <GlassCard padding="p-6" className="bg-gradient-to-r from-amber-50/90 via-orange-50/40 to-white border-amber-200/70 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <main className="max-w-6xl mx-auto p-3.5 sm:p-4 md:p-8 pb-24 md:pb-8 space-y-4 sm:space-y-6 flex-1 w-full min-w-0">
+        {/* Compact Mobile / Full Desktop Welcome Header */}
+        <GlassCard padding="p-4 sm:p-6" className="bg-gradient-to-r from-amber-50/90 via-orange-50/40 to-white border-amber-200/70 flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-200">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <span className="px-2 py-0.5 rounded-md text-[11px] sm:text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-200">
                 Teacher Dashboard
               </span>
               {teacher?.employeeId && (
-                <span className="font-mono text-xs font-medium px-2 py-0.5 rounded-md bg-slate-50 text-slate-600 border border-slate-200">
+                <span className="hidden sm:inline-block font-mono text-xs font-medium px-2 py-0.5 rounded-md bg-slate-50 text-slate-600 border border-slate-200">
                   ID: {teacher.employeeId}
                 </span>
               )}
             </div>
-            <h2 className="text-2xl font-semibold text-slate-900 tracking-tight mt-2">
+            <h2 className="text-lg sm:text-2xl font-semibold text-slate-900 tracking-tight mt-1.5 sm:mt-2 truncate">
               Welcome, {teacher?.name || user?.name || 'Faculty Member'}
             </h2>
-            <p className="text-sm text-slate-600 mt-1">
+            <p className="text-xs sm:text-sm text-slate-600 mt-0.5 sm:mt-1 truncate">
               {teacher?.designation || 'Instructor'} at <strong className="text-slate-900 font-semibold">{institute?.name}</strong>
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] sm:text-xs text-amber-900 font-semibold">
+              <Calendar className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-700" />
+              <span>Today: {todaySessions.length} {todaySessions.length === 1 ? 'Class' : 'Classes'}</span>
+            </div>
             <button
               onClick={fetchTeacherData}
-              className="p-2 text-slate-500 hover:text-slate-900 bg-white hover:bg-slate-50 rounded-lg border border-slate-200 transition-all duration-150 ease-out cursor-pointer"
+              className="p-1.5 sm:p-2 text-slate-500 hover:text-slate-900 bg-white hover:bg-slate-50 rounded-lg border border-slate-200 transition-all duration-150 ease-out active:scale-[0.98] cursor-pointer"
               title="Refresh Workspace"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
-            <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 font-semibold">
-              <Calendar className="w-4 h-4 text-amber-700" />
-              <span>Today's Classes: {todaySessions.length}</span>
-            </div>
           </div>
         </GlassCard>
 
@@ -293,35 +315,16 @@ export default function TeacherPortal() {
           </div>
         )}
 
-        {/* Navigation Tabs */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-2 border-b border-slate-200 text-sm">
-          {[
-            { key: 'overview', label: 'Overview & Today', icon: Clock },
-            { key: 'exams', label: 'Online Assessments', icon: Award },
-            { key: 'attendance', label: 'Mark Attendance', icon: UserCheck },
-            { key: 'classes', label: `My Classes (${stats.assignedClassesCount || 0})`, icon: School },
-            {
-              key: 'messages',
-              label: unreadMessages > 0 ? `Messages (${unreadMessages})` : 'Messages',
-              icon: MessageSquare,
-              feature: 'INTERNAL_MESSAGES',
-            },
-            { key: 'gallery', label: 'Campus Gallery', icon: GalleryIcon, feature: 'GALLERY' },
-            { key: 'polls', label: 'Polls & Voting', icon: Vote, feature: 'POLLS' },
-            { key: 'subjects', label: `My Subjects (${stats.assignedSubjectsCount || 0})`, icon: BookOpen },
-            { key: 'timetable', label: `Weekly Timetable (${stats.weeklySessionsCount || 0})`, icon: Calendar },
-            { key: 'profile', label: 'Faculty Profile', icon: Award },
-            { key: 'about', label: 'About EduNexa', icon: Info },
-          ]
-            .filter((tab) => !tab.feature || hasFeature(tab.feature))
-            .map((tab) => {
+        {/* Desktop Navigation Tabs (Mobile uses Fixed Bottom Nav) */}
+        <div className="hidden md:flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-2 border-b border-slate-200 text-sm">
+          {visibleTeacherTabs.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.key;
             return (
               <button
                 key={tab.key}
                 onClick={() => setActiveTab(tab.key)}
-                className={`flex items-center gap-2 px-3.5 py-2 rounded-lg font-semibold transition-all duration-150 ease-out whitespace-nowrap text-xs md:text-[13px] cursor-pointer ${
+                className={`flex items-center gap-2 px-3.5 py-2 rounded-lg font-semibold transition-all duration-150 ease-out active:scale-[0.98] whitespace-nowrap text-xs md:text-[13px] cursor-pointer ${
                   isActive
                     ? 'bg-[#FFD978] text-slate-900 border border-amber-300/80'
                     : 'bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 border border-slate-200'
@@ -613,7 +616,7 @@ export default function TeacherPortal() {
                 </div>
 
                 {/* Day selector */}
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-2">
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-2">
                   {DAYS_ORDER.map((day) => {
                     const count = (sessionsByDay[day] || []).length;
                     const isSelected = selectedDay === day;
@@ -953,6 +956,13 @@ export default function TeacherPortal() {
           </>
         )}
       </main>
+
+      <MobileBottomNav
+        tabs={visibleTeacherTabs}
+        primaryKeys={['overview', 'exams', 'attendance', 'classes']}
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+      />
     </div>
   );
 }

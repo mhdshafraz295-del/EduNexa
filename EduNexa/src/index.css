@@ -34,6 +34,25 @@ body:has(.fixed.inset-0.z-50) {
   overflow: hidden;
 }
 
+/* Native App Touch Polish */
+a,
+button,
+input,
+select,
+textarea,
+[role="button"] {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Hide scrollbars cleanly on horizontal chip/pill scrollers */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Clean SaaS Surfaces (replaces legacy glassmorphism) */
 .glass-panel {
   background-color: #ffffff;

@@ -15,6 +15,7 @@ import InstituteGalleryViewer from '../../components/gallery/InstituteGalleryVie
 import MessagingWorkspace from '../../components/messaging/MessagingWorkspace';
 import PlatformAboutViewer from '../../components/cms/PlatformAboutViewer';
 import RecipientPollsTab from '../../components/common/RecipientPollsTab';
+import MobileBottomNav from '../../components/common/MobileBottomNav';
 import {
   AnalyticsCard,
   ResponsiveBarChart,
@@ -294,23 +295,25 @@ export default function ParentPortal() {
 
   // Define Navigation Tabs with Feature Guard Enforcement
   const allTabs = useMemo(() => [
-    { key: 'overview', label: "Child's Daily Schedule", icon: Clock, feature: 'TIMETABLE' },
-    { key: 'exams', label: 'Online Exams & Results', icon: Award, feature: 'ONLINE_EXAMS' },
-    { key: 'term_reports', label: 'Term Report Cards', icon: FileText, feature: 'ONLINE_EXAMS' },
-    { key: 'attendance', label: 'Attendance Record', icon: UserCheck, feature: 'ATTENDANCE' },
+    { key: 'overview', label: "Child's Daily Schedule", shortLabel: 'Home', icon: Clock, feature: 'TIMETABLE' },
+    { key: 'exams', label: 'Online Exams & Results', shortLabel: 'Exams', icon: Award, feature: 'ONLINE_EXAMS' },
+    { key: 'term_reports', label: 'Term Report Cards', shortLabel: 'Reports', icon: FileText, feature: 'ONLINE_EXAMS' },
+    { key: 'attendance', label: 'Attendance Record', shortLabel: 'Attendance', icon: UserCheck, feature: 'ATTENDANCE' },
     {
       key: 'messages',
       label: unreadMessages > 0 ? `Messages (${unreadMessages})` : 'Messages',
+      shortLabel: 'Messages',
+      badge: unreadMessages,
       icon: MessageSquare,
       feature: 'INTERNAL_MESSAGES',
     },
-    { key: 'gallery', label: 'Campus Gallery', icon: GalleryIcon, feature: 'GALLERY' },
-    { key: 'polls', label: 'Polls & Voting', icon: Vote, feature: 'POLLS' },
-    { key: 'subjects', label: `Subjects (${subjects.length})`, icon: BookOpen, feature: null },
-    { key: 'timetable', label: `Weekly Timetable (${weeklyTimetable.length})`, icon: Calendar, feature: 'TIMETABLE' },
-    { key: 'invoices', label: `Fees & Invoices (${invoices.length})`, icon: Receipt, feature: 'INVOICES' },
-    { key: 'profile', label: 'Parent Profile', icon: User, feature: null },
-    { key: 'about', label: 'About EduNexa', icon: Info, feature: null },
+    { key: 'gallery', label: 'Campus Gallery', shortLabel: 'Gallery', icon: GalleryIcon, feature: 'GALLERY' },
+    { key: 'polls', label: 'Polls & Voting', shortLabel: 'Polls', icon: Vote, feature: 'POLLS' },
+    { key: 'subjects', label: `Subjects (${subjects.length})`, shortLabel: 'Subjects', icon: BookOpen, feature: null },
+    { key: 'timetable', label: `Weekly Timetable (${weeklyTimetable.length})`, shortLabel: 'Timetable', icon: Calendar, feature: 'TIMETABLE' },
+    { key: 'invoices', label: `Fees & Invoices (${invoices.length})`, shortLabel: 'Fees', icon: Receipt, feature: 'INVOICES' },
+    { key: 'profile', label: 'Parent Profile', shortLabel: 'Profile', icon: User, feature: null },
+    { key: 'about', label: 'About EduNexa', shortLabel: 'About', icon: Info, feature: null },
   ], [subjects.length, weeklyTimetable.length, invoices.length, unreadMessages]);
 
   const visibleTabs = useMemo(() => {
@@ -346,38 +349,38 @@ export default function ParentPortal() {
       </header>
 
       {/* Main Workspace */}
-      <main className="max-w-6xl mx-auto p-4 md:p-8 space-y-6 flex-1 w-full min-w-0">
-        {/* Welcome Card */}
-        <GlassCard padding="p-6" className="bg-gradient-to-r from-amber-50/90 via-orange-50/40 to-white border-amber-200/70 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <main className="max-w-6xl mx-auto p-3.5 sm:p-4 md:p-8 pb-24 md:pb-8 space-y-4 sm:space-y-6 flex-1 w-full min-w-0">
+        {/* Compact Mobile / Full Desktop Welcome Card */}
+        <GlassCard padding="p-4 sm:p-6" className="bg-gradient-to-r from-amber-50/90 via-orange-50/40 to-white border-amber-200/70 flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-200">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <span className="px-2 py-0.5 rounded-md text-[11px] sm:text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-200">
                 Parent Dashboard
               </span>
-              <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-slate-50 text-slate-600 border border-slate-200">
-                {children.length} {children.length === 1 ? 'Child Linked' : 'Children Linked'}
+              <span className="text-[11px] sm:text-xs font-medium px-2 py-0.5 rounded-md bg-slate-50 text-slate-600 border border-slate-200">
+                {children.length} {children.length === 1 ? 'Child' : 'Children'}
               </span>
             </div>
-            <h2 className="text-2xl font-semibold text-slate-900 tracking-tight mt-2">
+            <h2 className="text-lg sm:text-2xl font-semibold text-slate-900 tracking-tight mt-1.5 sm:mt-2 truncate">
               Welcome, {parent?.name || user?.name || 'Guardian'}
             </h2>
-            <p className="text-sm text-slate-600 mt-1">
-              Monitoring Student Progress at <strong className="text-slate-900 font-semibold">{institute?.name}</strong>
+            <p className="text-xs sm:text-sm text-slate-600 mt-0.5 sm:mt-1 truncate">
+              Monitoring Progress at <strong className="text-slate-900 font-semibold">{institute?.name}</strong>
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg bg-amber-50 text-[11px] sm:text-xs text-amber-900 font-semibold border border-amber-200">
+              <Calendar className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-700" />
+              <span>Today: {todaySessions.length} {todaySessions.length === 1 ? 'Class' : 'Classes'}</span>
+            </div>
             <button
               onClick={fetchParentData}
-              className="p-2 text-slate-500 hover:text-slate-900 bg-white hover:bg-slate-50 rounded-lg border border-slate-200 transition-all duration-150 ease-out cursor-pointer"
+              className="p-1.5 sm:p-2 text-slate-500 hover:text-slate-900 bg-white hover:bg-slate-50 rounded-lg border border-slate-200 transition-all duration-150 ease-out active:scale-[0.98] cursor-pointer"
               title="Refresh Workspace"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
-            <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-amber-50 text-xs text-amber-900 font-semibold border border-amber-200">
-              <Calendar className="w-4 h-4 text-amber-700" />
-              <span>Child's Classes: {todaySessions.length} Today</span>
-            </div>
           </div>
         </GlassCard>
 
@@ -418,8 +421,8 @@ export default function ParentPortal() {
           </GlassCard>
         )}
 
-        {/* Navigation Tabs Bar */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-2 border-b border-slate-200 text-sm">
+        {/* Desktop Navigation Tabs Bar (Mobile uses Fixed Bottom Nav) */}
+        <div className="hidden md:flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-2 border-b border-slate-200 text-sm">
           {visibleTabs.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.key;
@@ -629,7 +632,7 @@ export default function ParentPortal() {
                 </div>
 
                 {/* Day selector */}
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-2">
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-2">
                   {DAYS_ORDER.map((day) => {
                     const count = (sessionsByDay[day] || []).length;
                     const isSelected = selectedDay === day;
@@ -1282,6 +1285,13 @@ export default function ParentPortal() {
           </>
         )}
       </main>
+
+      <MobileBottomNav
+        tabs={visibleTabs}
+        primaryKeys={['overview', 'attendance', 'invoices', 'messages']}
+        activeTab={activeTab}
+        onSelectTab={handleTabChange}
+      />
     </div>
   );
 }

@@ -255,7 +255,7 @@ export default function SuperAdminAnnouncementsPage() {
             />
           </div>
 
-          <div className="flex items-center gap-2 w-full md:w-auto overflow-x-auto">
+          <div className="flex items-center gap-2 w-full md:w-auto overflow-x-auto no-scrollbar">
             {['ALL', 'PUBLISHED', 'DRAFT', 'ARCHIVED'].map((st) => (
               <button
                 key={st}

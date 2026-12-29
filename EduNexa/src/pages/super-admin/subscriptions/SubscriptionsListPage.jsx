@@ -140,7 +140,7 @@ export default function SubscriptionsListPage() {
 
       {/* Tabs & Search Toolbar */}
       <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex flex-col md:flex-row items-center justify-between gap-4">
-        <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl w-full md:w-auto overflow-x-auto">
+        <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl w-full md:w-auto overflow-x-auto no-scrollbar">
           {[
             { id: 'pending', label: `Pending Queue (${pendingCount})` },
             { id: 'active', label: `Active (${activeCount})` },
