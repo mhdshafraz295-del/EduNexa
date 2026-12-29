@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { MoreHorizontal, X } from 'lucide-react';
+import { MoreHorizontal, X, Download, Share } from 'lucide-react';
+import { usePwaInstall } from '../../context/PwaContext';
 
 /**
  * Reusable Native-Feel Mobile Bottom Navigation Bar (visible < 768px / md:hidden)
@@ -12,6 +13,8 @@ export default function MobileBottomNav({
   onSelectTab,
 }) {
   const [moreOpen, setMoreOpen] = useState(false);
+  const [installTip, setInstallTip] = useState('');
+  const { appName, isInstalled, isIos, promptInstall } = usePwaInstall();
 
   if (!tabs || tabs.length === 0) return null;
 
@@ -40,7 +43,20 @@ export default function MobileBottomNav({
 
   const handleSelect = (key) => {
     setMoreOpen(false);
+    setInstallTip('');
     onSelectTab(key);
+  };
+
+  const handleInstallFromMenu = async () => {
+    const result = await promptInstall();
+    if (result === 'accepted') {
+      setMoreOpen(false);
+      setInstallTip('');
+    } else if (result === 'ios') {
+      setInstallTip("Tap the Share button in Safari, then choose 'Add to Home Screen'.");
+    } else if (result === 'unavailable') {
+      setInstallTip("Open your browser menu (⋮) and tap 'Install App' or 'Add to Home Screen'.");
+    }
   };
 
   return (
@@ -145,34 +161,75 @@ export default function MobileBottomNav({
               </button>
             </div>
 
-            <div className="flex-1 min-h-0 overflow-y-auto p-3 grid grid-cols-2 gap-2">
-              {overflowTabs.map((tab) => {
-                const Icon = tab.icon;
-                const isActive = activeTab === tab.key;
-                return (
+            <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-3">
+              {/* Install App Action Item (shown whenever app is not yet installed) */}
+              {!isInstalled && (
+                <div className="space-y-2">
                   <button
-                    key={tab.key}
                     type="button"
-                    onClick={() => handleSelect(tab.key)}
-                    className={`flex items-center gap-2.5 p-3 rounded-xl border text-left transition-all duration-150 ease-out active:scale-[0.98] cursor-pointer ${
-                      isActive
-                        ? 'bg-amber-50 border-amber-300 text-slate-900 font-semibold'
-                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 font-medium'
-                    }`}
+                    onClick={handleInstallFromMenu}
+                    className="w-full flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white border border-slate-800 transition-all duration-150 ease-out active:scale-[0.98] cursor-pointer"
                   >
-                    <div
-                      className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 rounded-lg bg-[#FFD978] text-slate-900 flex items-center justify-center shrink-0">
+                        <Download className="w-4 h-4" />
+                      </div>
+                      <div className="text-left min-w-0">
+                        <p className="text-xs font-semibold text-white truncate">
+                          Install {appName}
+                        </p>
+                        <p className="text-[11px] text-slate-300 truncate">
+                          Add app to your phone home screen
+                        </p>
+                      </div>
+                    </div>
+                    <span className="text-[11px] font-semibold px-2.5 py-1 rounded-md bg-white/10 text-[#FFD978] shrink-0">
+                      Install
+                    </span>
+                  </button>
+
+                  {installTip && (
+                    <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-950 flex items-start gap-2 leading-relaxed">
+                      {isIos ? (
+                        <Share className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                      ) : (
+                        <Download className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                      )}
+                      <span>{installTip}</span>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-2">
+                {overflowTabs.map((tab) => {
+                  const Icon = tab.icon;
+                  const isActive = activeTab === tab.key;
+                  return (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => handleSelect(tab.key)}
+                      className={`flex items-center gap-2.5 p-3 rounded-xl border text-left transition-all duration-150 ease-out active:scale-[0.98] cursor-pointer ${
                         isActive
-                          ? 'bg-[#FFD978] text-slate-900'
-                          : 'bg-slate-50 border border-slate-200 text-slate-600'
+                          ? 'bg-amber-50 border-amber-300 text-slate-900 font-semibold'
+                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 font-medium'
                       }`}
                     >
-                      <Icon className="w-4 h-4" />
-                    </div>
-                    <span className="text-xs leading-snug truncate flex-1">{tab.label}</span>
-                  </button>
-                );
-              })}
+                      <div
+                        className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                          isActive
+                            ? 'bg-[#FFD978] text-slate-900'
+                            : 'bg-slate-50 border border-slate-200 text-slate-600'
+                        }`}
+                      >
+                        <Icon className="w-4 h-4" />
+                      </div>
+                      <span className="text-xs leading-snug truncate flex-1">{tab.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>

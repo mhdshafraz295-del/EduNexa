@@ -2,6 +2,7 @@ import React, { Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { SubscriptionProvider } from './context/SubscriptionContext';
+import { PwaProvider } from './context/PwaContext';
 import ProtectedRoute from './components/guards/ProtectedRoute';
 import SubscriptionGuard from './components/guards/SubscriptionGuard';
 import FeatureGuard from './components/guards/FeatureGuard';
@@ -118,8 +119,9 @@ import ParentPortal from './pages/portals/ParentPortal';
 export default function App() {
   return (
     <AuthProvider>
-      <SubscriptionProvider>
-        <Router>
+      <PwaProvider>
+        <SubscriptionProvider>
+          <Router>
           <Routes>
             {/* Public Routes */}
             <Route path="/" element={<RootLandingRoute />} />
@@ -372,9 +374,10 @@ export default function App() {
 
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
-          <PwaInstallPrompt />
-        </Router>
-      </SubscriptionProvider>
+            <PwaInstallPrompt />
+          </Router>
+        </SubscriptionProvider>
+      </PwaProvider>
     </AuthProvider>
   );
 }
