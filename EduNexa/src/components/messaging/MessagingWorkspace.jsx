@@ -109,18 +109,10 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
   const [imageLoadingId, setImageLoadingId] = useState(null);
 
   // Refs
-  const messagesEndRef = useRef(null);
   const fileInputRef = useRef(null);
   const newFileInputRef = useRef(null);
   const broadcastFileInputRef = useRef(null);
   const pollingTimerRef = useRef(null);
-
-  // Scroll messages to bottom
-  const scrollToBottom = useCallback((smooth = true) => {
-    if (messagesEndRef.current) {
-      messagesEndRef.current.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto' });
-    }
-  }, []);
 
   // Fetch Global Unread Count
   const fetchGlobalUnread = async () => {
@@ -163,9 +155,6 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
       const res = await apiRequest(`/messages/conversations/${convId}`);
       if (res.success) {
         setActiveThread(res);
-        if (!silent) {
-          setTimeout(() => scrollToBottom(false), 50);
-        }
         setConversations((prev) =>
           prev.map((c) => (c.id === convId ? { ...c, unreadCount: 0 } : c))
         );
@@ -345,7 +334,6 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
 
         fetchThread(selectedConvId, true);
         fetchConversations(true);
-        setTimeout(() => scrollToBottom(true), 50);
       }
     } catch (err) {
       setComposerError(err.message || 'Failed to send message.');
@@ -956,7 +944,6 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
                       </div>
                     );
                   })}
-                  <div ref={messagesEndRef} />
                 </div>
 
                 {/* Composer */}
