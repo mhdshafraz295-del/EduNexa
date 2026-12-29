@@ -5,6 +5,7 @@ import { copyR2Object, deleteFromR2 } from '../services/storage/r2Storage.servic
 
 // 1. Ensure upload directories exist
 const receiptUploadDir = path.join(process.cwd(), 'uploads', 'receipts');
+export const TEMP_RECEIPT_DIR = path.join(process.cwd(), 'uploads', 'temp-receipts');
 export const PUBLIC_LOGO_DIR = path.join(process.cwd(), 'uploads', 'branding', 'logos', 'public');
 export const PROTECTED_SIGNATURE_DIR = path.join(process.cwd(), 'uploads', 'branding', 'protected', 'signatures');
 export const PROTECTED_STAMP_DIR = path.join(process.cwd(), 'uploads', 'branding', 'protected', 'stamps');
@@ -17,7 +18,7 @@ export const PROTECTED_STUDY_MATERIAL_DIR = path.join(process.cwd(), 'uploads', 
 export const PROTECTED_NOTE_RECEIPT_DIR = path.join(process.cwd(), 'uploads', 'study-materials', 'receipts', 'protected');
 export const PUBLIC_LANDING_MEDIA_DIR = path.join(process.cwd(), 'uploads', 'landing-cms', 'media');
 
-[receiptUploadDir, PUBLIC_LOGO_DIR, PROTECTED_SIGNATURE_DIR, PROTECTED_STAMP_DIR, PROTECTED_WRITTEN_ANSWER_DIR, PROTECTED_GALLERY_DIR, PROTECTED_MESSAGE_DIR, PUBLIC_CMS_DIR, PROTECTED_CMS_DRAFT_DIR, PROTECTED_STUDY_MATERIAL_DIR, PROTECTED_NOTE_RECEIPT_DIR, PUBLIC_LANDING_MEDIA_DIR].forEach((dir) => {
+[receiptUploadDir, TEMP_RECEIPT_DIR, PUBLIC_LOGO_DIR, PROTECTED_SIGNATURE_DIR, PROTECTED_STAMP_DIR, PROTECTED_WRITTEN_ANSWER_DIR, PROTECTED_GALLERY_DIR, PROTECTED_MESSAGE_DIR, PUBLIC_CMS_DIR, PROTECTED_CMS_DRAFT_DIR, PROTECTED_STUDY_MATERIAL_DIR, PROTECTED_NOTE_RECEIPT_DIR, PUBLIC_LANDING_MEDIA_DIR].forEach((dir) => {
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
   }
@@ -52,6 +53,26 @@ const receiptFileFilter = (req, file, cb) => {
 
 export const uploadReceipt = multer({
   storage: receiptStorage,
+  fileFilter: receiptFileFilter,
+  limits: {
+    fileSize: 10 * 1024 * 1024, // 10 MB maximum
+  },
+});
+
+// Temporary 48-hour Storage Configuration for Student/Parent Payment Slips (never stored permanently in R2)
+const tempReceiptStorage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, TEMP_RECEIPT_DIR);
+  },
+  filename: (req, file, cb) => {
+    const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
+    const ext = path.extname(file.originalname).toLowerCase();
+    cb(null, `temp-receipt-${uniqueSuffix}${ext}`);
+  },
+});
+
+export const uploadTempReceipt = multer({
+  storage: tempReceiptStorage,
   fileFilter: receiptFileFilter,
   limits: {
     fileSize: 10 * 1024 * 1024, // 10 MB maximum

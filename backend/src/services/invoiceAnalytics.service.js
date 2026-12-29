@@ -652,10 +652,16 @@ export const updateTransactionStatus = async ({
     });
 
     const totalVerifiedPaid = allVerified.reduce((sum, t) => sum + (parseFloat(t.amount) || 0), 0);
-    const invTotal = parseFloat(transaction.invoice.totalAmount) || 0;
+    const isDirectSlipInvoice =
+      String(transaction.invoice.invoiceNumber || '').startsWith('SLP-INV-') &&
+      allVerified.length === 1 &&
+      status === 'VERIFIED';
+    const invTotal = isDirectSlipInvoice
+      ? totalVerifiedPaid
+      : parseFloat(transaction.invoice.totalAmount) || 0;
 
     let newStatus = 'UNPAID';
-    if (totalVerifiedPaid >= invTotal) {
+    if (totalVerifiedPaid >= invTotal && totalVerifiedPaid > 0) {
       newStatus = 'PAID';
     } else if (totalVerifiedPaid > 0) {
       newStatus = 'PARTIALLY_PAID';
@@ -666,6 +672,7 @@ export const updateTransactionStatus = async ({
     const updatedInvoice = await tx.invoice.update({
       where: { id: transaction.invoiceId },
       data: {
+        ...(isDirectSlipInvoice ? { totalAmount: invTotal } : {}),
         paidAmount: totalVerifiedPaid,
         status: newStatus,
       },

@@ -28,6 +28,10 @@ export default function PortalFeeSlipsTab({ studentId = null, studentName = '' }
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
   const [selectedInvoiceId, setSelectedInvoiceId] = useState('');
   const [slipForm, setSlipForm] = useState({
+    billingMonth: (() => {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    })(),
     amount: '',
     paymentDate: new Date().toISOString().split('T')[0],
     paymentMethodName: 'Bank Transfer',
@@ -73,10 +77,12 @@ export default function PortalFeeSlipsTab({ studentId = null, studentName = '' }
   );
 
   const openUploadModal = (invoice = null) => {
-    const target = invoice || payableInvoices[0] || null;
-    setSelectedInvoiceId(target ? String(target.id) : '');
+    const d = new Date();
+    const defaultMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    setSelectedInvoiceId(invoice ? String(invoice.id) : '');
     setSlipForm({
-      amount: target ? String(target.balance ?? target.totalAmount ?? '') : '',
+      billingMonth: defaultMonth,
+      amount: invoice ? String(invoice.balance ?? invoice.totalAmount ?? '') : '',
       paymentDate: new Date().toISOString().split('T')[0],
       paymentMethodName: 'Bank Transfer',
       referenceNo: '',
@@ -93,6 +99,10 @@ export default function PortalFeeSlipsTab({ studentId = null, studentName = '' }
 
   const handleInvoiceSelectChange = (invId) => {
     setSelectedInvoiceId(invId);
+    if (!invId) {
+      setSlipForm((prev) => ({ ...prev, amount: '' }));
+      return;
+    }
     const inv = invoices.find((i) => String(i.id) === String(invId));
     if (inv) {
       setSlipForm((prev) => ({
@@ -116,12 +126,8 @@ export default function PortalFeeSlipsTab({ studentId = null, studentName = '' }
 
   const handleSubmitSlip = async (e) => {
     e.preventDefault();
-    if (!selectedInvoiceId) {
-      setFormError('Please select an invoice to pay.');
-      return;
-    }
     if (!slipFile) {
-      setFormError('Please attach your bank slip image (JPG/PNG) or PDF receipt.');
+      setFormError('Please attach your bank slip image (JPG/PNG/WebP) or PDF receipt.');
       return;
     }
     const amt = parseFloat(slipForm.amount);
@@ -138,10 +144,16 @@ export default function PortalFeeSlipsTab({ studentId = null, studentName = '' }
       fd.append('amount', String(amt));
       fd.append('paymentDate', slipForm.paymentDate);
       fd.append('paymentMethodName', slipForm.paymentMethodName);
+      if (slipForm.billingMonth) fd.append('billingMonth', slipForm.billingMonth);
+      if (studentId) fd.append('studentId', String(studentId));
       if (slipForm.referenceNo.trim()) fd.append('referenceNo', slipForm.referenceNo.trim());
       if (slipForm.note.trim()) fd.append('note', slipForm.note.trim());
 
-      const res = await apiRequest(`/fees/invoices/${selectedInvoiceId}/submit-slip`, {
+      const endpoint = selectedInvoiceId
+        ? `/fees/invoices/${selectedInvoiceId}/submit-slip`
+        : '/fees/submit-slip';
+
+      const res = await apiRequest(endpoint, {
         method: 'POST',
         body: fd,
       });
@@ -280,16 +292,14 @@ export default function PortalFeeSlipsTab({ studentId = null, studentName = '' }
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
-            {payableInvoices.length > 0 && (
-              <button
-                type="button"
-                onClick={() => openUploadModal(payableInvoices[0])}
-                className="px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 active:scale-[0.98]"
-              >
-                <Upload className="w-3.5 h-3.5 text-[#FFD978]" />
-                <span>Submit Payment Slip</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => openUploadModal(payableInvoices[0] || null)}
+              className="px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 active:scale-[0.98]"
+            >
+              <Upload className="w-3.5 h-3.5 text-[#FFD978]" />
+              <span>Submit Payment Slip</span>
+            </button>
           </div>
         </div>
 
@@ -315,8 +325,18 @@ export default function PortalFeeSlipsTab({ studentId = null, studentName = '' }
         ) : invoices.length === 0 ? (
           <EmptyState
             icon={Receipt}
-            title="No Fee Invoices"
-            description="There are no fee invoices issued on record yet."
+            title="No Fee Invoices Yet"
+            description="No invoices have been pre-created yet, or you can directly upload your monthly bank payment slip below."
+            action={
+              <button
+                type="button"
+                onClick={() => openUploadModal(null)}
+                className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5 active:scale-[0.98]"
+              >
+                <Upload className="w-3.5 h-3.5 text-[#FFD978]" />
+                <span>Submit Monthly Payment Slip</span>
+              </button>
+            }
           />
         ) : (
           <div className="space-y-3">
@@ -473,36 +493,53 @@ export default function PortalFeeSlipsTab({ studentId = null, studentName = '' }
                   </div>
                 )}
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Select Invoice / Fee *
-                  </label>
-                  <select
-                    required
-                    value={selectedInvoiceId}
-                    onChange={(e) => handleInvoiceSelectChange(e.target.value)}
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-900 focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
-                  >
-                    <option value="">Choose an unpaid invoice...</option>
-                    {payableInvoices.map((inv) => (
-                      <option key={inv.id} value={String(inv.id)}>
-                        {inv.title} (#{inv.invoiceNumber}) — Bal: {inv.currencySymbol || 'LKR'}{' '}
-                        {(parseFloat(inv.balance) || 0).toLocaleString()}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                {payableInvoices.length > 0 && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Link to Existing Invoice (Optional)
+                    </label>
+                    <select
+                      value={selectedInvoiceId}
+                      onChange={(e) => handleInvoiceSelectChange(e.target.value)}
+                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-900 focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
+                    >
+                      <option value="">Direct Monthly Payment (No Pre-Created Invoice)</option>
+                      {payableInvoices.map((inv) => (
+                        <option key={inv.id} value={String(inv.id)}>
+                          {inv.title} (#{inv.invoiceNumber}) — Bal: {inv.currencySymbol || 'LKR'}{' '}
+                          {(parseFloat(inv.balance) || 0).toLocaleString()}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {!selectedInvoiceId && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Billing Month *
+                    </label>
+                    <input
+                      type="month"
+                      required
+                      value={slipForm.billingMonth}
+                      onChange={(e) => setSlipForm({ ...slipForm, billingMonth: e.target.value })}
+                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-900 focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
+                    />
+                  </div>
+                )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Paid Amount *
+                      Amount Paid (LKR / Rs.) *
                     </label>
                     <input
                       type="number"
                       step="0.01"
                       min="1"
                       required
+                      placeholder="e.g. 2500"
                       value={slipForm.amount}
                       onChange={(e) => setSlipForm({ ...slipForm, amount: e.target.value })}
                       className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-900 focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
@@ -574,7 +611,7 @@ export default function PortalFeeSlipsTab({ studentId = null, studentName = '' }
                     <span className="text-xs font-semibold text-slate-700">
                       {slipFile ? slipFile.name : 'Tap to choose slip image or PDF'}
                     </span>
-                    <span className="text-[10px] text-slate-400 mt-0.5">Max 10 MB • JPG, PNG, PDF</span>
+                    <span className="text-[10px] text-slate-400 mt-0.5">Max 10 MB • JPG, PNG, WebP, PDF</span>
                     <input
                       type="file"
                       accept="image/jpeg,image/png,image/webp,application/pdf"
@@ -582,6 +619,10 @@ export default function PortalFeeSlipsTab({ studentId = null, studentName = '' }
                       className="hidden"
                     />
                   </label>
+                  <p className="text-[11px] text-slate-500 mt-1.5 flex items-center gap-1">
+                    <Clock className="w-3 h-3 text-slate-400 shrink-0" />
+                    <span>Payment slips are stored temporarily and automatically deleted after 2 days.</span>
+                  </p>
 
                   {slipPreviewUrl && (
                     <div className="mt-2 rounded-lg border border-slate-200 overflow-hidden bg-slate-50 p-2">

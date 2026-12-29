@@ -18,7 +18,7 @@ import { authenticate } from '../middleware/auth.middleware.js';
 import { tenantMiddleware } from '../middleware/tenant.middleware.js';
 import { requireInstituteAdmin } from '../middleware/role.middleware.js';
 import { requireFeature } from '../middleware/subscription.middleware.js';
-import { uploadReceipt } from '../middleware/upload.middleware.js';
+import { uploadReceipt, uploadTempReceipt } from '../middleware/upload.middleware.js';
 
 const router = Router();
 
@@ -30,9 +30,10 @@ router.get('/analytics', requireInstituteAdmin, getAnalytics);
 router.get('/invoices/analytics', requireInstituteAdmin, getAnalytics);
 router.get('/unpaid-students', requireInstituteAdmin, getUnpaidStudentsReport);
 
-// Student / Parent Self-Service Invoices & Bank Slip Upload
+// Student / Parent Self-Service Invoices & Bank Slip Upload (temporary 48h storage)
 router.get('/my-invoices', getMyInvoices);
-router.post('/invoices/:id/submit-slip', uploadReceipt.single('receipt'), submitPaymentSlip);
+router.post('/submit-slip', uploadTempReceipt.single('receipt'), submitPaymentSlip);
+router.post('/invoices/:id/submit-slip', uploadTempReceipt.single('receipt'), submitPaymentSlip);
 
 // Admin Pending Approvals Queue & Protected Slip Preview
 router.get('/transactions/pending', requireInstituteAdmin, getPendingTransactions);

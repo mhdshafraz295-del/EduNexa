@@ -1,6 +1,8 @@
 import path from 'path';
 import fs from 'fs';
 import prisma from '../config/prisma.js';
+import { TEMP_RECEIPT_DIR } from '../middleware/upload.middleware.js';
+import { EXPIRED_RECEIPT_MARKER, TEMP_RECEIPT_TTL_MS } from '../services/tempReceiptCleanup.service.js';
 import {
   getInvoiceAnalytics,
   recordInvoicePayment,
@@ -470,18 +472,27 @@ export const getMyInvoices = async (req, res) => {
 };
 
 /**
- * Student / Parent: Submit Bank Slip / Payment Receipt (PENDING_VERIFICATION)
+ * Student / Parent: Submit Bank Slip / Payment Receipt (supports BOTH existing invoice OR direct monthly slip with no pre-created invoice)
  */
 export const submitPaymentSlip = async (req, res) => {
   try {
     const instituteId = req.instituteId;
-    const invoiceId = parseInt(req.params.id, 10);
-    const { amount, paymentDate, paymentMethodName = 'Bank Transfer', referenceNo, note } = req.body || {};
+    const rawInvoiceId = req.params.id || req.body?.invoiceId || null;
+    const invoiceId = rawInvoiceId ? parseInt(rawInvoiceId, 10) : null;
+    const {
+      amount,
+      paymentDate,
+      paymentMethodName = 'Bank Transfer',
+      referenceNo,
+      note,
+      billingMonth,
+      studentId: requestedStudentId,
+    } = req.body || {};
 
     if (!req.file) {
       return res.status(400).json({
         success: false,
-        message: 'Please attach a bank slip image (JPG, PNG) or PDF receipt.',
+        message: 'Please attach a bank slip image (JPG, PNG, WebP) or PDF receipt.',
       });
     }
 
@@ -493,22 +504,14 @@ export const submitPaymentSlip = async (req, res) => {
       });
     }
 
-    const invoice = await prisma.invoice.findFirst({
-      where: { id: invoiceId, instituteId },
-      include: { transactions: true },
-    });
-
-    if (!invoice) {
-      return res.status(404).json({ success: false, message: 'Invoice not found.' });
-    }
-
-    // Verify ownership for STUDENT and PARENT roles
+    // Resolve accessible student IDs for STUDENT / PARENT roles
+    let allowedStudentIds = [];
     if (req.user?.role === 'STUDENT' || req.user?.role === 'PARENT') {
-      const allowedIds = await resolveAccessibleStudentIds(req);
-      if (!allowedIds.includes(invoice.studentId)) {
+      allowedStudentIds = await resolveAccessibleStudentIds(req);
+      if (allowedStudentIds.length === 0) {
         return res.status(403).json({
           success: false,
-          message: 'You are not authorized to submit a payment slip for this invoice.',
+          message: 'No student profile linked to your account in this institute.',
         });
       }
     }
@@ -524,7 +527,24 @@ export const submitPaymentSlip = async (req, res) => {
       });
     }
 
+    // Determine billing month label & end-of-month due date
+    const now = new Date();
+    const safeBillingMonth =
+      billingMonth && /^\d{4}-\d{2}$/.test(String(billingMonth).trim())
+        ? String(billingMonth).trim()
+        : `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const [bmYear, bmMon] = safeBillingMonth.split('-').map((n) => parseInt(n, 10));
+    const billingDateObj = new Date(bmYear, (bmMon || 1) - 1, 1);
+    const billingMonthLabel = billingDateObj.toLocaleDateString('en-US', {
+      month: 'long',
+      year: 'numeric',
+    });
+    const endOfBillingMonth = new Date(bmYear, bmMon || 1, 0, 23, 59, 59, 999);
+
     const remarkParts = [];
+    if (safeBillingMonth) {
+      remarkParts.push(`Month: ${billingMonthLabel}`);
+    }
     if (referenceNo && String(referenceNo).trim()) {
       remarkParts.push(`Ref: ${String(referenceNo).trim()}`);
     }
@@ -532,26 +552,96 @@ export const submitPaymentSlip = async (req, res) => {
       remarkParts.push(String(note).trim());
     }
 
+    const tempReceiptPath = `temp-receipts/${req.file.filename}`;
     const transactionNumber = `SLP-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
 
-    const createdTx = await prisma.transaction.create({
-      data: {
-        instituteId,
-        transactionNumber,
-        invoiceId: invoice.id,
-        studentId: invoice.studentId,
-        paymentMethodId: method.id,
-        amount: parsedAmount,
-        paymentDate: paymentDate ? new Date(paymentDate) : new Date(),
-        receiptFile: req.file.filename,
-        status: 'PENDING',
-        remarks: remarkParts.length > 0 ? remarkParts.join(' | ') : null,
-      },
-      include: {
-        paymentMethod: true,
-        invoice: true,
-        student: true,
-      },
+    const createdTx = await prisma.$transaction(async (tx) => {
+      let targetInvoice = null;
+
+      if (invoiceId) {
+        targetInvoice = await tx.invoice.findFirst({
+          where: { id: invoiceId, instituteId },
+        });
+        if (!targetInvoice) {
+          throw new Error('Selected invoice not found in this institute.');
+        }
+        if (
+          (req.user?.role === 'STUDENT' || req.user?.role === 'PARENT') &&
+          !allowedStudentIds.includes(targetInvoice.studentId)
+        ) {
+          throw new Error('You are not authorized to submit a payment slip for this invoice.');
+        }
+      } else {
+        // Direct monthly slip submission (no pre-created invoice): resolve target student
+        let targetStudentId = null;
+        if (req.user?.role === 'STUDENT' || req.user?.role === 'PARENT') {
+          const parsedReqId = requestedStudentId ? parseInt(requestedStudentId, 10) : null;
+          targetStudentId =
+            parsedReqId && allowedStudentIds.includes(parsedReqId)
+              ? parsedReqId
+              : allowedStudentIds[0];
+        } else if (requestedStudentId) {
+          targetStudentId = parseInt(requestedStudentId, 10);
+        }
+
+        if (!targetStudentId) {
+          throw new Error('Student ID is required to submit a payment slip.');
+        }
+
+        const student = await tx.student.findFirst({
+          where: { id: targetStudentId, instituteId },
+          select: { id: true, classId: true, name: true },
+        });
+
+        if (!student) {
+          throw new Error('Student not found in this institute.');
+        }
+
+        // Create an UNPAID monthly invoice (paidAmount stays 0 until Admin approves the slip)
+        const autoInvNumber = `SLP-INV-${Date.now().toString().slice(-6)}-${Math.floor(10 + Math.random() * 90)}`;
+        targetInvoice = await tx.invoice.create({
+          data: {
+            instituteId,
+            invoiceNumber: autoInvNumber,
+            studentId: student.id,
+            classId: student.classId,
+            title: `Monthly Fee — ${billingMonthLabel}`,
+            totalAmount: parsedAmount,
+            paidAmount: 0,
+            dueDate: endOfBillingMonth,
+            status: 'UNPAID',
+            createdAt: billingDateObj > now ? now : billingDateObj,
+            items: {
+              create: [
+                {
+                  description: `Monthly Tuition Fee (${billingMonthLabel})`,
+                  amount: parsedAmount,
+                },
+              ],
+            },
+          },
+        });
+      }
+
+      return tx.transaction.create({
+        data: {
+          instituteId,
+          transactionNumber,
+          invoiceId: targetInvoice.id,
+          studentId: targetInvoice.studentId,
+          paymentMethodId: method.id,
+          amount: parsedAmount,
+          paymentDate: paymentDate ? new Date(paymentDate) : new Date(),
+          receiptFile: tempReceiptPath,
+          status: 'PENDING',
+          remarks: remarkParts.length > 0 ? remarkParts.join(' | ') : null,
+        },
+        include: {
+          paymentMethod: true,
+          invoice: true,
+          student: true,
+        },
+      });
     });
 
     return res.status(201).json({
@@ -560,7 +650,8 @@ export const submitPaymentSlip = async (req, res) => {
       data: createdTx,
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    const statusCode = error.message?.includes('authorized') ? 403 : 400;
+    return res.status(statusCode).json({ success: false, message: error.message });
   }
 };
 
@@ -617,6 +708,7 @@ export const getPendingTransactions = async (req, res) => {
         amount: tx.amount,
         paymentDate: tx.paymentDate,
         receiptFile: tx.receiptFile,
+        isReceiptExpired: tx.receiptFile === EXPIRED_RECEIPT_MARKER,
         status: tx.status,
         remarks: tx.remarks,
         referenceNo: refMatch ? refMatch[1].trim() : null,
@@ -659,6 +751,14 @@ export const getTransactionReceiptFile = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Receipt file not found.' });
     }
 
+    if (tx.receiptFile === EXPIRED_RECEIPT_MARKER) {
+      return res.status(410).json({
+        success: false,
+        expired: true,
+        message: 'Slip expired & auto-deleted after 48h.',
+      });
+    }
+
     if (req.user?.role === 'STUDENT' || req.user?.role === 'PARENT') {
       const allowedIds = await resolveAccessibleStudentIds(req);
       if (!allowedIds.includes(tx.studentId)) {
@@ -667,9 +767,50 @@ export const getTransactionReceiptFile = async (req, res) => {
     }
 
     const safeName = path.basename(tx.receiptFile);
-    const filePath = path.join(process.cwd(), 'uploads', 'receipts', safeName);
-    if (!fs.existsSync(filePath)) {
+    const isTemp = tx.receiptFile.startsWith('temp-receipts/');
+    const primaryPath = isTemp
+      ? path.join(TEMP_RECEIPT_DIR, safeName)
+      : path.join(process.cwd(), 'uploads', 'receipts', safeName);
+    const fallbackPath = isTemp
+      ? path.join(process.cwd(), 'uploads', 'receipts', safeName)
+      : path.join(TEMP_RECEIPT_DIR, safeName);
+
+    const filePath = fs.existsSync(primaryPath)
+      ? primaryPath
+      : fs.existsSync(fallbackPath)
+      ? fallbackPath
+      : null;
+
+    if (!filePath) {
+      if (isTemp) {
+        await prisma.transaction
+          .update({ where: { id: tx.id }, data: { receiptFile: EXPIRED_RECEIPT_MARKER } })
+          .catch(() => {});
+        return res.status(410).json({
+          success: false,
+          expired: true,
+          message: 'Slip expired & auto-deleted after 48h.',
+        });
+      }
       return res.status(404).json({ success: false, message: 'Receipt file is missing on server.' });
+    }
+
+    // Check 48h TTL for temporary receipts on read
+    if (isTemp) {
+      const stat = fs.statSync(filePath);
+      if (Date.now() - stat.mtimeMs > TEMP_RECEIPT_TTL_MS) {
+        try {
+          fs.unlinkSync(filePath);
+        } catch {}
+        await prisma.transaction
+          .update({ where: { id: tx.id }, data: { receiptFile: EXPIRED_RECEIPT_MARKER } })
+          .catch(() => {});
+        return res.status(410).json({
+          success: false,
+          expired: true,
+          message: 'Slip expired & auto-deleted after 48h.',
+        });
+      }
     }
 
     const ext = path.extname(safeName).toLowerCase();

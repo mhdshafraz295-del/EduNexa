@@ -126,6 +126,7 @@ export default function InvoicesPage() {
   const [reviewSlip, setReviewSlip] = useState(null);
   const [reviewSlipBlobUrl, setReviewSlipBlobUrl] = useState(null);
   const [reviewSlipLoading, setReviewSlipLoading] = useState(false);
+  const [reviewSlipExpired, setReviewSlipExpired] = useState(false);
   const [verifiedAmountInput, setVerifiedAmountInput] = useState('');
   const [rejectReasonInput, setRejectReasonInput] = useState('');
   const [showRejectBox, setShowRejectBox] = useState(false);
@@ -281,14 +282,16 @@ export default function InvoicesPage() {
     setVerifiedAmountInput(String(tx.amount ?? ''));
     setRejectReasonInput('');
     setShowRejectBox(startReject);
+    setReviewSlipExpired(Boolean(tx.isReceiptExpired || tx.receiptFile === '__EXPIRED__'));
 
-    if (tx.receiptFile) {
+    if (tx.receiptFile && !tx.isReceiptExpired && tx.receiptFile !== '__EXPIRED__') {
       try {
         setReviewSlipLoading(true);
         const blobUrl = await fetchProtectedAssetBlobUrl(`/fees/transactions/${tx.id}/receipt`);
         setReviewSlipBlobUrl(blobUrl);
       } catch (err) {
         console.error('Failed to preview slip:', err);
+        setReviewSlipExpired(true);
       } finally {
         setReviewSlipLoading(false);
       }
@@ -1838,10 +1841,23 @@ export default function InvoicesPage() {
                         className="max-h-80 w-auto object-contain rounded-lg"
                       />
                     )
+                  ) : reviewSlipExpired ? (
+                    <div className="text-center py-6 px-4 space-y-1">
+                      <Clock className="w-7 h-7 text-amber-500 mx-auto" />
+                      <p className="text-xs font-bold text-slate-700">Slip expired &amp; auto-deleted after 48h</p>
+                      <p className="text-[11px] text-slate-500">
+                        You can still verify by bank statement or ask the student to re-upload.
+                      </p>
+                    </div>
                   ) : (
                     <p className="text-xs text-slate-400">Slip preview unavailable.</p>
                   )}
                 </div>
+
+                <p className="text-[11px] text-slate-500 flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <span>Payment slips are stored temporarily and automatically deleted after 2 days.</span>
+                </p>
 
                 {/* Details & Verified Amount Confirmation */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
