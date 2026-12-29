@@ -361,12 +361,13 @@ export const createInstitute = async (req, res) => {
     }
 
     // Create Institute
+    const normalizedInstituteEmail = typeof email === 'string' && email.trim() ? email.trim().toLowerCase() : null;
     const newInstitute = await prisma.institute.create({
       data: {
         name,
         code,
         slug,
-        email: email || null,
+        email: normalizedInstituteEmail,
         phone: phone || null,
         address: address || null,
         website: website || null,
@@ -379,12 +380,13 @@ export const createInstitute = async (req, res) => {
     });
 
     let createdAdmin = null;
-    if (adminEmail && adminPassword) {
+    const normalizedAdminEmail = typeof adminEmail === 'string' ? adminEmail.trim().toLowerCase() : '';
+    if (normalizedAdminEmail && adminPassword) {
       const passwordHash = await bcrypt.hash(adminPassword, 10);
       createdAdmin = await prisma.user.create({
         data: {
-          username: adminUsername || adminEmail.split('@')[0],
-          email: adminEmail,
+          username: adminUsername || normalizedAdminEmail.split('@')[0],
+          email: normalizedAdminEmail,
           passwordHash,
           role: 'ADMIN',
           instituteId: newInstitute.id,

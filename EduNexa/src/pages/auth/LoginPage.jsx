@@ -32,7 +32,8 @@ export default function LoginPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!email || !password) {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !password) {
       setError('Please enter your email and password.');
       return;
     }
@@ -40,7 +41,7 @@ export default function LoginPage() {
     try {
       setLoading(true);
       setError('');
-      const response = await login(email, password);
+      const response = await login(trimmedEmail, password);
 
       // Redirect based on authenticated user role
       if (response.user.role === 'SUPER_ADMIN') {

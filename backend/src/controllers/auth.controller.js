@@ -4,7 +4,7 @@ import { z } from 'zod';
 import prisma from '../config/prisma.js';
 
 const loginSchema = z.object({
-  email: z.string().email(),
+  email: z.string().trim().toLowerCase().email(),
   password: z.string().min(1),
 });
 
@@ -43,9 +43,10 @@ export const login = async (req, res) => {
     }
 
     const { email, password } = parseResult.data;
+    const normalizedEmail = email.trim().toLowerCase();
 
     const user = await prisma.user.findUnique({
-      where: { email },
+      where: { email: normalizedEmail },
       include: {
         institute: true,
         teacher: true,
@@ -213,10 +214,10 @@ export const logout = async (req, res) => {
 
 const registerInstituteSchema = z.object({
   name: z.string().min(2, 'Institute name is required'),
-  email: z.string().email().optional().or(z.literal('')),
+  email: z.string().trim().toLowerCase().email().optional().or(z.literal('')),
   phone: z.string().optional(),
   adminName: z.string().optional(),
-  adminEmail: z.string().email('Valid admin email is required'),
+  adminEmail: z.string().trim().toLowerCase().email('Valid admin email is required'),
   adminPassword: z.string().min(6, 'Password must be at least 6 characters'),
   referrerCode: z.string().optional().or(z.literal('')),
 });
@@ -233,9 +234,11 @@ export const registerInstitute = async (req, res) => {
     }
 
     const { name, email, phone, adminName, adminEmail, adminPassword, referrerCode } = parseResult.data;
+    const normalizedAdminEmail = adminEmail.trim().toLowerCase();
+    const normalizedInstituteEmail = email ? email.trim().toLowerCase() : '';
 
     // Check existing email
-    const existingUser = await prisma.user.findUnique({ where: { email: adminEmail } });
+    const existingUser = await prisma.user.findUnique({ where: { email: normalizedAdminEmail } });
     if (existingUser) {
       return res.status(409).json({
         success: false,
@@ -260,7 +263,7 @@ export const registerInstitute = async (req, res) => {
       slug = `${slug}-${Math.floor(100 + Math.random() * 900)}`;
     }
 
-    let baseUsername = (adminName || adminEmail.split('@')[0]).toLowerCase().replace(/[^\w]/g, '');
+    let baseUsername = (adminName || normalizedAdminEmail.split('@')[0]).toLowerCase().replace(/[^\w]/g, '');
     if (!baseUsername) baseUsername = 'admin';
     let username = baseUsername;
     let existsUsername = await prisma.user.findUnique({ where: { username } });
@@ -279,7 +282,7 @@ export const registerInstitute = async (req, res) => {
           name,
           slug,
           code,
-          email: email || adminEmail,
+          email: normalizedInstituteEmail || normalizedAdminEmail,
           phone: phone || null,
           isActive: true,
         },
@@ -288,7 +291,7 @@ export const registerInstitute = async (req, res) => {
       const user = await tx.user.create({
         data: {
           username,
-          email: adminEmail,
+          email: normalizedAdminEmail,
           passwordHash,
           role: 'ADMIN',
           instituteId: inst.id,

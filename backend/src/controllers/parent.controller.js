@@ -116,12 +116,13 @@ export const createParent = async (req, res) => {
     } = req.body;
 
     const parentName = name || `${firstName || ''} ${lastName || ''}`.trim();
-    if (!parentName || !email) {
+    const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    if (!parentName || !normalizedEmail) {
       return res.status(400).json({ success: false, message: 'Parent name and email address are required.' });
     }
 
     // Check if email already exists
-    const existingUser = await prisma.user.findUnique({ where: { email } });
+    const existingUser = await prisma.user.findUnique({ where: { email: normalizedEmail } });
     if (existingUser) {
       return res.status(409).json({ success: false, message: 'Email address is already registered in the system.' });
     }
@@ -141,8 +142,8 @@ export const createParent = async (req, res) => {
 
     const user = await prisma.user.create({
       data: {
-        username: email.split('@')[0] + Math.floor(Math.random() * 1000),
-        email,
+        username: normalizedEmail.split('@')[0] + Math.floor(Math.random() * 1000),
+        email: normalizedEmail,
         passwordHash,
         role: 'PARENT',
         instituteId: req.instituteId,

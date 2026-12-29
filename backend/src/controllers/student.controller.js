@@ -84,12 +84,13 @@ export const createStudent = async (req, res) => {
     } = req.body;
 
     const studentName = name || `${firstName || ''} ${lastName || ''}`.trim();
-    if (!studentName || !email) {
+    const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    if (!studentName || !normalizedEmail) {
       return res.status(400).json({ success: false, message: 'Student name and email are required.' });
     }
 
     // Check if email exists
-    const existingUser = await prisma.user.findUnique({ where: { email } });
+    const existingUser = await prisma.user.findUnique({ where: { email: normalizedEmail } });
     if (existingUser) {
       return res.status(409).json({ success: false, message: 'Email is already registered in the platform.' });
     }
@@ -152,8 +153,8 @@ export const createStudent = async (req, res) => {
 
     const user = await prisma.user.create({
       data: {
-        username: email.split('@')[0] + Math.floor(Math.random() * 1000),
-        email,
+        username: normalizedEmail.split('@')[0] + Math.floor(Math.random() * 1000),
+        email: normalizedEmail,
         passwordHash,
         role: 'STUDENT',
         instituteId: req.instituteId,

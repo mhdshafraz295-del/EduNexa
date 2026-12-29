@@ -77,9 +77,10 @@ export const AuthProvider = ({ children }) => {
   const login = async (email, password) => {
     try {
       setInactiveInstituteMessage(null);
+      const normalizedEmail = typeof email === 'string' ? email.trim() : email;
       const response = await apiRequest('/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email: normalizedEmail, password }),
       });
 
       if (response.success && response.token) {

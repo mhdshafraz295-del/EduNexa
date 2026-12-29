@@ -21,11 +21,12 @@ export const getTeachers = async (req, res) => {
 export const createTeacher = async (req, res) => {
   try {
     const { name, email, password, phone, designation, qualification, employeeId } = req.body;
-    if (!name || !email) {
+    const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    if (!name || !normalizedEmail) {
       return res.status(400).json({ success: false, message: 'Teacher name and email are required.' });
     }
 
-    const existingUser = await prisma.user.findUnique({ where: { email } });
+    const existingUser = await prisma.user.findUnique({ where: { email: normalizedEmail } });
     if (existingUser) {
       return res.status(409).json({ success: false, message: 'Email is already registered in the platform.' });
     }
@@ -33,8 +34,8 @@ export const createTeacher = async (req, res) => {
     const passwordHash = await bcrypt.hash(password || 'Teacher123!', 10);
     const user = await prisma.user.create({
       data: {
-        username: email.split('@')[0] + Math.floor(Math.random() * 1000),
-        email,
+        username: normalizedEmail.split('@')[0] + Math.floor(Math.random() * 1000),
+        email: normalizedEmail,
         passwordHash,
         role: 'TEACHER',
         instituteId: req.instituteId,
