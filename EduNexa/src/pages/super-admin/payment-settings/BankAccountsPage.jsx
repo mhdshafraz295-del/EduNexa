@@ -89,11 +89,11 @@ export default function BankAccountsPage() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {loading ? (
-          <div className="col-span-full py-16 flex justify-center bg-white rounded-3xl border border-slate-200">
+          <div className="col-span-full py-16 flex justify-center bg-white rounded-xl border border-slate-200">
             <div className="w-8 h-8 border-4 border-slate-900 border-t-[#FFD978] rounded-full animate-spin" />
           </div>
         ) : accounts.length === 0 ? (
-          <div className="col-span-full py-20 text-center bg-white rounded-3xl border border-slate-200">
+          <div className="col-span-full py-20 text-center bg-white rounded-xl border border-slate-200">
             <Building2 className="w-12 h-12 mx-auto text-slate-300 mb-3" />
             <h4 className="text-base font-bold text-slate-800">No bank accounts configured</h4>
             <p className="text-xs text-slate-400 mt-1">Add a bank account so institutes can complete manual transfers.</p>
@@ -102,8 +102,8 @@ export default function BankAccountsPage() {
           accounts.map((acc) => (
             <div
               key={acc.id}
-              className={`bg-white rounded-3xl border-2 p-6 shadow-xs flex flex-col justify-between transition-all hover:shadow-md ${
-                acc.isActive ? 'border-slate-200/80' : 'border-slate-100 opacity-60 bg-slate-50/50'
+              className={`bg-white rounded-xl border-2 p-6 shadow-xs flex flex-col justify-between transition-all hover:shadow-md ${
+                acc.isActive ? 'border-slate-200' : 'border-slate-100 opacity-60 bg-slate-50/50'
               }`}
             >
               <div>

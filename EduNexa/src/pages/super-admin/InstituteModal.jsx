@@ -199,8 +199,8 @@ export default function InstituteModal({ isOpen, onClose, onSaved, instituteToEd
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white w-full max-w-2xl rounded-3xl shadow-2xl border border-slate-100 overflow-hidden max-h-[90vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 flex items-center justify-center p-4">
+      <div className="bg-white w-full max-w-2xl rounded-xl shadow-md border border-slate-100 overflow-hidden max-h-[90vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
         {/* Modal Header */}
         <div className="px-6 py-5 bg-slate-900 text-white flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
@@ -233,7 +233,7 @@ export default function InstituteModal({ isOpen, onClose, onSaved, instituteToEd
           )}
 
           {/* Section 1: Logo & Branding Upload */}
-          <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200/80">
+          <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200">
             <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
               Institute Branding Logo
             </h4>
@@ -298,7 +298,7 @@ export default function InstituteModal({ isOpen, onClose, onSaved, instituteToEd
                   placeholder="e.g. Apex International Academy"
                   value={formData.name}
                   onChange={handleNameChange}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white"
                 />
               </div>
 
@@ -312,7 +312,7 @@ export default function InstituteModal({ isOpen, onClose, onSaved, instituteToEd
                   disabled={!!instituteToEdit}
                   value={formData.code}
                   onChange={(e) => setFormData({ ...formData, code: e.target.value.toUpperCase() })}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white disabled:opacity-60"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-mono focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white disabled:opacity-60"
                 />
               </div>
 
@@ -326,7 +326,7 @@ export default function InstituteModal({ isOpen, onClose, onSaved, instituteToEd
                   disabled={!!instituteToEdit}
                   value={formData.slug}
                   onChange={(e) => setFormData({ ...formData, slug: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white disabled:opacity-60"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-mono focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white disabled:opacity-60"
                 />
               </div>
 
@@ -339,7 +339,7 @@ export default function InstituteModal({ isOpen, onClose, onSaved, instituteToEd
                   placeholder="contact@institute.edu"
                   value={formData.email}
                   onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white"
                 />
               </div>
 
@@ -349,10 +349,10 @@ export default function InstituteModal({ isOpen, onClose, onSaved, instituteToEd
                 </label>
                 <input
                   type="text"
-                  placeholder="+94 11 234 5678"
+                  placeholder="+94 78 325 4552"
                   value={formData.phone}
                   onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white"
                 />
               </div>
 
@@ -365,7 +365,7 @@ export default function InstituteModal({ isOpen, onClose, onSaved, instituteToEd
                   placeholder="https://www.academy.edu"
                   value={formData.website}
                   onChange={(e) => setFormData({ ...formData, website: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white"
                 />
               </div>
 
@@ -378,7 +378,7 @@ export default function InstituteModal({ isOpen, onClose, onSaved, instituteToEd
                   placeholder="e.g. Dr. Arthur Pendelton"
                   value={formData.principalName}
                   onChange={(e) => setFormData({ ...formData, principalName: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white"
                 />
               </div>
 
@@ -391,7 +391,7 @@ export default function InstituteModal({ isOpen, onClose, onSaved, instituteToEd
                   placeholder="Street, City, Postal Code"
                   value={formData.address}
                   onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white"
                 />
               </div>
             </div>
@@ -416,7 +416,7 @@ export default function InstituteModal({ isOpen, onClose, onSaved, instituteToEd
                     placeholder="admin@institute.edu"
                     value={formData.adminEmail}
                     onChange={(e) => setFormData({ ...formData, adminEmail: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#FFD978]"
+                    className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                   />
                 </div>
 
@@ -429,7 +429,7 @@ export default function InstituteModal({ isOpen, onClose, onSaved, instituteToEd
                     placeholder="••••••••••••"
                     value={formData.adminPassword}
                     onChange={(e) => setFormData({ ...formData, adminPassword: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#FFD978]"
+                    className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                   />
                 </div>
               </div>

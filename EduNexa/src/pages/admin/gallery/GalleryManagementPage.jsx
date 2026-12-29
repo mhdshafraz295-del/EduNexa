@@ -583,7 +583,7 @@ export default function GalleryManagementPage() {
           {loading ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
               {[1, 2, 3].map((n) => (
-                <div key={n} className="h-64 rounded-3xl bg-slate-100 animate-pulse border border-slate-200" />
+                <div key={n} className="h-64 rounded-xl bg-slate-100 animate-pulse border border-slate-200" />
               ))}
             </div>
           ) : albums.length === 0 ? (
@@ -604,7 +604,7 @@ export default function GalleryManagementPage() {
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
               {albums.map((album) => (
-                <GlassCard key={album.id} className="overflow-hidden flex flex-col justify-between border-slate-200/80">
+                <GlassCard key={album.id} className="overflow-hidden flex flex-col justify-between border-slate-200">
                   <div className="p-5">
                     {/* Status & Date */}
                     <div className="flex items-center justify-between gap-2 mb-3">
@@ -775,7 +775,7 @@ export default function GalleryManagementPage() {
                 return (
                   <div
                     key={item.id}
-                    className="group relative bg-white rounded-2xl overflow-hidden border border-slate-200/80 hover:border-amber-300 shadow-xs hover:shadow-md transition-all flex flex-col justify-between"
+                    className="group relative bg-white rounded-2xl overflow-hidden border border-slate-200 hover:border-amber-300 shadow-xs hover:shadow-md transition-all flex flex-col justify-between"
                   >
                     {/* Thumbnail View */}
                     <div
@@ -801,7 +801,7 @@ export default function GalleryManagementPage() {
 
                       {/* Status Badge */}
                       <span
-                        className={`absolute top-2 left-2 text-[9px] font-black px-2 py-0.5 rounded-md backdrop-blur-xs ${
+                        className={`absolute top-2 left-2 text-[9px] font-black px-2 py-0.5 rounded-md ${
                           item.isPublished
                             ? 'bg-emerald-500/90 text-white'
                             : 'bg-slate-900/80 text-amber-300'
@@ -872,8 +872,8 @@ export default function GalleryManagementPage() {
       {/* MODAL 1: CREATE / EDIT ALBUM */}
       {/* ========================================================================= */}
       {albumModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl border border-slate-200 animate-in fade-in zoom-in duration-150">
+        <div className="fixed inset-0 z-50 bg-slate-950/70 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl p-6 max-w-md w-full shadow-md border border-slate-200 animate-in fade-in zoom-in duration-150">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-base font-black text-slate-900">
                 {editingAlbum ? 'Edit Gallery Album' : 'Create Gallery Album'}
@@ -976,8 +976,8 @@ export default function GalleryManagementPage() {
       {/* MODAL 2: MULTI-IMAGE & VIDEO UPLOAD */}
       {/* ========================================================================= */}
       {uploadModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl p-6 max-w-xl w-full shadow-2xl border border-slate-200 animate-in fade-in zoom-in duration-150 flex flex-col max-h-[90vh]">
+        <div className="fixed inset-0 z-50 bg-slate-950/70 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl p-6 max-w-xl w-full shadow-md border border-slate-200 animate-in fade-in zoom-in duration-150 flex flex-col max-h-[90vh]">
             <div className="flex items-center justify-between mb-4">
               <div>
                 <h3 className="text-base font-black text-slate-900">Upload Campus Media</h3>
@@ -1109,8 +1109,8 @@ export default function GalleryManagementPage() {
       {/* MODAL 3: EXTERNAL VIDEO URL */}
       {/* ========================================================================= */}
       {videoUrlModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl border border-slate-200 animate-in fade-in zoom-in duration-150">
+        <div className="fixed inset-0 z-50 bg-slate-950/70 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl p-6 max-w-md w-full shadow-md border border-slate-200 animate-in fade-in zoom-in duration-150">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-base font-black text-slate-900">Link External Video</h3>
               <button
@@ -1218,8 +1218,8 @@ export default function GalleryManagementPage() {
       {/* MODAL 4: EDIT MEDIA METADATA */}
       {/* ========================================================================= */}
       {editMediaModalOpen && editingMedia && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl border border-slate-200 animate-in fade-in zoom-in duration-150">
+        <div className="fixed inset-0 z-50 bg-slate-950/70 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl p-6 max-w-md w-full shadow-md border border-slate-200 animate-in fade-in zoom-in duration-150">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-base font-black text-slate-900">Edit Media Details</h3>
               <button
@@ -1311,7 +1311,7 @@ export default function GalleryManagementPage() {
       {/* ========================================================================= */}
       {lightboxItem && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex flex-col justify-between p-4 sm:p-6 animate-in fade-in duration-150"
+          className="fixed inset-0 z-50 bg-slate-950/90 flex flex-col justify-between p-4 sm:p-6 animate-in fade-in duration-150"
           onClick={() => setLightboxItem(null)}
         >
           <div className="flex items-center justify-between text-white z-10" onClick={(e) => e.stopPropagation()}>
@@ -1331,7 +1331,7 @@ export default function GalleryManagementPage() {
               <img
                 src={lightboxBlobUrl}
                 alt="Preview"
-                className="max-h-[80vh] max-w-full object-contain rounded-2xl shadow-2xl"
+                className="max-h-[80vh] max-w-full object-contain rounded-2xl shadow-md"
               />
             ) : (
               <RefreshCw className="w-8 h-8 text-amber-400 animate-spin" />
@@ -1339,7 +1339,7 @@ export default function GalleryManagementPage() {
           </div>
 
           {lightboxItem.caption && (
-            <div className="bg-black/40 backdrop-blur-md rounded-2xl p-3 text-center max-w-xl mx-auto w-full text-white text-xs">
+            <div className="bg-black/40 rounded-2xl p-3 text-center max-w-xl mx-auto w-full text-white text-xs">
               {lightboxItem.caption}
             </div>
           )}
@@ -1351,11 +1351,11 @@ export default function GalleryManagementPage() {
       {/* ========================================================================= */}
       {activeVideo && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 animate-in fade-in duration-200"
+          className="fixed inset-0 z-50 bg-slate-950/90 flex items-center justify-center p-3 sm:p-6 animate-in fade-in duration-200"
           onClick={() => setActiveVideo(null)}
         >
           <div
-            className="bg-slate-900 w-full max-w-3xl rounded-3xl overflow-hidden shadow-2xl border border-slate-800 flex flex-col max-h-[90vh]"
+            className="bg-slate-900 w-full max-w-3xl rounded-xl overflow-hidden shadow-md border border-slate-800 flex flex-col max-h-[90vh]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800 text-white">

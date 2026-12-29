@@ -222,8 +222,8 @@ export default function PlanModal({ isOpen, onClose, onSaved, planToEdit }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6">
-      <div className="bg-white w-full max-w-5xl rounded-3xl shadow-2xl border border-slate-100 overflow-hidden flex flex-col max-h-[92vh] animate-in fade-in zoom-in-95 duration-200">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 flex items-center justify-center p-3 sm:p-6">
+      <div className="bg-white w-full max-w-5xl rounded-xl shadow-md border border-slate-100 overflow-hidden flex flex-col max-h-[92vh] animate-in fade-in zoom-in-95 duration-200">
         {/* Header */}
         <div className="px-6 py-5 bg-slate-900 text-white flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
@@ -293,7 +293,7 @@ export default function PlanModal({ isOpen, onClose, onSaved, planToEdit }) {
                     placeholder="e.g. Standard Institute, Gold Academy, Starter Tier"
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white"
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white"
                   />
                 </div>
 
@@ -306,7 +306,7 @@ export default function PlanModal({ isOpen, onClose, onSaved, planToEdit }) {
                     placeholder="e.g. Complete academic management for medium-sized schools with exam reports"
                     value={formData.description}
                     onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                    className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white"
+                    className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white"
                   />
                 </div>
 
@@ -323,7 +323,7 @@ export default function PlanModal({ isOpen, onClose, onSaved, planToEdit }) {
                       placeholder="5000.00"
                       value={formData.price}
                       onChange={(e) => setFormData({ ...formData, price: e.target.value })}
-                      className="w-full pl-3.5 pr-16 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white"
+                      className="w-full pl-3.5 pr-16 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white"
                     />
                     <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-mono font-bold text-slate-400">
                       {formData.currency}
@@ -338,7 +338,7 @@ export default function PlanModal({ isOpen, onClose, onSaved, planToEdit }) {
                   <select
                     value={formData.currency}
                     onChange={(e) => setFormData({ ...formData, currency: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white"
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white"
                   >
                     <option value="LKR">LKR (Sri Lankan Rupee)</option>
                     <option value="USD">USD (US Dollar)</option>
@@ -357,7 +357,7 @@ export default function PlanModal({ isOpen, onClose, onSaved, planToEdit }) {
                     required
                     value={formData.duration}
                     onChange={(e) => setFormData({ ...formData, duration: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white"
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white"
                   />
                 </div>
 
@@ -368,7 +368,7 @@ export default function PlanModal({ isOpen, onClose, onSaved, planToEdit }) {
                   <select
                     value={formData.durationType}
                     onChange={(e) => setFormData({ ...formData, durationType: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white"
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white"
                   >
                     <option value="MONTHS">Months (e.g. 1 Month, 3 Months, 6 Months)</option>
                     <option value="YEARS">Years (e.g. 1 Year, 2 Years)</option>
@@ -384,7 +384,7 @@ export default function PlanModal({ isOpen, onClose, onSaved, planToEdit }) {
                     type="number"
                     value={formData.displayOrder}
                     onChange={(e) => setFormData({ ...formData, displayOrder: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white"
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white"
                   />
                 </div>
               </div>
@@ -459,7 +459,7 @@ export default function PlanModal({ isOpen, onClose, onSaved, planToEdit }) {
                       value={formData.studentLimit || ''}
                       onChange={(e) => setFormData({ ...formData, studentLimit: e.target.value })}
                       placeholder="e.g. 500"
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#FFD978]"
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-bold focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                     />
                   )}
                 </div>
@@ -487,7 +487,7 @@ export default function PlanModal({ isOpen, onClose, onSaved, planToEdit }) {
                       value={formData.teacherLimit || ''}
                       onChange={(e) => setFormData({ ...formData, teacherLimit: e.target.value })}
                       placeholder="e.g. 30"
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#FFD978]"
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-bold focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                     />
                   )}
                 </div>
@@ -515,7 +515,7 @@ export default function PlanModal({ isOpen, onClose, onSaved, planToEdit }) {
                       value={formData.adminLimit || ''}
                       onChange={(e) => setFormData({ ...formData, adminLimit: e.target.value })}
                       placeholder="e.g. 5"
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#FFD978]"
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-bold focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                     />
                   )}
                 </div>
@@ -543,7 +543,7 @@ export default function PlanModal({ isOpen, onClose, onSaved, planToEdit }) {
                       value={formData.classLimit || ''}
                       onChange={(e) => setFormData({ ...formData, classLimit: e.target.value })}
                       placeholder="e.g. 30"
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#FFD978]"
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-bold focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                     />
                   )}
                 </div>
@@ -571,7 +571,7 @@ export default function PlanModal({ isOpen, onClose, onSaved, planToEdit }) {
                       value={formData.courseLimit || ''}
                       onChange={(e) => setFormData({ ...formData, courseLimit: e.target.value })}
                       placeholder="e.g. 20"
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#FFD978]"
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-bold focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                     />
                   )}
                 </div>
@@ -599,7 +599,7 @@ export default function PlanModal({ isOpen, onClose, onSaved, planToEdit }) {
                       value={formData.storageLimitGb || ''}
                       onChange={(e) => setFormData({ ...formData, storageLimitGb: e.target.value })}
                       placeholder="e.g. 25"
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#FFD978]"
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-bold focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                     />
                   )}
                 </div>
@@ -627,7 +627,7 @@ export default function PlanModal({ isOpen, onClose, onSaved, planToEdit }) {
                       value={formData.branchLimit || ''}
                       onChange={(e) => setFormData({ ...formData, branchLimit: e.target.value })}
                       placeholder="e.g. 2"
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#FFD978]"
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-bold focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                     />
                   )}
                 </div>
@@ -691,7 +691,7 @@ export default function PlanModal({ isOpen, onClose, onSaved, planToEdit }) {
                     return (
                       <div
                         key={catName}
-                        className="bg-slate-50/80 rounded-2xl border border-slate-200/80 p-4 sm:p-5"
+                        className="bg-slate-50/80 rounded-2xl border border-slate-200 p-4 sm:p-5"
                       >
                         <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-200/60">
                           <div className="flex items-center gap-2">
@@ -760,7 +760,7 @@ export default function PlanModal({ isOpen, onClose, onSaved, planToEdit }) {
 
               <div className="flex justify-center">
                 <div
-                  className={`w-full max-w-md bg-white rounded-3xl border-2 p-6 sm:p-8 shadow-xl transition-all relative overflow-hidden ${
+                  className={`w-full max-w-md bg-white rounded-xl border-2 p-6 sm:p-8 shadow-md transition-all relative overflow-hidden ${
                     formData.isPopular ? 'border-amber-400 ring-2 ring-amber-400/20' : 'border-slate-200'
                   }`}
                 >

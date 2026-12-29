@@ -658,7 +658,7 @@ export default function ExamsPage() {
       </div>
 
       {/* Filter Toolbar */}
-      <div className="bg-white p-4 rounded-3xl border border-slate-200/80 shadow-2xs flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs flex flex-wrap items-center justify-between gap-4">
         {/* Status Filter Pills */}
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-xs font-bold uppercase tracking-wider text-slate-400 mr-1 flex items-center gap-1">
@@ -700,14 +700,14 @@ export default function ExamsPage() {
               placeholder="Search title, subject, class..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white"
+              className="w-full pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white"
             />
           </div>
 
           <select
             value={classFilter}
             onChange={(e) => setClassFilter(e.target.value)}
-            className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#FFD978]"
+            className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
           >
             <option value="all">All Classes</option>
             {classes.map((c) => (
@@ -750,7 +750,7 @@ export default function ExamsPage() {
             return (
               <div
                 key={exam.id}
-                className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between"
+                className="bg-white rounded-xl border border-slate-200 p-6 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between"
               >
                 <div>
                   {/* Header Badge Row */}
@@ -897,8 +897,8 @@ export default function ExamsPage() {
           Modal: Create / Edit Live Exam
       ------------------------------------------------------------- */}
       {createModalOpen && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-3xl rounded-3xl shadow-2xl border border-slate-100 overflow-hidden max-h-[92vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-3xl rounded-xl shadow-md border border-slate-100 overflow-hidden max-h-[92vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
             {/* Modal Header */}
             <div className="px-6 py-5 bg-slate-900 text-white flex items-center justify-between shrink-0">
               <div className="flex items-center gap-3">
@@ -932,7 +932,7 @@ export default function ExamsPage() {
               )}
 
               {/* SECTION 1: ACADEMIC CONTEXT */}
-              <div className="bg-slate-50 p-5 rounded-3xl border border-slate-200/80 space-y-4">
+              <div className="bg-slate-50 p-5 rounded-xl border border-slate-200 space-y-4">
                 <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-700">
                   <GraduationCap className="w-4 h-4 text-slate-900" />
                   <span>Section 1 — Academic Context & Batch Routing</span>
@@ -947,7 +947,7 @@ export default function ExamsPage() {
                       required
                       value={formData.academicYearId}
                       onChange={(e) => setFormData({ ...formData, academicYearId: e.target.value })}
-                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#FFD978]"
+                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                     >
                       <option value="">Select Academic Year</option>
                       {academicYears.map((y) => (
@@ -966,7 +966,7 @@ export default function ExamsPage() {
                       <select
                         value={formData.academicLevelId}
                         onChange={(e) => setFormData({ ...formData, academicLevelId: e.target.value })}
-                        className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#FFD978]"
+                        className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                       >
                         <option value="">All Levels</option>
                         {academicLevels.map((lvl) => (
@@ -986,7 +986,7 @@ export default function ExamsPage() {
                       required
                       value={formData.classId}
                       onChange={(e) => handleClassChange(e.target.value)}
-                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#FFD978]"
+                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                     >
                       <option value="">Select Class / Batch</option>
                       {filteredFormClasses.map((c) => (
@@ -1006,7 +1006,7 @@ export default function ExamsPage() {
                       required
                       value={formData.subjectId}
                       onChange={(e) => setFormData({ ...formData, subjectId: e.target.value })}
-                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#FFD978]"
+                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                     >
                       <option value="">Select Subject</option>
                       {availableClassSubjects.map((s) => (
@@ -1024,7 +1024,7 @@ export default function ExamsPage() {
                     <select
                       value={formData.teacherId}
                       onChange={(e) => setFormData({ ...formData, teacherId: e.target.value })}
-                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#FFD978]"
+                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                     >
                       <option value="">Institute Admin / Default</option>
                       {teachers.map((t) => (
@@ -1038,7 +1038,7 @@ export default function ExamsPage() {
               </div>
 
               {/* SECTION 2: EXAM DETAILS & FORMAT */}
-              <div className="bg-slate-50 p-5 rounded-3xl border border-slate-200/80 space-y-4">
+              <div className="bg-slate-50 p-5 rounded-xl border border-slate-200 space-y-4">
                 <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-700">
                   <BookOpen className="w-4 h-4 text-slate-900" />
                   <span>Section 2 — Exam Details & Format</span>
@@ -1055,7 +1055,7 @@ export default function ExamsPage() {
                       placeholder="e.g. Grade 10 Mathematics Mid-Term Live Assessment"
                       value={formData.title}
                       onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[#FFD978]"
+                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                     />
                   </div>
 
@@ -1112,14 +1112,14 @@ export default function ExamsPage() {
                       placeholder="e.g. Read each question carefully. Once time expires, answers will automatically submit."
                       value={formData.instructions}
                       onChange={(e) => setFormData({ ...formData, instructions: e.target.value })}
-                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[#FFD978]"
+                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                     />
                   </div>
                 </div>
               </div>
 
               {/* SECTION 3: LIVE SCHEDULE & TIMING */}
-              <div className="bg-slate-50 p-5 rounded-3xl border border-slate-200/80 space-y-4">
+              <div className="bg-slate-50 p-5 rounded-xl border border-slate-200 space-y-4">
                 <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-700">
                   <Clock className="w-4 h-4 text-slate-900" />
                   <span>Section 3 — Live Schedule & Availability Window</span>
@@ -1134,7 +1134,7 @@ export default function ExamsPage() {
                       type="datetime-local"
                       value={formData.startDateTime}
                       onChange={(e) => setFormData({ ...formData, startDateTime: e.target.value })}
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[#FFD978]"
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-mono focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                     />
                   </div>
 
@@ -1146,7 +1146,7 @@ export default function ExamsPage() {
                       type="datetime-local"
                       value={formData.endDateTime}
                       onChange={(e) => setFormData({ ...formData, endDateTime: e.target.value })}
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[#FFD978]"
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-mono focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                     />
                   </div>
 
@@ -1160,7 +1160,7 @@ export default function ExamsPage() {
                       required
                       value={formData.durationMinutes}
                       onChange={(e) => setFormData({ ...formData, durationMinutes: e.target.value })}
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#FFD978]"
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                     />
                   </div>
 
@@ -1174,14 +1174,14 @@ export default function ExamsPage() {
                       max="10"
                       value={formData.maxAttempts}
                       onChange={(e) => setFormData({ ...formData, maxAttempts: e.target.value })}
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#FFD978]"
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                     />
                   </div>
                 </div>
               </div>
 
               {/* SECTION 4: MARK SETTINGS */}
-              <div className="bg-slate-50 p-5 rounded-3xl border border-slate-200/80 space-y-4">
+              <div className="bg-slate-50 p-5 rounded-xl border border-slate-200 space-y-4">
                 <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-700">
                   <Award className="w-4 h-4 text-slate-900" />
                   <span>Section 4 — Marks & Passing Threshold</span>
@@ -1198,7 +1198,7 @@ export default function ExamsPage() {
                       required
                       value={formData.totalMarks}
                       onChange={(e) => setFormData({ ...formData, totalMarks: e.target.value })}
-                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-black focus:outline-none focus:ring-2 focus:ring-[#FFD978]"
+                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-black focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                     />
                   </div>
 
@@ -1212,7 +1212,7 @@ export default function ExamsPage() {
                       required
                       value={formData.passingMarks}
                       onChange={(e) => setFormData({ ...formData, passingMarks: e.target.value })}
-                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-black focus:outline-none focus:ring-2 focus:ring-[#FFD978]"
+                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-black focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                     />
                   </div>
 
@@ -1223,7 +1223,7 @@ export default function ExamsPage() {
                     <select
                       value={formData.passMarkType}
                       onChange={(e) => setFormData({ ...formData, passMarkType: e.target.value })}
-                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#FFD978]"
+                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                     >
                       <option value="MARKS">Absolute Marks</option>
                       <option value="PERCENTAGE">Percentage (%)</option>
@@ -1234,7 +1234,7 @@ export default function ExamsPage() {
 
               {/* SECTION 5: MCQ QUESTION BUILDER (ONLY WHEN MCQ) */}
               {formData.examType === 'MCQ' && (
-                <div className="bg-slate-50 p-5 rounded-3xl border border-slate-200/80 space-y-4">
+                <div className="bg-slate-50 p-5 rounded-xl border border-slate-200 space-y-4">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-700">
                       <FileQuestion className="w-4 h-4 text-slate-900" />
@@ -1312,7 +1312,7 @@ export default function ExamsPage() {
                             placeholder="Enter question statement here..."
                             value={q.question}
                             onChange={(e) => handleUpdateQuestion(qIdx, 'question', e.target.value)}
-                            className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white"
+                            className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white"
                           />
                         </div>
 
@@ -1370,7 +1370,7 @@ export default function ExamsPage() {
               )}
 
               {/* SECTION 6: ASSESSMENT TOGGLES */}
-              <div className="p-4 rounded-3xl bg-slate-50 border border-slate-200/80 space-y-3 text-xs">
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3 text-xs">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-slate-700">Randomize Questions Sequence for Students</span>
                   <input
@@ -1447,8 +1447,8 @@ export default function ExamsPage() {
           Modal: Publish Confirmation Dialog
       ------------------------------------------------------------- */}
       {publishConfirmExam && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-slate-100 overflow-hidden animate-in fade-in zoom-in-95 duration-200 p-6 space-y-4">
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-md rounded-xl shadow-md border border-slate-100 overflow-hidden animate-in fade-in zoom-in-95 duration-200 p-6 space-y-4">
             <div className="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold">
               <Send className="w-6 h-6" />
             </div>
@@ -1663,8 +1663,8 @@ function QuestionBuilderModal({ exam, onClose }) {
   const isMarksMatching = Math.abs(calculatedMarksTotal - exam.totalMarks) < 0.01;
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white w-full max-w-3xl rounded-3xl shadow-2xl border border-slate-100 overflow-hidden max-h-[90vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 flex items-center justify-center p-4">
+      <div className="bg-white w-full max-w-3xl rounded-xl shadow-md border border-slate-100 overflow-hidden max-h-[90vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
         <div className="px-6 py-5 bg-slate-900 text-white flex items-center justify-between shrink-0">
           <div>
             <h3 className="text-base font-bold flex items-center gap-2">
@@ -1704,7 +1704,7 @@ function QuestionBuilderModal({ exam, onClose }) {
         <div className="p-6 overflow-y-auto flex-1 space-y-6">
           {/* Question Form */}
           {isAdding ? (
-            <form onSubmit={handleSaveQuestion} className="bg-slate-50 p-6 rounded-3xl border border-slate-200 space-y-4">
+            <form onSubmit={handleSaveQuestion} className="bg-slate-50 p-6 rounded-xl border border-slate-200 space-y-4">
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
                 {editingQuestionId ? 'Edit Question' : 'Add MCQ Question'}
               </h4>
@@ -1719,7 +1719,7 @@ function QuestionBuilderModal({ exam, onClose }) {
                   placeholder="e.g. Which of the following is a primary color?"
                   value={qForm.question}
                   onChange={(e) => setQForm({ ...qForm, question: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#FFD978]"
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                 />
               </div>
 
@@ -1751,7 +1751,7 @@ function QuestionBuilderModal({ exam, onClose }) {
                         placeholder={`Option ${key} text...`}
                         value={qForm[fieldKey]}
                         onChange={(e) => setQForm({ ...qForm, [fieldKey]: e.target.value })}
-                        className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-[#FFD978]"
+                        className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                       />
                     </div>
                   );
@@ -1770,7 +1770,7 @@ function QuestionBuilderModal({ exam, onClose }) {
                     required
                     value={qForm.marks}
                     onChange={(e) => setQForm({ ...qForm, marks: e.target.value })}
-                    className="w-full px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#FFD978]"
+                    className="w-full px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                   />
                 </div>
                 <div>
@@ -1782,7 +1782,7 @@ function QuestionBuilderModal({ exam, onClose }) {
                     placeholder="Solution rationale..."
                     value={qForm.explanation}
                     onChange={(e) => setQForm({ ...qForm, explanation: e.target.value })}
-                    className="w-full px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-[#FFD978]"
+                    className="w-full px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                   />
                 </div>
               </div>
@@ -1916,8 +1916,8 @@ function AttemptMonitorModal({ exam, onClose }) {
   }, [exam.id]);
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white w-full max-w-3xl rounded-3xl shadow-2xl border border-slate-100 overflow-hidden max-h-[90vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 flex items-center justify-center p-4">
+      <div className="bg-white w-full max-w-3xl rounded-xl shadow-md border border-slate-100 overflow-hidden max-h-[90vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
         <div className="px-6 py-5 bg-slate-900 text-white flex items-center justify-between shrink-0">
           <div>
             <h3 className="text-base font-bold flex items-center gap-2">
@@ -2022,8 +2022,8 @@ function ExamAnalyticsModal({ exam, onClose }) {
   }, [exam.id]);
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white w-full max-w-2xl rounded-3xl shadow-2xl border border-slate-100 overflow-hidden max-h-[90vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 flex items-center justify-center p-4">
+      <div className="bg-white w-full max-w-2xl rounded-xl shadow-md border border-slate-100 overflow-hidden max-h-[90vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
         <div className="px-6 py-5 bg-slate-900 text-white flex items-center justify-between shrink-0">
           <div>
             <h3 className="text-base font-bold flex items-center gap-2">
@@ -2067,7 +2067,7 @@ function ExamAnalyticsModal({ exam, onClose }) {
               </div>
 
               {/* Pass / Fail Breakdown */}
-              <div className="bg-slate-50 p-5 rounded-2xl border border-slate-200/80 space-y-3">
+              <div className="bg-slate-50 p-5 rounded-2xl border border-slate-200 space-y-3">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
                   Performance Breakdown
                 </h4>

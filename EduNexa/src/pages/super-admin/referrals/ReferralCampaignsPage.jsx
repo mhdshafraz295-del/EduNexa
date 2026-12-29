@@ -526,8 +526,8 @@ export default function ReferralCampaignsPage() {
 
       {/* Create / Edit Campaign Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
-          <div className="w-full max-w-lg bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 ">
+          <div className="w-full max-w-lg bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
             <div className="p-4 border-b border-slate-200 flex items-center justify-between bg-amber-50/50">
               <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
                 <Gift className="w-4 h-4 text-amber-600" />
@@ -553,7 +553,7 @@ export default function ReferralCampaignsPage() {
                   placeholder="e.g. Q4 Campus Growth Reward"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:ring-2 focus:ring-[#FFD978]"
+                  className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                   required
                 />
               </div>
@@ -566,7 +566,7 @@ export default function ReferralCampaignsPage() {
                   placeholder="Describe campaign terms, eligible referrals, and reward criteria..."
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:ring-2 focus:ring-[#FFD978]"
+                  className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                 />
               </div>
 
@@ -579,7 +579,7 @@ export default function ReferralCampaignsPage() {
                     min="1"
                     value={requiredReferrals}
                     onChange={(e) => setRequiredReferrals(e.target.value)}
-                    className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:ring-2 focus:ring-[#FFD978] font-mono font-bold"
+                    className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:border-slate-900 focus:ring-1 focus:ring-slate-900 font-mono font-bold"
                     required
                   />
                   <span className="text-[10px] text-slate-400">Number of paid campuses required</span>
@@ -592,7 +592,7 @@ export default function ReferralCampaignsPage() {
                     min="1"
                     value={rewardMonths}
                     onChange={(e) => setRewardMonths(e.target.value)}
-                    className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:ring-2 focus:ring-[#FFD978] font-mono font-bold"
+                    className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:border-slate-900 focus:ring-1 focus:ring-slate-900 font-mono font-bold"
                     required
                   />
                   <span className="text-[10px] text-slate-400">Free calendar months granted</span>
@@ -619,7 +619,7 @@ export default function ReferralCampaignsPage() {
                 <select
                   value={status}
                   onChange={(e) => setStatus(e.target.value)}
-                  className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:ring-2 focus:ring-[#FFD978]"
+                  className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                 >
                   <option value="ACTIVE">ACTIVE (Published & Tracking)</option>
                   <option value="DRAFT">DRAFT (Hidden)</option>
@@ -635,7 +635,7 @@ export default function ReferralCampaignsPage() {
                     type="datetime-local"
                     value={startsAt}
                     onChange={(e) => setStartsAt(e.target.value)}
-                    className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:ring-2 focus:ring-[#FFD978]"
+                    className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                   />
                 </div>
 
@@ -645,7 +645,7 @@ export default function ReferralCampaignsPage() {
                     type="datetime-local"
                     value={endsAt}
                     onChange={(e) => setEndsAt(e.target.value)}
-                    className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:ring-2 focus:ring-[#FFD978]"
+                    className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                   />
                 </div>
               </div>

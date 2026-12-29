@@ -130,7 +130,7 @@ export default function InstituteDashboard() {
                 fetchDashboard();
                 fetchAnalytics();
               }}
-              className="p-2.5 bg-white text-slate-600 hover:text-slate-900 rounded-xl border border-slate-200 transition-colors shadow-2xs"
+              className="p-2 bg-white text-slate-600 hover:text-slate-900 rounded-lg border border-slate-200 hover:border-slate-300 transition-all duration-150 ease-out cursor-pointer"
               title="Refresh Dashboard"
             >
               <RefreshCw className={`w-4 h-4 ${loading || analyticsLoading ? 'animate-spin' : ''}`} />
@@ -138,22 +138,22 @@ export default function InstituteDashboard() {
             {hasExamFeature && (
               <Link
                 to="/admin/exams?action=create"
-                className="btn-primary inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold shadow-xs bg-slate-900 hover:bg-slate-800 text-[#FFD978]"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white transition-all duration-150 ease-out active:scale-[0.98]"
               >
                 <Plus className="w-4 h-4 text-[#FFD978]" />
-                <span>+ Create Live Exam</span>
+                <span>Create Live Exam</span>
               </Link>
             )}
             <Link
               to="/admin/students"
-              className="btn-secondary inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold"
+              className="btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold"
             >
               <Plus className="w-4 h-4" />
               <span>Add Student</span>
             </Link>
             <Link
               to="/admin/academic?tab=classes"
-              className="btn-secondary inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold"
+              className="btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold"
             >
               <School className="w-4 h-4 text-slate-500" />
               <span>Classes</span>
@@ -169,42 +169,42 @@ export default function InstituteDashboard() {
             <div
               key={ann.id}
               onClick={() => handleMarkAnnouncementRead(ann.id)}
-              className={`p-4 rounded-2xl border transition-all shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3 ${
+              className={`p-4 rounded-xl border transition-all duration-150 ease-out flex flex-col md:flex-row md:items-center justify-between gap-3 cursor-pointer ${
                 ann.priority === 'URGENT'
-                  ? 'bg-rose-50/90 border-rose-200 text-rose-950'
+                  ? 'bg-rose-50 border-rose-200 text-rose-950'
                   : ann.priority === 'IMPORTANT'
-                  ? 'bg-amber-50/90 border-amber-200 text-amber-950'
-                  : 'bg-indigo-50/90 border-indigo-200 text-indigo-950'
-              } ${!ann.isRead ? 'ring-2 ring-amber-400/50' : ''}`}
+                  ? 'bg-amber-50 border-amber-200 text-amber-950'
+                  : 'bg-slate-50 border-slate-200 text-slate-900'
+              }`}
             >
               <div className="flex items-start gap-3">
                 <div
-                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                  className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 border ${
                     ann.priority === 'URGENT'
-                      ? 'bg-rose-200 text-rose-800'
+                      ? 'bg-white border-rose-200 text-rose-700'
                       : ann.priority === 'IMPORTANT'
-                      ? 'bg-amber-200 text-amber-900'
-                      : 'bg-indigo-200 text-indigo-900'
+                      ? 'bg-white border-amber-200 text-amber-700'
+                      : 'bg-white border-slate-200 text-slate-700'
                   }`}
                 >
                   <Megaphone className="w-4 h-4" />
                 </div>
                 <div>
                   <div className="flex items-center gap-2 mb-0.5">
-                    <span className="text-[9px] font-black uppercase px-2 py-0.2 rounded-full bg-white/70 shadow-2xs">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700">
                       {ann.priority} Announcement
                     </span>
                     {!ann.isRead && (
-                      <span className="text-[9px] font-black px-2 py-0.2 rounded-full bg-amber-500 text-slate-950">
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-[#FFD978] text-slate-900">
                         NEW
                       </span>
                     )}
                   </div>
-                  <h4 className="text-xs md:text-sm font-bold text-slate-900">{ann.title}</h4>
-                  <p className="text-xs text-slate-700 mt-0.5 leading-relaxed">{ann.message}</p>
+                  <h4 className="text-sm font-semibold text-slate-900">{ann.title}</h4>
+                  <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">{ann.message}</p>
                 </div>
               </div>
-              <div className="text-[10px] text-slate-500 font-medium shrink-0">
+              <div className="text-xs text-slate-500 font-medium shrink-0">
                 {new Date(ann.publishedAt || ann.startsAt).toLocaleDateString()}
               </div>
             </div>
@@ -214,17 +214,17 @@ export default function InstituteDashboard() {
 
       {/* Referral Program Quick Widget */}
       {referralData?.activeCampaign && (
-        <div className="p-5 rounded-2xl bg-gradient-to-r from-slate-900 to-amber-950 text-white shadow-soft flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border border-amber-500/20">
+        <div className="p-5 rounded-xl bg-slate-900 text-white flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border border-slate-800">
           <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-2xl bg-amber-500 text-slate-950 flex items-center justify-center font-black shrink-0">
-              <Gift className="w-6 h-6" />
+            <div className="w-10 h-10 rounded-lg bg-[#FFD978] text-slate-900 flex items-center justify-center shrink-0">
+              <Gift className="w-5 h-5" />
             </div>
             <div className="space-y-0.5">
               <div className="flex items-center gap-2">
-                <span className="text-[9px] font-black uppercase tracking-wider text-amber-300 bg-amber-500/20 px-2 py-0.2 rounded-md">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-[#FFD978] bg-slate-800 px-2 py-0.5 rounded-md border border-slate-700">
                   Referral Reward
                 </span>
-                <h4 className="text-xs md:text-sm font-black text-white">{referralData.activeCampaign.name}</h4>
+                <h4 className="text-sm font-semibold text-white">{referralData.activeCampaign.name}</h4>
               </div>
               <p className="text-xs text-slate-300">
                 {referralData.progress.qualifiedCount} / {referralData.progress.requiredReferrals} Qualified •{' '}
@@ -237,7 +237,7 @@ export default function InstituteDashboard() {
 
           <Link
             to="/admin/referrals"
-            className="flex items-center gap-1.5 px-4 py-2 bg-amber-500 text-slate-950 rounded-xl text-xs font-black hover:bg-amber-400 transition-all shadow-xs shrink-0"
+            className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#FFD978] text-slate-900 rounded-lg text-xs font-semibold hover:bg-[#F5CC64] transition-all duration-150 ease-out active:scale-[0.98] shrink-0"
           >
             <span>View Referral Program</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -247,64 +247,64 @@ export default function InstituteDashboard() {
 
       {/* Active Academic Year Banner */}
       {currentAcademicYear && (
-        <div className="glass-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-l-4 border-l-[#FFD978]">
+        <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#FFD978]/30 flex items-center justify-center text-slate-900 shrink-0">
+            <div className="w-9 h-9 rounded-lg bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-700 shrink-0">
               <Calendar className="w-4 h-4" />
             </div>
             <div>
               <p className="text-xs text-slate-500 font-medium">Current Academic Session</p>
-              <h4 className="text-sm font-black text-slate-900">{currentAcademicYear.name}</h4>
+              <h4 className="text-sm font-semibold text-slate-900">{currentAcademicYear.name}</h4>
             </div>
           </div>
-          <span className="text-xs font-bold px-3 py-1 bg-emerald-50 text-emerald-800 rounded-full border border-emerald-200 self-start sm:self-auto">
+          <span className="text-xs font-semibold px-2.5 py-1 bg-emerald-50 text-emerald-700 rounded-md border border-emerald-200 self-start sm:self-auto">
             Session Active
           </span>
         </div>
       )}
 
       {/* Quick Actions Bar */}
-      <div className="glass-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border border-slate-200/80">
+      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <span className="text-xs font-black uppercase tracking-wider text-slate-500">Quick Actions</span>
+          <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">Quick Actions</span>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           {hasExamFeature && (
             <Link
               to="/admin/exams?action=create"
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-[#FFD978] shadow-xs transition-all"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white transition-all duration-150 ease-out active:scale-[0.98]"
             >
-              <Award className="w-4 h-4" />
-              <span>+ Create Live Exam</span>
+              <Award className="w-3.5 h-3.5 text-[#FFD978]" />
+              <span>Create Live Exam</span>
             </Link>
           )}
           <Link
             to="/admin/students"
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 shadow-2xs transition-all"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 transition-all duration-150 ease-out"
           >
-            <Users className="w-4 h-4 text-slate-500" />
+            <Users className="w-3.5 h-3.5 text-slate-500" />
             <span>Add Student</span>
           </Link>
           <Link
             to="/admin/teachers"
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 shadow-2xs transition-all"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 transition-all duration-150 ease-out"
           >
-            <Users className="w-4 h-4 text-slate-500" />
+            <Users className="w-3.5 h-3.5 text-slate-500" />
             <span>Add Teacher</span>
           </Link>
           <Link
             to="/admin/academic?tab=classes"
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 shadow-2xs transition-all"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 transition-all duration-150 ease-out"
           >
-            <School className="w-4 h-4 text-slate-500" />
+            <School className="w-3.5 h-3.5 text-slate-500" />
             <span>Create Class</span>
           </Link>
           {hasExamFeature && (
             <Link
               to="/admin/exams"
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 shadow-2xs transition-all"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 transition-all duration-150 ease-out"
             >
-              <Award className="w-4 h-4 text-slate-500" />
+              <Award className="w-3.5 h-3.5 text-slate-500" />
               <span>Exams Hub</span>
             </Link>
           )}
@@ -460,14 +460,14 @@ export default function InstituteDashboard() {
       </div>
 
       {/* Today's Institute Timetable Sessions */}
-      <GlassCard padding="p-6 md:p-7" className="space-y-4">
+      <GlassCard padding="p-6" className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-slate-900 text-[#FFD978] flex items-center justify-center font-bold shadow-xs shrink-0">
-              <Clock className="w-5 h-5" />
+            <div className="w-9 h-9 rounded-lg bg-slate-900 text-[#FFD978] flex items-center justify-center shrink-0">
+              <Clock className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-base font-black text-slate-900">
+              <h3 className="text-base font-semibold text-slate-900 tracking-tight">
                 Today's Class Schedule ({data?.todayDayOfWeek || 'Today'})
               </h3>
               <p className="text-xs text-slate-500">Live lecture schedule across all institute classes.</p>
@@ -475,7 +475,7 @@ export default function InstituteDashboard() {
           </div>
           <Link
             to="/admin/timetable"
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-slate-900 bg-slate-100 px-3.5 py-2 rounded-xl transition-colors self-start sm:self-auto"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 px-3 py-1.5 rounded-lg transition-all duration-150 ease-out self-start sm:self-auto"
           >
             <span>Full Timetable</span>
             <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
@@ -493,7 +493,7 @@ export default function InstituteDashboard() {
             {todaySessions.map((sess) => (
               <div
                 key={sess.id}
-                className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/80 shadow-2xs space-y-2.5 transition-all hover:bg-slate-50"
+                className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 transition-colors hover:border-slate-300"
               >
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-mono font-bold px-2 py-0.5 rounded-md bg-slate-900 text-[#FFD978]">
@@ -507,7 +507,7 @@ export default function InstituteDashboard() {
                     {sess.class?.name} {sess.class?.section ? `(${sess.class?.section})` : ''}
                   </p>
                 </div>
-                <div className="pt-2 border-t border-slate-200/70 flex items-center justify-between text-[11px] text-slate-500">
+                <div className="pt-2 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-500">
                   <span className="truncate">{sess.teacher?.name || 'Assigned Faculty'}</span>
                   {sess.room && <span className="font-semibold text-slate-700">Rm: {sess.room}</span>}
                 </div>

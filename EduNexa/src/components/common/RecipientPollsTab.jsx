@@ -105,7 +105,7 @@ export default function RecipientPollsTab({ portalName = 'Student' }) {
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
       {/* Tab Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200/80 pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-4">
         <div>
           <h2 className="text-xl md:text-2xl font-black text-slate-900 flex items-center gap-2.5">
             <div className="p-2 bg-gradient-to-tr from-amber-400 to-[#FFD978] rounded-xl text-slate-900 shadow-xs">
@@ -153,7 +153,7 @@ export default function RecipientPollsTab({ portalName = 'Student' }) {
       )}
 
       {/* Sub Tabs */}
-      <div className="flex items-center gap-2 border-b border-slate-200/80 pb-2">
+      <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
         <button
           onClick={() => setActiveSubTab('ACTIVE')}
           className={`px-4 py-2 text-xs md:text-sm font-bold rounded-xl transition-all cursor-pointer ${
@@ -193,7 +193,7 @@ export default function RecipientPollsTab({ portalName = 'Student' }) {
           <p className="text-xs text-slate-500 mt-2">Loading available polls...</p>
         </div>
       ) : error && polls.length === 0 ? (
-        <div className="bg-white rounded-3xl border border-rose-100 p-12 text-center shadow-xs">
+        <div className="bg-white rounded-xl border border-rose-100 p-12 text-center shadow-xs">
           <AlertCircle className="w-12 h-12 text-rose-400 mx-auto mb-3" />
           <h3 className="text-base font-bold text-slate-800">Unable to load polls</h3>
           <p className="text-xs text-slate-500 max-w-sm mx-auto mt-1">{error}</p>
@@ -206,7 +206,7 @@ export default function RecipientPollsTab({ portalName = 'Student' }) {
           </button>
         </div>
       ) : polls.length === 0 ? (
-        <div className="bg-white rounded-3xl border border-slate-200/80 p-12 text-center shadow-xs">
+        <div className="bg-white rounded-xl border border-slate-200 p-12 text-center shadow-xs">
           <Vote className="w-12 h-12 text-slate-300 mx-auto mb-3" />
           <h3 className="text-base font-bold text-slate-800">No polls are available right now</h3>
           <p className="text-xs text-slate-500 max-w-sm mx-auto mt-1">
@@ -230,7 +230,7 @@ export default function RecipientPollsTab({ portalName = 'Student' }) {
             return (
               <div
                 key={poll.id}
-                className="bg-white rounded-3xl border border-slate-200/80 p-5 md:p-6 shadow-xs flex flex-col justify-between space-y-4 hover:shadow-md transition-all"
+                className="bg-white rounded-xl border border-slate-200 p-5 md:p-6 shadow-xs flex flex-col justify-between space-y-4 hover:shadow-md transition-all"
               >
                 {/* Header */}
                 <div className="space-y-2">
@@ -295,7 +295,7 @@ export default function RecipientPollsTab({ portalName = 'Student' }) {
                         } ${
                           isSelected
                             ? 'border-slate-900 bg-amber-50/30 ring-1 ring-slate-900'
-                            : 'border-slate-200/80 bg-slate-50/50'
+                            : 'border-slate-200 bg-slate-50/50'
                         }`}
                       >
                         {/* Progress Bar underlay if results permissible */}

@@ -138,7 +138,7 @@ export default function ReferralProgramPage() {
 
       {/* Main Campaign Hero Banner & Progress */}
       {campaign ? (
-        <div className="relative overflow-hidden rounded-3xl p-6 md:p-8 bg-gradient-to-br from-slate-950 via-slate-900 to-amber-950 text-white shadow-xl border border-amber-500/20">
+        <div className="relative overflow-hidden rounded-xl p-6 md:p-8 bg-gradient-to-br from-slate-950 via-slate-900 to-amber-950 text-white shadow-md border border-amber-500/20">
           <div className="relative z-10 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
             <div className="space-y-3 max-w-xl">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 text-xs font-black uppercase tracking-wider border border-amber-500/30">
@@ -177,7 +177,7 @@ export default function ReferralProgramPage() {
             </div>
 
             {/* Unique Referral Identity Box */}
-            <div className="w-full lg:w-80 p-5 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 space-y-4">
+            <div className="w-full lg:w-80 p-5 rounded-2xl bg-white/10 border border-white/15 space-y-4">
               <div className="space-y-1">
                 <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Your Unique Referral Code</span>
                 <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-900/80 border border-white/10 font-mono text-sm font-black text-[#FFD978]">

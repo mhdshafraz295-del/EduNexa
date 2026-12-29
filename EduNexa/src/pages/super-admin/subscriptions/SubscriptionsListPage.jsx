@@ -88,8 +88,8 @@ export default function SubscriptionsListPage() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div
           onClick={() => setTab('pending')}
-          className={`bg-white p-5 rounded-3xl border-2 cursor-pointer transition-all shadow-xs flex items-center justify-between ${
-            tab === 'pending' ? 'border-amber-400 ring-2 ring-amber-400/20' : 'border-slate-200/80 hover:border-slate-300'
+          className={`bg-white p-5 rounded-xl border-2 cursor-pointer transition-all shadow-xs flex items-center justify-between ${
+            tab === 'pending' ? 'border-amber-400 ring-2 ring-amber-400/20' : 'border-slate-200 hover:border-slate-300'
           }`}
         >
           <div>
@@ -106,8 +106,8 @@ export default function SubscriptionsListPage() {
 
         <div
           onClick={() => setTab('active')}
-          className={`bg-white p-5 rounded-3xl border-2 cursor-pointer transition-all shadow-xs flex items-center justify-between ${
-            tab === 'active' ? 'border-emerald-500 ring-2 ring-emerald-500/20' : 'border-slate-200/80 hover:border-slate-300'
+          className={`bg-white p-5 rounded-xl border-2 cursor-pointer transition-all shadow-xs flex items-center justify-between ${
+            tab === 'active' ? 'border-emerald-500 ring-2 ring-emerald-500/20' : 'border-slate-200 hover:border-slate-300'
           }`}
         >
           <div>
@@ -124,8 +124,8 @@ export default function SubscriptionsListPage() {
 
         <div
           onClick={() => setTab('all')}
-          className={`bg-white p-5 rounded-3xl border-2 cursor-pointer transition-all shadow-xs flex items-center justify-between ${
-            tab === 'all' ? 'border-slate-900 ring-2 ring-slate-900/10' : 'border-slate-200/80 hover:border-slate-300'
+          className={`bg-white p-5 rounded-xl border-2 cursor-pointer transition-all shadow-xs flex items-center justify-between ${
+            tab === 'all' ? 'border-slate-900 ring-2 ring-slate-900/10' : 'border-slate-200 hover:border-slate-300'
           }`}
         >
           <div>
@@ -139,7 +139,7 @@ export default function SubscriptionsListPage() {
       </div>
 
       {/* Tabs & Search Toolbar */}
-      <div className="bg-white p-4 rounded-3xl border border-slate-200/80 shadow-xs flex flex-col md:flex-row items-center justify-between gap-4">
+      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex flex-col md:flex-row items-center justify-between gap-4">
         <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl w-full md:w-auto overflow-x-auto">
           {[
             { id: 'pending', label: `Pending Queue (${pendingCount})` },
@@ -166,14 +166,14 @@ export default function SubscriptionsListPage() {
             placeholder="Search institute name or code..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white"
+            className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white"
           />
         </div>
       </div>
 
       {/* Presentation: PENDING VERIFICATION QUEUE */}
       {tab === 'pending' ? (
-        <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden">
+        <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
           <div className="p-6 border-b border-slate-100 flex items-center justify-between">
             <div>
               <h3 className="text-base font-bold text-slate-900">Pending Deposit Verification Queue</h3>
@@ -259,7 +259,7 @@ export default function SubscriptionsListPage() {
         </div>
       ) : (
         /* SUBSCRIPTIONS AUDIT LIST (ACTIVE / REJECTED / ALL) */
-        <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden">
+        <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>

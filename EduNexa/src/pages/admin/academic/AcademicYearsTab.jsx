@@ -96,7 +96,7 @@ export default function AcademicYearsTab({ years, onRefresh }) {
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {years.length === 0 ? (
-          <div className="col-span-full p-8 text-center bg-white rounded-3xl border border-slate-200">
+          <div className="col-span-full p-8 text-center bg-white rounded-xl border border-slate-200">
             <Calendar className="w-10 h-10 mx-auto text-slate-300 mb-2" />
             <p className="text-sm font-bold text-slate-700">No Academic Years Created</p>
             <p className="text-xs text-slate-400 mt-1">
@@ -114,8 +114,8 @@ export default function AcademicYearsTab({ years, onRefresh }) {
           years.map((yr) => (
             <div
               key={yr.id}
-              className={`p-6 rounded-3xl bg-white border transition-all ${
-                yr.isCurrent ? 'border-amber-400 ring-2 ring-amber-400/20 shadow-sm' : 'border-slate-200/80 shadow-xs'
+              className={`p-6 rounded-xl bg-white border transition-all ${
+                yr.isCurrent ? 'border-amber-400 ring-2 ring-amber-400/20 shadow-sm' : 'border-slate-200 shadow-xs'
               }`}
             >
               <div className="flex items-start justify-between">
@@ -179,8 +179,8 @@ export default function AcademicYearsTab({ years, onRefresh }) {
 
       {/* Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="w-full max-w-md bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-2xl space-y-5">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 animate-in fade-in duration-200">
+          <div className="w-full max-w-md bg-white rounded-xl border border-slate-200 p-6 sm:p-8 shadow-md space-y-5">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-black text-slate-900">
                 {editingYear ? 'Edit Academic Year' : 'New Academic Year'}

@@ -207,7 +207,7 @@ export default function SubscriptionPage() {
   return (
     <div className="space-y-8 max-w-6xl">
       {/* Top Banner */}
-      <div className="bg-white p-6 md:p-8 rounded-3xl border border-slate-200/80 shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+      <div className="bg-white p-6 md:p-8 rounded-xl border border-slate-200 shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
         <div>
           <div className="flex items-center gap-2.5">
             <span className="text-xs font-bold uppercase tracking-wider text-amber-900 bg-[#FFD978] px-2.5 py-0.5 rounded-full">
@@ -236,7 +236,7 @@ export default function SubscriptionPage() {
 
       {/* STATE D: PENDING VERIFICATION ALERT */}
       {isPendingVerification && (
-        <div className="p-6 rounded-3xl bg-amber-50/80 border border-amber-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="p-6 rounded-xl bg-amber-50/80 border border-amber-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start gap-4">
             <div className="w-12 h-12 rounded-2xl bg-[#FFD978] text-amber-950 flex items-center justify-center font-bold shrink-0 shadow-2xs">
               <Clock className="w-6 h-6 animate-spin" />
@@ -268,7 +268,7 @@ export default function SubscriptionPage() {
 
       {/* STATE E: REJECTED ALERT WITH RESUBMIT */}
       {isRejected && !isPendingVerification && (
-        <div className="p-6 rounded-3xl bg-rose-50 border border-rose-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="p-6 rounded-xl bg-rose-50 border border-rose-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start gap-4">
             <div className="w-12 h-12 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center font-bold shrink-0">
               <XCircle className="w-6 h-6" />
@@ -300,7 +300,7 @@ export default function SubscriptionPage() {
 
       {/* VIEW STATE: CHECKOUT (BANK DETAILS & RECEIPT UPLOAD) */}
       {viewState === 'checkout' && selectedPlanForCheckout && (
-        <div className="bg-white rounded-3xl border border-slate-200/80 p-6 md:p-8 shadow-xs space-y-6">
+        <div className="bg-white rounded-xl border border-slate-200 p-6 md:p-8 shadow-xs space-y-6">
           <div className="flex items-center justify-between pb-6 border-b border-slate-100">
             <div>
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Step 2 of 2</span>
@@ -403,7 +403,7 @@ export default function SubscriptionPage() {
                   placeholder="e.g. TXN-89201948 or Slip #0049"
                   value={transferReference}
                   onChange={(e) => setTransferReference(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-mono focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white"
                 />
               </div>
 
@@ -416,7 +416,7 @@ export default function SubscriptionPage() {
                   required
                   value={transferDate}
                   onChange={(e) => setTransferDate(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white"
                 />
               </div>
 
@@ -495,7 +495,7 @@ export default function SubscriptionPage() {
 
       {/* STATE A: ACTIVE SUBSCRIPTION CARD */}
       {isActive && viewState === 'overview' && (
-        <div className="bg-white rounded-3xl border-2 border-emerald-500/80 p-6 md:p-8 shadow-sm space-y-6">
+        <div className="bg-white rounded-xl border-2 border-emerald-500/80 p-6 md:p-8 shadow-sm space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-100">
             <div>
               <div className="flex items-center gap-2">
@@ -534,7 +534,7 @@ export default function SubscriptionPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {/* Students Metric */}
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-700">Students Enrolled</span>
                   {usageStats?.students?.isLimitReached ? (
@@ -571,7 +571,7 @@ export default function SubscriptionPage() {
               </div>
 
               {/* Teachers Metric */}
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-700">Faculty & Teachers</span>
                   {usageStats?.teachers?.isLimitReached ? (
@@ -608,7 +608,7 @@ export default function SubscriptionPage() {
               </div>
 
               {/* Classes Metric */}
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-700">Classes & Batches</span>
                   {usageStats?.classes?.isLimitReached ? (
@@ -645,7 +645,7 @@ export default function SubscriptionPage() {
               </div>
 
               {/* Storage Metric */}
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-700">Cloud Storage Used</span>
                   {usageStats?.storage?.isLimitReached ? (
@@ -676,7 +676,7 @@ export default function SubscriptionPage() {
               </div>
 
               {/* Branches Metric */}
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-700">Campus Branches</span>
                 </div>
@@ -732,8 +732,8 @@ export default function SubscriptionPage() {
             {availablePlans.map((plan) => (
               <div
                 key={plan.id}
-                className={`bg-white rounded-3xl border-2 p-6 shadow-xs flex flex-col justify-between relative overflow-hidden transition-all hover:shadow-md ${
-                  plan.isPopular ? 'border-amber-400 ring-2 ring-amber-400/20' : 'border-slate-200/80'
+                className={`bg-white rounded-xl border-2 p-6 shadow-xs flex flex-col justify-between relative overflow-hidden transition-all hover:shadow-md ${
+                  plan.isPopular ? 'border-amber-400 ring-2 ring-amber-400/20' : 'border-slate-200'
                 }`}
               >
                 {plan.isPopular && (
@@ -801,7 +801,7 @@ export default function SubscriptionPage() {
       )}
 
       {/* SUBSCRIPTION & PAYMENT AUDIT HISTORY */}
-      <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden">
+      <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
         <div className="p-6 border-b border-slate-100">
           <h3 className="text-base font-bold text-slate-900">Subscription & Payment History</h3>
           <p className="text-xs text-slate-400">Complete audit trail of all previous plan purchases and transfer slips</p>

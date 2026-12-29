@@ -1808,7 +1808,7 @@ export default function LandingCmsPage() {
 
       {/* DRAFT PREVIEW MODAL */}
       {showPreviewModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-xs flex flex-col">
+        <div className="fixed inset-0 z-50 bg-slate-900/80 flex flex-col">
           {/* Top Bar for Preview Exit */}
           <div className="px-6 py-3 bg-slate-950 text-white flex items-center justify-between border-b border-slate-800 shrink-0">
             <div className="flex items-center gap-2">

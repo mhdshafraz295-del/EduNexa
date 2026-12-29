@@ -9,7 +9,7 @@ export default function ChartEmptyState({
 }) {
   return (
     <div
-      className="w-full rounded-xl bg-slate-50/50 border border-dashed border-slate-200/80 flex flex-col items-center justify-center p-6 text-center"
+      className="w-full rounded-xl bg-slate-50/50 border border-dashed border-slate-200 flex flex-col items-center justify-center p-6 text-center"
       style={{ minHeight: `${height}px` }}
     >
       <div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center text-slate-400 mb-2.5">

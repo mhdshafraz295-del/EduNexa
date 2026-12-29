@@ -400,7 +400,7 @@ export default function InvoicesPage() {
       </div>
 
       {/* Period Filter & Comparison Toolbar */}
-      <div className="glass-card p-4 rounded-3xl flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="glass-card p-4 rounded-xl flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2 bg-slate-100/80 px-3 py-1.5 rounded-2xl border border-slate-200/60">
             <Calendar className="w-4 h-4 text-slate-500" />
@@ -467,7 +467,7 @@ export default function InvoicesPage() {
         {/* Month-over-Month Comparison Badges */}
         {comparison && (
           <div className="flex flex-wrap items-center gap-3 text-xs">
-            <div className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-slate-50 border border-slate-200/80">
+            <div className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-slate-50 border border-slate-200">
               <span className="text-slate-400 font-medium">Invoiced vs Last Month:</span>
               <span className={`font-black flex items-center gap-0.5 ${
                 comparison.invoicedChange >= 0 ? 'text-emerald-700' : 'text-rose-600'
@@ -481,7 +481,7 @@ export default function InvoicesPage() {
               </span>
             </div>
 
-            <div className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-slate-50 border border-slate-200/80">
+            <div className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-slate-50 border border-slate-200">
               <span className="text-slate-400 font-medium">Collected vs Last Month:</span>
               <span className={`font-black flex items-center gap-0.5 ${
                 comparison.collectedChange >= 0 ? 'text-emerald-700' : 'text-rose-600'
@@ -656,7 +656,7 @@ export default function InvoicesPage() {
       {/* Visual Charts & Breakdown Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Dual Series Chart: Invoiced vs Collected */}
-        <div className="lg:col-span-2 glass-card p-5 sm:p-6 rounded-3xl flex flex-col justify-between">
+        <div className="lg:col-span-2 glass-card p-5 sm:p-6 rounded-xl flex flex-col justify-between">
           <div className="flex items-center justify-between pb-4 border-b border-slate-100">
             <div>
               <h3 className="text-sm font-bold text-slate-900">Monthly Invoiced vs Collected</h3>
@@ -700,7 +700,7 @@ export default function InvoicesPage() {
         </div>
 
         {/* Invoice Status Distribution Donut & Details */}
-        <div className="glass-card p-5 sm:p-6 rounded-3xl flex flex-col justify-between">
+        <div className="glass-card p-5 sm:p-6 rounded-xl flex flex-col justify-between">
           <div className="pb-3 border-b border-slate-100">
             <h3 className="text-sm font-bold text-slate-900">Invoice Status Breakdown</h3>
             <p className="text-xs text-slate-400 mt-0.5">Distribution of current invoice amounts</p>
@@ -735,7 +735,7 @@ export default function InvoicesPage() {
       </div>
 
       {/* Monthly Collection Summary Table */}
-      <div className="glass-card rounded-3xl overflow-hidden">
+      <div className="glass-card rounded-xl overflow-hidden">
         <div className="p-5 sm:p-6 border-b border-slate-100 flex items-center justify-between">
           <div>
             <h3 className="text-base font-bold text-slate-900">Monthly Collection Overview</h3>
@@ -783,7 +783,7 @@ export default function InvoicesPage() {
       {/* Two-Column Layout: Recent Collections & Top Outstanding Students */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Recent Collections Table */}
-        <div className="glass-card rounded-3xl overflow-hidden flex flex-col justify-between">
+        <div className="glass-card rounded-xl overflow-hidden flex flex-col justify-between">
           <div className="p-5 border-b border-slate-100 flex items-center justify-between">
             <div>
               <h3 className="text-sm font-bold text-slate-900">Recent Collections</h3>
@@ -835,7 +835,7 @@ export default function InvoicesPage() {
         </div>
 
         {/* Top Outstanding Students / Debtors */}
-        <div className="glass-card rounded-3xl overflow-hidden flex flex-col justify-between">
+        <div className="glass-card rounded-xl overflow-hidden flex flex-col justify-between">
           <div className="p-5 border-b border-slate-100 flex items-center justify-between">
             <div>
               <h3 className="text-sm font-bold text-slate-900">Highest Outstanding Balances</h3>
@@ -903,7 +903,7 @@ export default function InvoicesPage() {
                 placeholder="Search student, adm no, invoice..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9 pr-4 py-2 bg-white border border-slate-200 rounded-2xl text-xs focus:outline-none focus:ring-2 focus:ring-[#FFD978] w-64 shadow-xs"
+                className="pl-9 pr-4 py-2 bg-white border border-slate-200 rounded-2xl text-xs focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 w-64 shadow-xs"
               />
               {searchQuery && (
                 <button
@@ -926,7 +926,7 @@ export default function InvoicesPage() {
               className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
                 selectedStatusFilter === tab.id
                   ? 'bg-slate-900 text-white shadow-xs'
-                  : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200/80'
+                  : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
               }`}
             >
               {tab.label}
@@ -935,7 +935,7 @@ export default function InvoicesPage() {
         </div>
 
         {/* Invoices List Table */}
-        <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden">
+        <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
           {loading ? (
             <div className="py-16 flex justify-center">
               <div className="w-8 h-8 border-4 border-slate-900 border-t-[#FFD978] rounded-full animate-spin" />
@@ -1039,8 +1039,8 @@ export default function InvoicesPage() {
 
       {/* CREATE INVOICE MODAL */}
       {isCreateModalOpen && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-lg rounded-3xl shadow-2xl border border-slate-100 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-lg rounded-xl shadow-md border border-slate-100 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
             <div className="px-6 py-5 bg-slate-900 text-white flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-[#FFD978] text-slate-900 flex items-center justify-center font-bold">
@@ -1070,7 +1070,7 @@ export default function InvoicesPage() {
                   required
                   value={createForm.studentId}
                   onChange={(e) => setCreateForm({ ...createForm, studentId: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white"
                 >
                   <option value="">Choose Student...</option>
                   {students.map((s) => (
@@ -1089,7 +1089,7 @@ export default function InvoicesPage() {
                   placeholder="e.g. Term 1 Tuition & Lab Fee"
                   value={createForm.title}
                   onChange={(e) => setCreateForm({ ...createForm, title: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white"
                 />
               </div>
 
@@ -1103,7 +1103,7 @@ export default function InvoicesPage() {
                     placeholder="250.00"
                     value={createForm.totalAmount}
                     onChange={(e) => setCreateForm({ ...createForm, totalAmount: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white"
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white"
                   />
                 </div>
 
@@ -1113,7 +1113,7 @@ export default function InvoicesPage() {
                     type="date"
                     value={createForm.dueDate}
                     onChange={(e) => setCreateForm({ ...createForm, dueDate: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white"
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white"
                   />
                 </div>
               </div>
@@ -1125,7 +1125,7 @@ export default function InvoicesPage() {
                   placeholder="e.g. Term Academic & Tuition Fee"
                   value={createForm.description}
                   onChange={(e) => setCreateForm({ ...createForm, description: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white"
                 />
               </div>
 
@@ -1152,8 +1152,8 @@ export default function InvoicesPage() {
 
       {/* RECORD PAYMENT MODAL */}
       {paymentModalInvoice && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-lg rounded-3xl shadow-2xl border border-slate-100 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-lg rounded-xl shadow-md border border-slate-100 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
             <div className="px-6 py-5 bg-emerald-900 text-white flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-emerald-400 text-slate-900 flex items-center justify-center font-bold">
@@ -1178,7 +1178,7 @@ export default function InvoicesPage() {
               )}
 
               {/* Invoice Summary Box */}
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs space-y-1">
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs space-y-1">
                 <div className="flex justify-between">
                   <span className="text-slate-500">Student:</span>
                   <span className="font-bold text-slate-900">{paymentModalInvoice.student?.name}</span>
@@ -1289,8 +1289,8 @@ export default function InvoicesPage() {
 
       {/* PRINTABLE INVOICE / OFFICIAL REPORT MODAL */}
       {previewInvoice && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-2xl rounded-3xl shadow-2xl border border-slate-100 overflow-hidden max-h-[90vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/70 flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-2xl rounded-xl shadow-md border border-slate-100 overflow-hidden max-h-[90vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
             {/* Dynamic Institute Branding Header */}
             <div className="p-5 sm:p-8 border-b border-slate-100 shrink-0">
               <div className="flex items-center justify-between pb-3">

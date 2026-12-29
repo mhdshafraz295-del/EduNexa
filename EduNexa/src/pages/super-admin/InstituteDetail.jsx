@@ -71,7 +71,7 @@ export default function InstituteDetail() {
 
   if (error || !institute) {
     return (
-      <div className="p-8 text-center bg-white rounded-3xl border border-slate-200">
+      <div className="p-8 text-center bg-white rounded-xl border border-slate-200">
         <Building2 className="w-12 h-12 mx-auto text-slate-300 mb-3" />
         <h3 className="text-lg font-bold text-slate-900">Institute Not Found</h3>
         <p className="text-sm text-slate-500 mt-1">{error || 'Could not find requested tenant.'}</p>
@@ -110,7 +110,7 @@ export default function InstituteDetail() {
       </div>
 
       {/* Profile Overview Card */}
-      <div className="bg-white rounded-3xl border border-slate-200/80 p-6 md:p-8 shadow-xs">
+      <div className="bg-white rounded-xl border border-slate-200 p-6 md:p-8 shadow-xs">
         <div className="flex flex-col md:flex-row md:items-start justify-between gap-6 pb-6 border-b border-slate-100">
           <div className="flex items-start gap-4">
             <div className="w-16 h-16 rounded-2xl bg-white border border-slate-200 flex items-center justify-center font-bold text-slate-800 text-xl shadow-xs overflow-hidden shrink-0">
@@ -229,7 +229,7 @@ export default function InstituteDetail() {
         </div>
 
         {/* Subscription & Entitlements Card */}
-        <div className="mt-6 p-6 rounded-3xl bg-slate-50 border border-slate-200/80 space-y-4">
+        <div className="mt-6 p-6 rounded-xl bg-slate-50 border border-slate-200 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
               <span className="text-[11px] font-bold uppercase text-slate-400">Current SaaS Subscription</span>
@@ -295,7 +295,7 @@ export default function InstituteDetail() {
       </div>
 
       {/* Administrators List */}
-      <div className="bg-white rounded-3xl border border-slate-200/80 p-6 md:p-8 shadow-xs">
+      <div className="bg-white rounded-xl border border-slate-200 p-6 md:p-8 shadow-xs">
         <h4 className="text-sm font-bold text-slate-900 mb-4">
           Institute Administrators ({institute.admins?.length || 0})
         </h4>

@@ -556,9 +556,9 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
   };
 
   return (
-    <div className="h-[calc(100vh-140px)] min-h-[550px] flex flex-col rounded-2xl overflow-hidden border border-slate-200/80 bg-white/70 backdrop-blur-md shadow-soft">
+    <div className="h-[calc(100vh-140px)] min-h-[550px] flex flex-col rounded-2xl overflow-hidden border border-slate-200 bg-white/70 shadow-xs">
       {/* Top Workspace Mode Selector (Direct Messages vs Broadcasts) */}
-      <div className="bg-white/90 border-b border-slate-200/80 px-4 py-2.5 flex items-center justify-between gap-2 flex-wrap">
+      <div className="bg-white border-b border-slate-200 px-4 py-2.5 flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-1.5 p-1 bg-slate-100/90 rounded-xl">
           <button
             onClick={() => {
@@ -633,14 +633,14 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
         {/* LEFT COLUMN: LIST (DIRECT CONVERSATIONS OR BROADCASTS)                   */}
         {/* ========================================================================= */}
         <aside
-          className={`w-full md:w-80 lg:w-96 flex-shrink-0 flex flex-col border-r border-slate-200/80 bg-slate-50/50 ${
+          className={`w-full md:w-80 lg:w-96 flex-shrink-0 flex flex-col border-r border-slate-200 bg-slate-50/50 ${
             (workspaceMode === 'DIRECT' && selectedConvId) || (workspaceMode === 'BROADCAST' && selectedBroadcastId)
               ? 'hidden md:flex'
               : 'flex'
           }`}
         >
           {/* List Search & Filter Header */}
-          <div className="p-3.5 border-b border-slate-200/80 bg-white/80 space-y-2.5">
+          <div className="p-3.5 border-b border-slate-200 bg-white space-y-2.5">
             <div className="relative">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
               <input
@@ -650,7 +650,7 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
                 onChange={(e) =>
                   workspaceMode === 'DIRECT' ? setSearchQuery(e.target.value) : setBroadcastSearch(e.target.value)
                 }
-                className="w-full pl-9 pr-3 py-2 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#FFD978] text-slate-800"
+                className="w-full pl-9 pr-3 py-2 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 text-slate-800"
               />
             </div>
 
@@ -857,7 +857,7 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
             selectedConvId && activeThread ? (
               <>
                 {/* Active Header */}
-                <div className="px-4 py-3 border-b border-slate-200/80 bg-white/90 backdrop-blur-md flex items-center justify-between sticky top-0 z-10">
+                <div className="px-4 py-3 border-b border-slate-200 bg-white flex items-center justify-between sticky top-0 z-10">
                   <div className="flex items-center gap-3">
                     <button
                       onClick={() => setSelectedConvId(null)}
@@ -899,7 +899,7 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
                           className={`max-w-[85%] md:max-w-[70%] rounded-2xl p-3.5 text-xs shadow-2xs relative ${
                             isMine
                               ? 'bg-slate-900 text-white rounded-br-none'
-                              : 'bg-white border border-slate-200/80 text-slate-900 rounded-bl-none'
+                              : 'bg-white border border-slate-200 text-slate-900 rounded-bl-none'
                           }`}
                         >
                           {msg.replyTo && (
@@ -960,7 +960,7 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
                 </div>
 
                 {/* Composer */}
-                <div className="p-3 border-t border-slate-200/80 bg-white/90 space-y-2">
+                <div className="p-3 border-t border-slate-200 bg-white space-y-2">
                   {replyToMessage && (
                     <div className="flex items-center justify-between p-2 rounded-xl bg-slate-100 text-xs">
                       <span className="font-bold text-slate-700">Replying to {replyToMessage.sender?.displayName}:</span>
@@ -983,7 +983,7 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
                       value={messageText}
                       onChange={(e) => setMessageText(e.target.value)}
                       placeholder="Type a message..."
-                      className="flex-1 p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:ring-2 focus:ring-[#FFD978]"
+                      className="flex-1 p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                     />
                     <button type="submit" disabled={(!messageText.trim() && !attachedFile) || sending} className="p-2.5 rounded-xl bg-slate-900 text-white font-bold">
                       <Send className="w-4 h-4" />
@@ -1013,7 +1013,7 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
             selectedBroadcastId && activeBroadcast ? (
               <div className="flex-1 flex flex-col overflow-y-auto">
                 {/* Broadcast Detail Header */}
-                <div className="p-5 border-b border-slate-200 bg-white/95 sticky top-0 z-10 space-y-3">
+                <div className="p-5 border-b border-slate-200 bg-white sticky top-0 z-10 space-y-3">
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
                       <button
@@ -1073,7 +1073,7 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
 
                 {/* Broadcast Content Body */}
                 <div className="p-6 space-y-6 flex-1 bg-slate-50/30">
-                  <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-4">
+                  <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-4">
                     <p className="text-xs md:text-sm text-slate-800 leading-relaxed whitespace-pre-wrap">
                       {activeBroadcast.body}
                     </p>
@@ -1168,8 +1168,8 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
       {/* ADMIN BROADCAST COMPOSER MODAL                                            */}
       {/* ========================================================================= */}
       {isBroadcastModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
-          <div className="w-full max-w-lg bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 ">
+          <div className="w-full max-w-lg bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
             <div className="p-4 border-b border-slate-200 flex items-center justify-between bg-amber-50/50 flex-shrink-0">
               <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
                 <Megaphone className="w-4 h-4 text-amber-700" />
@@ -1195,7 +1195,7 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
                   <select
                     value={audienceType}
                     onChange={(e) => setAudienceType(e.target.value)}
-                    className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:ring-2 focus:ring-[#FFD978] font-medium"
+                    className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:border-slate-900 focus:ring-1 focus:ring-slate-900 font-medium"
                   >
                     <option value="ALL_STUDENTS">All Students (Active)</option>
                     <option value="ALL_TEACHERS">All Faculty & Teachers (Active)</option>
@@ -1214,7 +1214,7 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
                     <select
                       value={selectedClassId}
                       onChange={(e) => setSelectedClassId(e.target.value)}
-                      className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:ring-2 focus:ring-[#FFD978]"
+                      className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                     >
                       <option value="">-- Choose Class --</option>
                       {classesList.map((c) => (
@@ -1245,7 +1245,7 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
                     placeholder="e.g. Mid-Term Assessment Schedule & Guidelines"
                     value={broadcastTitle}
                     onChange={(e) => setBroadcastTitle(e.target.value)}
-                    className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:ring-2 focus:ring-[#FFD978]"
+                    className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                   />
                 </div>
 
@@ -1257,7 +1257,7 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
                     placeholder="Write the official announcement message here..."
                     value={broadcastBody}
                     onChange={(e) => setBroadcastBody(e.target.value)}
-                    className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:ring-2 focus:ring-[#FFD978]"
+                    className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                   />
                 </div>
 
@@ -1314,8 +1314,8 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
 
       {/* Confirmation Modal */}
       {showSendConfirmation && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="w-full max-w-sm bg-white rounded-2xl p-5 shadow-2xl border border-slate-200 text-center space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 ">
+          <div className="w-full max-w-sm bg-white rounded-2xl p-5 shadow-md border border-slate-200 text-center space-y-4">
             <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-900 flex items-center justify-center mx-auto">
               <Megaphone className="w-6 h-6 text-amber-700" />
             </div>
@@ -1349,8 +1349,8 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
       {/* NEW DIRECT MESSAGE MODAL                                                  */}
       {/* ========================================================================= */}
       {isNewModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh] animate-in fade-in zoom-in-95 duration-150">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 ">
+          <div className="w-full max-w-lg bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden flex flex-col max-h-[90vh] animate-in fade-in zoom-in-95 duration-150">
             {/* Modal Header */}
             <div className="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-900 text-white">
               <div className="flex items-center gap-2">
@@ -1440,14 +1440,14 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
                           placeholder="Search by name, email, or ID..."
                           value={recipientSearch}
                           onChange={(e) => setRecipientSearch(e.target.value)}
-                          className="w-full pl-9 pr-3 py-2 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#FFD978]"
+                          className="w-full pl-9 pr-3 py-2 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                         />
                       </div>
                       {isAdmin && (
                         <select
                           value={recipientRoleFilter}
                           onChange={(e) => setRecipientRoleFilter(e.target.value)}
-                          className="p-2 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:ring-2 focus:ring-[#FFD978]"
+                          className="p-2 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                         >
                           <option value="">All Roles</option>
                           <option value="TEACHER">Faculty</option>
@@ -1521,7 +1521,7 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
                   placeholder="e.g. Question regarding semester timetable"
                   value={newSubject}
                   onChange={(e) => setNewSubject(e.target.value)}
-                  className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:ring-2 focus:ring-[#FFD978]"
+                  className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                 />
               </div>
 
@@ -1535,7 +1535,7 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
                   placeholder="Type your message here..."
                   value={newBody}
                   onChange={(e) => setNewBody(e.target.value)}
-                  className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:ring-2 focus:ring-[#FFD978]"
+                  className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                   required={!newFile}
                 />
               </div>
@@ -1604,7 +1604,7 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
 
       {/* Shared Image Preview Modal */}
       {previewImage && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/80 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/80 ">
           <div className="relative max-w-3xl max-h-[90vh] bg-slate-900 rounded-2xl overflow-hidden border border-slate-700 flex flex-col">
             <div className="p-3 bg-slate-800 text-white flex items-center justify-between">
               <span className="text-xs font-bold truncate max-w-xs">{previewImage.name}</span>

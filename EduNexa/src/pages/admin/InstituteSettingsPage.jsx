@@ -343,7 +343,7 @@ export default function InstituteSettingsPage() {
           </div>
 
           {/* Quick Identity Information Form */}
-          <div className="bg-white rounded-3xl border border-slate-200/80 p-6 md:p-8 shadow-xs">
+          <div className="bg-white rounded-xl border border-slate-200 p-6 md:p-8 shadow-xs">
             <h3 className="text-sm font-bold uppercase tracking-wider text-slate-400 mb-4">
               Signatory & Official Details
             </h3>
@@ -358,7 +358,7 @@ export default function InstituteSettingsPage() {
                     placeholder="e.g. Dr. Arthur Pendelton"
                     value={formData.principalName}
                     onChange={(e) => setFormData({ ...formData, principalName: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white"
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white"
                   />
                   <p className="text-[11px] text-slate-400 mt-1">Appears under the signature block on generated documents.</p>
                 </div>
@@ -372,7 +372,7 @@ export default function InstituteSettingsPage() {
                     placeholder="https://www.academy.edu"
                     value={formData.website}
                     onChange={(e) => setFormData({ ...formData, website: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white"
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white"
                   />
                 </div>
               </div>
@@ -394,7 +394,7 @@ export default function InstituteSettingsPage() {
 
       {/* TAB 2: PROFILE & CONTACT DETAILS */}
       {activeTab === 'profile' && (
-        <div className="bg-white rounded-3xl border border-slate-200/80 p-6 md:p-8 shadow-xs">
+        <div className="bg-white rounded-xl border border-slate-200 p-6 md:p-8 shadow-xs">
           <form onSubmit={handleSubmit} className="space-y-6">
             <div className="flex items-center gap-4 pb-6 border-b border-slate-100">
               <div className="w-16 h-16 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center font-bold text-amber-800 text-xl overflow-hidden shrink-0">
@@ -422,7 +422,7 @@ export default function InstituteSettingsPage() {
                   required
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white"
                 />
               </div>
 
@@ -434,7 +434,7 @@ export default function InstituteSettingsPage() {
                   type="email"
                   value={formData.email}
                   onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white"
                 />
               </div>
 
@@ -446,7 +446,7 @@ export default function InstituteSettingsPage() {
                   type="text"
                   value={formData.phone}
                   onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white"
                 />
               </div>
 
@@ -459,7 +459,7 @@ export default function InstituteSettingsPage() {
                   placeholder="https://www.academy.edu"
                   value={formData.website}
                   onChange={(e) => setFormData({ ...formData, website: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white"
                 />
               </div>
 
@@ -472,7 +472,7 @@ export default function InstituteSettingsPage() {
                   placeholder="e.g. Dr. Arthur Pendelton"
                   value={formData.principalName}
                   onChange={(e) => setFormData({ ...formData, principalName: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white"
                 />
               </div>
 
@@ -484,7 +484,7 @@ export default function InstituteSettingsPage() {
                   type="text"
                   value={formData.address}
                   onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white"
                 />
               </div>
             </div>
@@ -507,7 +507,7 @@ export default function InstituteSettingsPage() {
       {activeTab === 'preview' && (
         <div className="space-y-6">
           {/* Document Header Preview Box */}
-          <div className="bg-white rounded-3xl border border-slate-200 p-6 md:p-10 shadow-md">
+          <div className="bg-white rounded-xl border border-slate-200 p-6 md:p-10 shadow-md">
             <div className="mb-6 flex items-center justify-between border-b border-slate-100 pb-3">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
                 Official Document & Report Header (Live Dynamic Layout)
@@ -535,7 +535,7 @@ export default function InstituteSettingsPage() {
           </div>
 
           {/* Portal Header Simulation */}
-          <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm">
+          <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm">
             <div className="mb-4 text-xs font-bold uppercase tracking-wider text-slate-400">
               Portal Header Variant (Teacher / Student / Parent / Admin Navigation)
             </div>

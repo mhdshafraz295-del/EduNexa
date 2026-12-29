@@ -291,7 +291,7 @@ export default function AttendancePage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white/80 backdrop-blur-md p-6 rounded-2xl border border-slate-200/80 shadow-xs">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
         <div>
           <div className="flex items-center gap-2 mb-1">
             <span className="p-2 bg-emerald-50 text-emerald-600 rounded-xl">
@@ -351,7 +351,7 @@ export default function AttendancePage() {
       {activeTab === 'MARK' && (
         <div className="space-y-6">
           {/* Controls Bar */}
-          <div className="bg-white/80 backdrop-blur-md p-6 rounded-2xl border border-slate-200/80 shadow-xs">
+          <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
             <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-4 flex items-center gap-2">
               <Filter className="w-4 h-4 text-slate-400" />
               Roster Selection & Filters
@@ -442,7 +442,7 @@ export default function AttendancePage() {
           {/* Real-Time Live Stats Bar */}
           {totalCount > 0 && (
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-              <div className="p-4 bg-white/80 backdrop-blur-md rounded-xl border border-slate-200/80 shadow-xs">
+              <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-xs">
                 <span className="text-xs font-bold text-slate-400 uppercase">Enrolled</span>
                 <p className="text-xl font-black text-slate-900 mt-1">{totalCount}</p>
               </div>
@@ -470,7 +470,7 @@ export default function AttendancePage() {
           )}
 
           {/* Student Roster Table */}
-          <div className="bg-white/80 backdrop-blur-md rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
             {/* Header & Quick Action Buttons */}
             <div className="p-4 sm:p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-center gap-3">
@@ -685,7 +685,7 @@ export default function AttendancePage() {
       {activeTab === 'HISTORY' && (
         <div className="space-y-6">
           {/* History Controls Bar */}
-          <div className="bg-white/80 backdrop-blur-md p-4 sm:p-6 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <span className="text-xs font-bold uppercase text-slate-400">Filter by Class:</span>
               <select
@@ -712,7 +712,7 @@ export default function AttendancePage() {
           </div>
 
           {/* History List */}
-          <div className="bg-white/80 backdrop-blur-md rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
             {loadingHistory ? (
               <div className="p-12 text-center text-slate-400 flex flex-col items-center gap-3">
                 <RefreshCw className="w-6 h-6 animate-spin text-blue-500" />
@@ -838,19 +838,19 @@ export default function AttendancePage() {
             <>
               {/* Stat Cards */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="p-6 bg-white/80 backdrop-blur-md rounded-2xl border border-slate-200/80 shadow-xs">
+                <div className="p-6 bg-white rounded-2xl border border-slate-200 shadow-xs">
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Total Sessions Conducted</span>
                   <p className="text-3xl font-black text-slate-900 mt-2">{analyticsData.totalSessions}</p>
                   <p className="text-xs text-slate-400 mt-1 font-medium">{analyticsData.totalRecords} total student entries</p>
                 </div>
 
-                <div className="p-6 bg-white/80 backdrop-blur-md rounded-2xl border border-slate-200/80 shadow-xs">
+                <div className="p-6 bg-white rounded-2xl border border-slate-200 shadow-xs">
                   <span className="text-xs font-bold uppercase tracking-wider text-emerald-600">Overall Attendance Rate</span>
                   <p className="text-3xl font-black text-emerald-600 mt-2">{analyticsData.overallRate}%</p>
                   <p className="text-xs text-slate-400 mt-1 font-medium">Real-time aggregate</p>
                 </div>
 
-                <div className="p-6 bg-white/80 backdrop-blur-md rounded-2xl border border-slate-200/80 shadow-xs">
+                <div className="p-6 bg-white rounded-2xl border border-slate-200 shadow-xs">
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Present / Late Count</span>
                   <p className="text-3xl font-black text-slate-900 mt-2">
                     {analyticsData.counts.present + analyticsData.counts.late}
@@ -860,7 +860,7 @@ export default function AttendancePage() {
                   </p>
                 </div>
 
-                <div className="p-6 bg-white/80 backdrop-blur-md rounded-2xl border border-slate-200/80 shadow-xs">
+                <div className="p-6 bg-white rounded-2xl border border-slate-200 shadow-xs">
                   <span className="text-xs font-bold uppercase tracking-wider text-rose-600">Unexcused Absences</span>
                   <p className="text-3xl font-black text-rose-600 mt-2">{analyticsData.counts.absent}</p>
                   <p className="text-xs text-slate-400 mt-1 font-medium">{analyticsData.counts.excused} excused leaves</p>
@@ -870,7 +870,7 @@ export default function AttendancePage() {
               {/* Charts Grid */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 {/* Status Breakdown Donut */}
-                <div className="p-6 bg-white/80 backdrop-blur-md rounded-2xl border border-slate-200/80 shadow-xs">
+                <div className="p-6 bg-white rounded-2xl border border-slate-200 shadow-xs">
                   <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-4 flex items-center gap-2">
                     <PieChart className="w-4 h-4 text-emerald-500" />
                     Attendance Status Breakdown
@@ -907,7 +907,7 @@ export default function AttendancePage() {
                 </div>
 
                 {/* Class Rates Bar Chart */}
-                <div className="p-6 bg-white/80 backdrop-blur-md rounded-2xl border border-slate-200/80 shadow-xs">
+                <div className="p-6 bg-white rounded-2xl border border-slate-200 shadow-xs">
                   <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-4 flex items-center gap-2">
                     <BarChart3 className="w-4 h-4 text-blue-500" />
                     Attendance Rates by Class (%)
@@ -927,7 +927,7 @@ export default function AttendancePage() {
               </div>
             </>
           ) : (
-            <div className="p-12 bg-white/80 backdrop-blur-md rounded-2xl border border-slate-200/80 text-center text-slate-400">
+            <div className="p-12 bg-white rounded-2xl border border-slate-200 text-center text-slate-400">
               <BarChart3 className="w-8 h-8 mx-auto mb-2 text-slate-300" />
               <p className="text-sm font-semibold text-slate-600">No analytics data available yet.</p>
               <p className="text-xs text-slate-400 mt-1">
@@ -940,8 +940,8 @@ export default function AttendancePage() {
 
       {/* DETAIL ROSTER MODAL */}
       {isDetailModalOpen && selectedSessionDetail && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
+        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-md border border-slate-200 overflow-hidden">
             {/* Modal Header */}
             <div className="p-6 border-b border-slate-100 flex items-center justify-between">
               <div>

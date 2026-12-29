@@ -11,8 +11,6 @@ import {
   Menu,
   X,
   Shield,
-  ChevronRight,
-  Sparkles,
   Megaphone,
   Gift,
   Layers,
@@ -66,13 +64,13 @@ export default function SuperAdminLayout() {
   ];
 
   return (
-    <div className="min-h-screen flex flex-col md:flex-row">
+    <div className="min-h-screen flex flex-col md:flex-row bg-slate-50 overflow-x-hidden">
       {/* Mobile Top Bar */}
-      <div className="md:hidden flex items-center justify-between px-4 py-3 bg-white/90 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-40 shadow-xs">
+      <div className="md:hidden flex items-center justify-between px-4 py-3 bg-white border-b border-slate-200 sticky top-0 z-40">
         <EduNexaLogo size="sm" />
         <button
           onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-          className="p-2 rounded-xl text-slate-700 hover:bg-slate-100 transition-all"
+          className="p-2 rounded-lg text-slate-700 hover:bg-slate-100 transition-colors duration-150 ease-out"
           aria-label="Toggle platform menu"
         >
           {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -82,29 +80,29 @@ export default function SuperAdminLayout() {
       {/* Mobile Backdrop Overlay */}
       {mobileMenuOpen && (
         <div
-          className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-40 md:hidden transition-opacity"
+          className="fixed inset-0 bg-slate-900/40 z-40 md:hidden transition-opacity"
           onClick={() => setMobileMenuOpen(false)}
         />
       )}
 
       {/* Sidebar */}
       <aside
-        className={`fixed md:sticky top-0 h-screen z-50 w-72 bg-white/95 md:bg-white/80 md:backdrop-blur-md border-r border-slate-200/80 flex flex-col justify-between transition-transform duration-300 shadow-soft md:shadow-none ${
-          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
+        className={`fixed md:sticky top-0 h-screen z-50 w-68 bg-white border-r border-slate-200 flex flex-col justify-between transition-transform duration-200 ease-out shrink-0 ${
+          mobileMenuOpen ? 'translate-x-0 shadow-md md:shadow-none' : '-translate-x-full md:translate-x-0'
         }`}
       >
-        <div className="p-5 md:p-6 overflow-y-auto flex-1 space-y-5">
+        <div className="p-4 md:p-5 overflow-y-auto flex-1 space-y-5">
           {/* Platform Header & Official Logo */}
-          <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+          <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
             <EduNexaLogo size="sm" />
             <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-slate-900 bg-[#FFD978] px-2.5 py-1 rounded-full shadow-2xs border border-[#E6BC50]">
-                <Shield className="w-3 h-3" />
+              <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-amber-900 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">
+                <Shield className="w-3 h-3 text-amber-700" />
                 Super Admin
               </span>
               <button
                 onClick={() => setMobileMenuOpen(false)}
-                className="md:hidden p-1.5 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+                className="md:hidden p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
                 aria-label="Close menu drawer"
               >
                 <X className="w-4 h-4" />
@@ -113,8 +111,8 @@ export default function SuperAdminLayout() {
           </div>
 
           {/* Navigation Links */}
-          <nav className="space-y-1">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-3 py-1">
+          <nav className="space-y-0.5">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 px-3 py-1.5">
               Platform Governance
             </div>
             {navItems.map((item) => {
@@ -125,18 +123,17 @@ export default function SuperAdminLayout() {
                   to={item.path}
                   end={item.end}
                   className={({ isActive }) =>
-                    `flex items-center justify-between px-3.5 py-2.5 rounded-xl font-medium text-xs md:text-sm transition-all duration-150 ${
+                    `flex items-center justify-between px-3 py-2 rounded-lg text-xs md:text-[13px] transition-all duration-150 ease-out border ${
                       isActive
-                        ? 'bg-[#FFD978]/35 text-slate-900 font-bold border-l-4 border-[#E6BC50] shadow-xs'
-                        : 'text-slate-600 hover:bg-[#FFD978]/15 hover:text-slate-900'
+                        ? 'bg-amber-50 text-slate-900 font-semibold border-amber-200/80'
+                        : 'text-slate-600 font-medium border-transparent hover:bg-slate-50 hover:text-slate-900'
                     }`
                   }
                 >
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
                     <Icon className="w-4 h-4 shrink-0" />
                     <span className="truncate">{item.label}</span>
                   </div>
-                  <ChevronRight className="w-3.5 h-3.5 opacity-40 shrink-0" />
                 </NavLink>
               );
             })}
@@ -144,19 +141,19 @@ export default function SuperAdminLayout() {
         </div>
 
         {/* User Info & Logout Footer */}
-        <div className="p-4 border-t border-slate-200/80 bg-slate-50/70">
+        <div className="p-4 border-t border-slate-200 bg-white">
           <div className="flex items-center gap-3 px-2 py-1.5 mb-2">
-            <div className="w-9 h-9 rounded-xl bg-slate-900 text-[#FFD978] flex items-center justify-center font-black text-xs shadow-xs shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-slate-900 text-[#FFD978] flex items-center justify-center font-semibold text-xs shrink-0">
               SA
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-xs font-bold text-slate-900 truncate">{user?.name || user?.username}</p>
-              <p className="text-[10px] text-slate-500 truncate font-medium">Platform Super Admin</p>
+              <p className="text-xs font-semibold text-slate-900 truncate">{user?.name || user?.username}</p>
+              <p className="text-[11px] text-slate-500 truncate">Platform Super Admin</p>
             </div>
           </div>
           <button
             onClick={handleLogout}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-100 transition-colors"
+            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition-all duration-150 ease-out cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>Sign Out</span>
@@ -167,21 +164,23 @@ export default function SuperAdminLayout() {
       {/* Main Content Area */}
       <main className="flex-1 flex flex-col min-w-0 overflow-y-auto">
         {/* Top Header */}
-        <header className="hidden md:flex items-center justify-between px-8 py-4 bg-white/80 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30 shadow-2xs">
-          <div>
-            <h1 className="text-base font-black text-slate-900 tracking-tight">EduNexa Platform Administration</h1>
-            <p className="text-xs text-slate-400 font-medium">Multi-Institute SaaS Platform Infrastructure</p>
+        <header className="hidden md:flex items-center justify-between px-8 h-16 bg-white border-b border-slate-200 sticky top-0 z-30">
+          <div className="min-w-0">
+            <h1 className="text-sm font-semibold text-slate-900 tracking-tight truncate">
+              EduNexa Platform Administration
+            </h1>
+            <p className="text-xs text-slate-500 truncate">Multi-Institute SaaS Platform Infrastructure</p>
           </div>
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2 text-xs font-semibold px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              SaaS Engine Active
+          <div className="flex items-center gap-3 shrink-0">
+            <div className="flex items-center gap-2 text-xs font-medium px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              <span>SaaS Engine Active</span>
             </div>
           </div>
         </header>
 
         {/* Routed Page Content */}
-        <div className="p-4 md:p-8 flex-1 w-full max-w-7xl mx-auto">
+        <div className="p-4 md:p-8 flex-1 w-full max-w-7xl mx-auto min-w-0">
           <Outlet />
         </div>
       </main>

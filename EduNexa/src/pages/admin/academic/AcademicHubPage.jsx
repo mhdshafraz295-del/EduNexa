@@ -318,7 +318,7 @@ export default function AcademicHubPage() {
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {classes.length === 0 ? (
-                  <div className="col-span-full p-8 text-center bg-white rounded-3xl border border-slate-200">
+                  <div className="col-span-full p-8 text-center bg-white rounded-xl border border-slate-200">
                     <School className="w-10 h-10 mx-auto text-slate-300 mb-2" />
                     <p className="text-sm font-bold text-slate-700">No Classes Created</p>
                     <p className="text-xs text-slate-400 mt-1">Create your first class to start assigning subjects and students.</p>
@@ -327,7 +327,7 @@ export default function AcademicHubPage() {
                   classes.map((cls) => (
                     <div
                       key={cls.id}
-                      className="p-6 rounded-3xl bg-white border border-slate-200/80 shadow-xs hover:shadow-sm transition-all space-y-4"
+                      className="p-6 rounded-xl bg-white border border-slate-200 shadow-xs hover:shadow-sm transition-all space-y-4"
                     >
                       <div className="flex items-start justify-between">
                         <div>
@@ -410,7 +410,7 @@ export default function AcademicHubPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 {subjects.length === 0 ? (
-                  <div className="col-span-full p-8 text-center bg-white rounded-3xl border border-slate-200">
+                  <div className="col-span-full p-8 text-center bg-white rounded-xl border border-slate-200">
                     <BookOpen className="w-10 h-10 mx-auto text-slate-300 mb-2" />
                     <p className="text-sm font-bold text-slate-700">No Subjects Created</p>
                     <p className="text-xs text-slate-400 mt-1">Add curriculum subjects to assign to classes and faculty.</p>
@@ -419,7 +419,7 @@ export default function AcademicHubPage() {
                   subjects.map((sub) => (
                     <div
                       key={sub.id}
-                      className="p-6 rounded-3xl bg-white border border-slate-200/80 shadow-xs hover:shadow-sm transition-all space-y-3"
+                      className="p-6 rounded-xl bg-white border border-slate-200 shadow-xs hover:shadow-sm transition-all space-y-3"
                     >
                       <div className="flex items-start justify-between">
                         <div>
@@ -493,8 +493,8 @@ export default function AcademicHubPage() {
 
       {/* Class Create/Edit Modal */}
       {isClassModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="w-full max-w-lg bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-2xl space-y-5">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 animate-in fade-in duration-200">
+          <div className="w-full max-w-lg bg-white rounded-xl border border-slate-200 p-6 sm:p-8 shadow-md space-y-5">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-black text-slate-900">{editingClass ? 'Edit Class' : 'Create Class'}</h3>
               <button onClick={() => setIsClassModalOpen(false)} className="text-slate-400 hover:text-slate-600 font-bold">
@@ -627,8 +627,8 @@ export default function AcademicHubPage() {
 
       {/* Subject Create/Edit Modal */}
       {isSubjectModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="w-full max-w-md bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-2xl space-y-5">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 animate-in fade-in duration-200">
+          <div className="w-full max-w-md bg-white rounded-xl border border-slate-200 p-6 sm:p-8 shadow-md space-y-5">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-black text-slate-900">{editingSubject ? 'Edit Subject' : 'New Subject'}</h3>
               <button onClick={() => setIsSubjectModalOpen(false)} className="text-slate-400 hover:text-slate-600 font-bold">

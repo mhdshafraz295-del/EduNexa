@@ -363,7 +363,7 @@ export default function TermReportCardPage() {
       {/* -------------------------------------------------------------
           Header & Term Group Selector
       ------------------------------------------------------------- */}
-      <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-white rounded-xl p-6 border border-slate-100 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <button
             onClick={() => navigate('/admin/exams')}
@@ -402,7 +402,7 @@ export default function TermReportCardPage() {
             <select
               value={selectedGroupId}
               onChange={(e) => setSelectedGroupId(e.target.value)}
-              className="px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800 focus:ring-2 focus:ring-[#FFD978]"
+              className="px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800 focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
             >
               {examGroups.map((g) => (
                 <option key={g.id} value={g.id}>
@@ -449,7 +449,7 @@ export default function TermReportCardPage() {
               className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold transition-all whitespace-nowrap text-xs md:text-sm ${
                 isActive
                   ? 'bg-[#FFD978] text-slate-900 shadow-xs border border-[#E6BC50]'
-                  : 'bg-white/80 text-slate-600 hover:bg-white hover:text-slate-900 border border-slate-200/80'
+                  : 'bg-white text-slate-600 hover:bg-white hover:text-slate-900 border border-slate-200'
               }`}
             >
               <Icon className="w-4 h-4" />
@@ -465,7 +465,7 @@ export default function TermReportCardPage() {
       {activeTab === 'bulk_marks' && (
         <div className="space-y-4 animate-in fade-in duration-150">
           {/* Subject Bar */}
-          <div className="p-5 rounded-3xl bg-white border border-slate-100 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="p-5 rounded-xl bg-white border border-slate-100 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <span className="text-xs font-bold text-slate-500 uppercase">Select Subject Exam:</span>
               <select
@@ -478,7 +478,7 @@ export default function TermReportCardPage() {
                   }
                   setSelectedSubjectExamId(e.target.value);
                 }}
-                className="px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-900 focus:ring-2 focus:ring-[#FFD978]"
+                className="px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-900 focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
               >
                 {attachedItems.map((item) => (
                   <option key={item.examId} value={item.examId}>
@@ -526,7 +526,7 @@ export default function TermReportCardPage() {
               description="No active enrolled students found in this class."
             />
           ) : (
-            <div className="bg-white rounded-3xl border border-slate-100 shadow-sm overflow-hidden">
+            <div className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
               <div className="overflow-x-auto max-h-[600px]">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead className="bg-slate-900 text-white sticky top-0 z-10">
@@ -569,7 +569,7 @@ export default function TermReportCardPage() {
                                 setHasUnsavedMarks(true);
                               }}
                               onKeyDown={(e) => handleKeyDown(e, index)}
-                              className="w-24 text-center py-1.5 px-2 bg-slate-50 border border-slate-200 rounded-lg text-sm font-black text-slate-900 focus:bg-white focus:ring-2 focus:ring-[#FFD978] focus:border-amber-400"
+                              className="w-24 text-center py-1.5 px-2 bg-slate-50 border border-slate-200 rounded-lg text-sm font-black text-slate-900 focus:bg-white focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:border-amber-400"
                             />
                           </td>
                           <td className="py-2.5 px-4">
@@ -584,7 +584,7 @@ export default function TermReportCardPage() {
                                 }));
                                 setHasUnsavedMarks(true);
                               }}
-                              className="w-full py-1.5 px-3 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:bg-white focus:ring-2 focus:ring-[#FFD978]"
+                              className="w-full py-1.5 px-3 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:bg-white focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                             />
                           </td>
                         </tr>
@@ -604,7 +604,7 @@ export default function TermReportCardPage() {
       {activeTab === 'matrix' && (
         <div className="space-y-4 animate-in fade-in duration-150">
           {/* Matrix Actions Bar */}
-          <div className="p-4 rounded-3xl bg-white border border-slate-100 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="p-4 rounded-xl bg-white border border-slate-100 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="relative flex-1 max-w-md">
               <Search className="w-4 h-4 absolute left-3.5 top-3 text-slate-400" />
               <input
@@ -612,7 +612,7 @@ export default function TermReportCardPage() {
                 placeholder="Search student or admission no..."
                 value={matrixSearch}
                 onChange={(e) => setMatrixSearch(e.target.value)}
-                className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#FFD978]"
+                className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
               />
             </div>
 
@@ -661,7 +661,7 @@ export default function TermReportCardPage() {
               description="No student marks found for this term examination group."
             />
           ) : (
-            <div className="bg-white rounded-3xl border border-slate-100 shadow-sm overflow-hidden">
+            <div className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead className="bg-slate-900 text-white">
@@ -780,7 +780,7 @@ export default function TermReportCardPage() {
       {activeTab === 'preview' && (
         <div className="space-y-6 animate-in fade-in duration-150">
           {!studentReportData ? (
-            <div className="p-8 rounded-3xl bg-white border border-slate-100 text-center space-y-3">
+            <div className="p-8 rounded-xl bg-white border border-slate-100 text-center space-y-3">
               <FileText className="w-10 h-10 text-slate-300 mx-auto" />
               <p className="text-sm font-bold text-slate-700">Select a student from the Class Sheet to preview their report card.</p>
               <button
@@ -793,7 +793,7 @@ export default function TermReportCardPage() {
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               {/* Left 2 Cols: Paper Document Surface */}
-              <div className="lg:col-span-2 bg-white rounded-3xl p-8 border border-slate-200 shadow-md space-y-6">
+              <div className="lg:col-span-2 bg-white rounded-xl p-8 border border-slate-200 shadow-md space-y-6">
                 {/* Header Badge */}
                 <div className="text-center pb-4 border-b border-slate-200">
                   <span className="text-[10px] font-black uppercase px-3 py-1 rounded-full bg-slate-900 text-[#FFD978] tracking-wider">
@@ -939,7 +939,7 @@ export default function TermReportCardPage() {
               </div>
 
               {/* Right Col: Remarks Editor */}
-              <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm space-y-4 h-fit">
+              <div className="bg-white rounded-xl p-6 border border-slate-100 shadow-sm space-y-4 h-fit">
                 <div className="flex items-center gap-2">
                   <Edit3 className="w-4 h-4 text-[#FFD978]" />
                   <h3 className="text-sm font-black text-slate-900">Per-Student Remarks</h3>
@@ -952,7 +952,7 @@ export default function TermReportCardPage() {
                     value={teacherRemark}
                     onChange={(e) => setTeacherRemark(e.target.value)}
                     placeholder="e.g. Excellent progress in core subjects."
-                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:ring-2 focus:ring-[#FFD978]"
+                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                   />
                 </div>
 
@@ -963,7 +963,7 @@ export default function TermReportCardPage() {
                     value={principalRemark}
                     onChange={(e) => setPrincipalRemark(e.target.value)}
                     placeholder="e.g. Commended for academic excellence."
-                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:ring-2 focus:ring-[#FFD978]"
+                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                   />
                 </div>
 
@@ -1024,14 +1024,14 @@ export default function TermReportCardPage() {
               </div>
 
               {/* Subject Breakdown Cards */}
-              <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm space-y-4">
+              <div className="bg-white rounded-xl p-6 border border-slate-100 shadow-sm space-y-4">
                 <h3 className="text-sm font-black text-slate-900 uppercase tracking-wider">
                   Subject-Wise Performance Breakdown
                 </h3>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                   {analyticsData.subjectSummaries?.map((sub) => (
-                    <div key={sub.examId} className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
+                    <div key={sub.examId} className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
                       <div className="flex items-center justify-between">
                         <h4 className="font-bold text-slate-900 text-sm">{sub.subjectName}</h4>
                         <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-800">
@@ -1073,7 +1073,7 @@ export default function TermReportCardPage() {
       {activeTab === 'export' && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 animate-in fade-in duration-150">
           {/* Card 1: Bulk All Students PDF */}
-          <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm flex flex-col justify-between space-y-4">
+          <div className="bg-white rounded-xl p-6 border border-slate-100 shadow-sm flex flex-col justify-between space-y-4">
             <div>
               <div className="w-12 h-12 rounded-2xl bg-[#FFD978] text-slate-950 flex items-center justify-center font-black mb-3">
                 <Printer className="w-6 h-6" />
@@ -1104,7 +1104,7 @@ export default function TermReportCardPage() {
           </div>
 
           {/* Card 2: Class Result Matrix PDF */}
-          <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm flex flex-col justify-between space-y-4">
+          <div className="bg-white rounded-xl p-6 border border-slate-100 shadow-sm flex flex-col justify-between space-y-4">
             <div>
               <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-900 flex items-center justify-center font-black mb-3">
                 <FileText className="w-6 h-6" />
@@ -1135,7 +1135,7 @@ export default function TermReportCardPage() {
           </div>
 
           {/* Card 3: Class CSV Export */}
-          <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm flex flex-col justify-between space-y-4">
+          <div className="bg-white rounded-xl p-6 border border-slate-100 shadow-sm flex flex-col justify-between space-y-4">
             <div>
               <div className="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-800 flex items-center justify-center font-black mb-3">
                 <FileSpreadsheet className="w-6 h-6" />

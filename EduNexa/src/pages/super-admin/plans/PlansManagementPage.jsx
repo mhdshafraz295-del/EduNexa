@@ -132,7 +132,7 @@ export default function PlansManagementPage() {
 
       {/* Metrics Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-xs flex items-center justify-between">
+        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs flex items-center justify-between">
           <div>
             <span className="text-[11px] font-bold uppercase text-slate-400">Configured Plans</span>
             <h3 className="text-2xl font-black text-slate-900 mt-0.5">{totalPlans} Tiers</h3>
@@ -142,7 +142,7 @@ export default function PlansManagementPage() {
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-xs flex items-center justify-between">
+        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs flex items-center justify-between">
           <div>
             <span className="text-[11px] font-bold uppercase text-slate-400">Active Offerings</span>
             <h3 className="text-2xl font-black text-emerald-600 mt-0.5">{activePlans} Live</h3>
@@ -152,7 +152,7 @@ export default function PlansManagementPage() {
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-xs flex items-center justify-between">
+        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs flex items-center justify-between">
           <div>
             <span className="text-[11px] font-bold uppercase text-slate-400">Popular Tier</span>
             <h3 className="text-sm font-bold text-slate-900 mt-0.5 truncate max-w-[140px]">
@@ -164,7 +164,7 @@ export default function PlansManagementPage() {
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-xs flex items-center justify-between">
+        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs flex items-center justify-between">
           <div>
             <span className="text-[11px] font-bold uppercase text-slate-400">Catalog Modules</span>
             <h3 className="text-2xl font-black text-slate-900 mt-0.5">29 Features</h3>
@@ -176,7 +176,7 @@ export default function PlansManagementPage() {
       </div>
 
       {/* Filter and View Toggle Toolbar */}
-      <div className="bg-white p-4 rounded-3xl border border-slate-200/80 shadow-xs flex flex-col md:flex-row items-center justify-between gap-4">
+      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex flex-col md:flex-row items-center justify-between gap-4">
         <div className="relative w-full md:w-80">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <input
@@ -184,7 +184,7 @@ export default function PlansManagementPage() {
             placeholder="Search plans by name or description..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white"
+            className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white"
           />
         </div>
 
@@ -232,11 +232,11 @@ export default function PlansManagementPage() {
 
       {/* Plans Presentation */}
       {loading ? (
-        <div className="py-16 flex justify-center bg-white rounded-3xl border border-slate-200">
+        <div className="py-16 flex justify-center bg-white rounded-xl border border-slate-200">
           <div className="w-8 h-8 border-4 border-slate-900 border-t-[#FFD978] rounded-full animate-spin" />
         </div>
       ) : filteredPlans.length === 0 ? (
-        <div className="py-20 text-center bg-white rounded-3xl border border-slate-200">
+        <div className="py-20 text-center bg-white rounded-xl border border-slate-200">
           <CreditCard className="w-12 h-12 mx-auto text-slate-300 mb-3" />
           <h4 className="text-base font-bold text-slate-800">No subscription plans found</h4>
           <p className="text-xs text-slate-400 mt-1">
@@ -245,7 +245,7 @@ export default function PlansManagementPage() {
         </div>
       ) : viewMode === 'table' ? (
         /* TABLE VIEW */
-        <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden">
+        <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
@@ -375,8 +375,8 @@ export default function PlansManagementPage() {
           {filteredPlans.map((plan) => (
             <div
               key={plan.id}
-              className={`bg-white rounded-3xl border-2 p-6 shadow-xs flex flex-col justify-between relative overflow-hidden transition-all hover:shadow-md ${
-                plan.isPopular ? 'border-amber-400 ring-2 ring-amber-400/20' : 'border-slate-200/80'
+              className={`bg-white rounded-xl border-2 p-6 shadow-xs flex flex-col justify-between relative overflow-hidden transition-all hover:shadow-md ${
+                plan.isPopular ? 'border-amber-400 ring-2 ring-amber-400/20' : 'border-slate-200'
               }`}
             >
               {plan.isPopular && (
@@ -487,8 +487,8 @@ export default function PlansManagementPage() {
 
       {/* Quick Preview Modal */}
       {previewPlan && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-lg rounded-3xl shadow-2xl border border-slate-100 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-lg rounded-xl shadow-md border border-slate-100 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
             <div className="p-6 bg-slate-900 text-white flex items-center justify-between">
               <div>
                 <span className="text-[10px] font-mono text-[#FFD978] uppercase">Plan Inspector</span>

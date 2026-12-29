@@ -373,7 +373,7 @@ export default function PollsManagementPage() {
 
       {/* Summary KPIs */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
+        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
           <div className="flex items-center justify-between text-slate-500 text-xs font-semibold uppercase tracking-wider">
             <span>Total Polls</span>
             <Layers className="w-4 h-4 text-slate-400" />
@@ -381,7 +381,7 @@ export default function PollsManagementPage() {
           <p className="text-2xl font-black text-slate-900 mt-2">{kpis.totalPolls || 0}</p>
         </div>
 
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
+        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
           <div className="flex items-center justify-between text-emerald-600 text-xs font-semibold uppercase tracking-wider">
             <span>Active Polls</span>
             <CheckCircle2 className="w-4 h-4 text-emerald-500" />
@@ -389,7 +389,7 @@ export default function PollsManagementPage() {
           <p className="text-2xl font-black text-emerald-600 mt-2">{kpis.activePolls || 0}</p>
         </div>
 
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
+        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
           <div className="flex items-center justify-between text-blue-600 text-xs font-semibold uppercase tracking-wider">
             <span>Scheduled</span>
             <Clock className="w-4 h-4 text-blue-500" />
@@ -397,7 +397,7 @@ export default function PollsManagementPage() {
           <p className="text-2xl font-black text-blue-600 mt-2">{kpis.scheduledPolls || 0}</p>
         </div>
 
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
+        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
           <div className="flex items-center justify-between text-purple-600 text-xs font-semibold uppercase tracking-wider">
             <span>Total Votes</span>
             <Vote className="w-4 h-4 text-purple-500" />
@@ -405,7 +405,7 @@ export default function PollsManagementPage() {
           <p className="text-2xl font-black text-purple-600 mt-2">{kpis.totalVotes || 0}</p>
         </div>
 
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs col-span-2 md:col-span-1">
+        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs col-span-2 md:col-span-1">
           <div className="flex items-center justify-between text-amber-600 text-xs font-semibold uppercase tracking-wider">
             <span>Closed / Past</span>
             <Archive className="w-4 h-4 text-amber-500" />
@@ -415,7 +415,7 @@ export default function PollsManagementPage() {
       </div>
 
       {/* Filter Tabs & Search Controls */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs space-y-4">
+      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-4">
         {/* Tab Row */}
         <div className="flex items-center gap-2 overflow-x-auto pb-1 border-b border-slate-100 scrollbar-none">
           {['ALL', 'ACTIVE', 'SCHEDULED', 'DRAFT', 'CLOSED', 'ARCHIVED'].map((tab) => (
@@ -523,7 +523,7 @@ export default function PollsManagementPage() {
             return (
               <div
                 key={p.id}
-                className="bg-white rounded-2xl border border-slate-200/80 shadow-xs hover:shadow-md transition-all flex flex-col justify-between overflow-hidden"
+                className="bg-white rounded-2xl border border-slate-200 shadow-xs hover:shadow-md transition-all flex flex-col justify-between overflow-hidden"
               >
                 {/* Card Top */}
                 <div className="p-5 space-y-3">
@@ -646,8 +646,8 @@ export default function PollsManagementPage() {
 
       {/* Create / Edit Poll Modal */}
       {showCreateModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <div className="bg-white rounded-3xl max-w-2xl w-full p-6 md:p-8 space-y-6 shadow-2xl border border-slate-200 my-8">
+        <div className="fixed inset-0 bg-slate-900/60 flex items-center justify-center p-4 z-50 overflow-y-auto">
+          <div className="bg-white rounded-xl max-w-2xl w-full p-6 md:p-8 space-y-6 shadow-md border border-slate-200 my-8">
             <div className="flex items-center justify-between border-b border-slate-100 pb-4">
               <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
                 <Vote className="w-5 h-5 text-amber-500" />
@@ -896,8 +896,8 @@ export default function PollsManagementPage() {
 
       {/* Analytics Modal */}
       {showAnalyticsModal && selectedPollAnalytics && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <div className="bg-white rounded-3xl max-w-2xl w-full p-6 md:p-8 space-y-6 shadow-2xl border border-slate-200">
+        <div className="fixed inset-0 bg-slate-900/60 flex items-center justify-center p-4 z-50 overflow-y-auto">
+          <div className="bg-white rounded-xl max-w-2xl w-full p-6 md:p-8 space-y-6 shadow-md border border-slate-200">
             <div className="flex items-center justify-between border-b border-slate-100 pb-4">
               <div>
                 <span className="text-[10px] font-extrabold px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded-md uppercase">
@@ -999,8 +999,8 @@ export default function PollsManagementPage() {
 
       {/* Delete / Archive Confirmation Modal */}
       {pollToDelete && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-5 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 duration-150">
+        <div className="fixed inset-0 bg-slate-900/60 flex items-center justify-center p-4 z-50 overflow-y-auto">
+          <div className="bg-white rounded-xl max-w-md w-full p-6 space-y-5 shadow-md border border-slate-200 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2 text-rose-600">
                 <div className="p-2 bg-rose-50 border border-rose-200 rounded-xl">

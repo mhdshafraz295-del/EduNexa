@@ -560,7 +560,7 @@ export default function StudyMaterialsPage() {
 
       {/* Real DB Summary KPI Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        <GlassCard className="p-4 bg-white/90">
+        <GlassCard className="p-4 bg-white">
           <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Total Notes</span>
           <span className="text-2xl font-black text-slate-900 mt-1 block">{kpis.totalNotes ?? 0}</span>
           <span className="text-[10px] text-slate-400 mt-0.5 block">{kpis.publishedNotes ?? 0} published</span>
@@ -635,7 +635,7 @@ export default function StudyMaterialsPage() {
               className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold transition-all whitespace-nowrap ${
                 isActive
                   ? 'bg-[#FFD978] text-slate-900 shadow-xs border border-[#E6BC50]'
-                  : 'bg-white/80 text-slate-600 hover:bg-white hover:text-slate-900 border border-slate-200/80'
+                  : 'bg-white text-slate-600 hover:bg-white hover:text-slate-900 border border-slate-200'
               }`}
             >
               <span>{tab.label}</span>
@@ -659,7 +659,7 @@ export default function StudyMaterialsPage() {
       {activeTab !== 'payments' && activeTab !== 'settings' && (
         <div className="space-y-4">
           {/* Filters Bar */}
-          <GlassCard className="p-4 bg-white/90">
+          <GlassCard className="p-4 bg-white">
             <div className="flex flex-col md:flex-row items-center gap-3">
               <div className="relative flex-1 w-full">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -703,7 +703,7 @@ export default function StudyMaterialsPage() {
           </GlassCard>
 
           {/* Table of Notes */}
-          <GlassCard className="overflow-hidden bg-white/90 p-0 border border-slate-200/80">
+          <GlassCard className="overflow-hidden bg-white p-0 border border-slate-200">
             {loading ? (
               <div className="py-16 text-center text-slate-500 text-sm flex flex-col items-center gap-2">
                 <RefreshCw className="w-6 h-6 animate-spin text-amber-500" />
@@ -907,7 +907,7 @@ export default function StudyMaterialsPage() {
           </div>
 
           {/* Payments Table */}
-          <GlassCard className="overflow-hidden bg-white/90 p-0 border border-slate-200/80">
+          <GlassCard className="overflow-hidden bg-white p-0 border border-slate-200">
             {loading ? (
               <div className="py-16 text-center text-slate-500 text-sm flex flex-col items-center gap-2">
                 <RefreshCw className="w-6 h-6 animate-spin text-amber-500" />
@@ -1059,7 +1059,7 @@ export default function StudyMaterialsPage() {
       {/* 3. INSTITUTE BANK PAYMENT SETTINGS TAB                     */}
       {/* ========================================================= */}
       {activeTab === 'settings' && (
-        <GlassCard className="p-6 md:p-8 bg-white/90 max-w-3xl mx-auto space-y-6">
+        <GlassCard className="p-6 md:p-8 bg-white max-w-3xl mx-auto space-y-6">
           <div>
             <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-amber-800 mb-1">
               <Building className="w-4 h-4 text-amber-600" />
@@ -1174,8 +1174,8 @@ export default function StudyMaterialsPage() {
       {/* 4. ADD / EDIT NOTE MODAL                                  */}
       {/* ========================================================= */}
       {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
-          <GlassCard className="w-full max-w-2xl bg-white p-6 md:p-8 rounded-3xl shadow-2xl my-8">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 overflow-y-auto">
+          <GlassCard className="w-full max-w-2xl bg-white p-6 md:p-8 rounded-xl shadow-md my-8">
             <div className="flex items-center justify-between border-b border-slate-100 pb-4">
               <div>
                 <h3 className="text-lg font-black text-slate-900">
@@ -1297,7 +1297,7 @@ export default function StudyMaterialsPage() {
               </div>
 
               {/* Access Type & Price */}
-              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-3">
+              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
                     Access Type *
@@ -1440,8 +1440,8 @@ export default function StudyMaterialsPage() {
       {/* 5. PDF PREVIEW MODAL                                      */}
       {/* ========================================================= */}
       {pdfPreviewModal.open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/80 backdrop-blur-xs">
-          <div className="w-full max-w-5xl h-[90vh] bg-white rounded-3xl overflow-hidden shadow-2xl flex flex-col">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/80 ">
+          <div className="w-full max-w-5xl h-[90vh] bg-white rounded-xl overflow-hidden shadow-md flex flex-col">
             <div className="flex items-center justify-between px-6 py-3 border-b border-slate-200 bg-slate-50">
               <div className="flex items-center gap-2">
                 <FileText className="w-5 h-5 text-amber-600" />
@@ -1481,8 +1481,8 @@ export default function StudyMaterialsPage() {
       {/* 6. RECEIPT PREVIEW LIGHTBOX MODAL                         */}
       {/* ========================================================= */}
       {receiptPreviewModal.open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/80 backdrop-blur-xs">
-          <div className="w-full max-w-2xl bg-white rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/80 ">
+          <div className="w-full max-w-2xl bg-white rounded-xl overflow-hidden shadow-md flex flex-col max-h-[90vh]">
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-slate-50">
               <div>
                 <h3 className="text-sm font-black text-slate-900">
@@ -1546,8 +1546,8 @@ export default function StudyMaterialsPage() {
       {/* 7. APPROVAL CONFIRMATION MODAL                            */}
       {/* ========================================================= */}
       {approveConfirmModal.open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <GlassCard className="w-full max-w-md bg-white p-6 rounded-3xl shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 ">
+          <GlassCard className="w-full max-w-md bg-white p-6 rounded-xl shadow-md space-y-4">
             <div className="flex items-center gap-3 text-emerald-600">
               <CheckCircle2 className="w-8 h-8 flex-shrink-0" />
               <div>
@@ -1599,8 +1599,8 @@ export default function StudyMaterialsPage() {
       {/* 8. REJECT PAYMENT MODAL                                   */}
       {/* ========================================================= */}
       {rejectModal.open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <GlassCard className="w-full max-w-md bg-white p-6 rounded-3xl shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 ">
+          <GlassCard className="w-full max-w-md bg-white p-6 rounded-xl shadow-md space-y-4">
             <div className="flex items-center gap-3 text-rose-600">
               <XCircle className="w-8 h-8 flex-shrink-0" />
               <div>

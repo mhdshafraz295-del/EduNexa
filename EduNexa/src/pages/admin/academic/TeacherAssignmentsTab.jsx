@@ -140,7 +140,7 @@ export default function TeacherAssignmentsTab({ years, classes, subjects, onRefr
           <div className="w-8 h-8 border-4 border-slate-900 border-t-[#FFD978] rounded-full animate-spin" />
         </div>
       ) : assignments.length === 0 ? (
-        <div className="p-8 text-center bg-white rounded-3xl border border-slate-200">
+        <div className="p-8 text-center bg-white rounded-xl border border-slate-200">
           <Users className="w-10 h-10 mx-auto text-slate-300 mb-2" />
           <p className="text-sm font-bold text-slate-700">No Teacher Assignments Found</p>
           <p className="text-xs text-slate-400 mt-1">
@@ -159,7 +159,7 @@ export default function TeacherAssignmentsTab({ years, classes, subjects, onRefr
           {assignments.map((asg) => (
             <div
               key={asg.id}
-              className="p-5 rounded-3xl bg-white border border-slate-200/80 shadow-xs space-y-3 relative group"
+              className="p-5 rounded-xl bg-white border border-slate-200 shadow-xs space-y-3 relative group"
             >
               <div className="flex items-start justify-between">
                 <div className="flex items-center gap-3">
@@ -211,8 +211,8 @@ export default function TeacherAssignmentsTab({ years, classes, subjects, onRefr
 
       {/* Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="w-full max-w-md bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 animate-in fade-in duration-200">
+          <div className="w-full max-w-md bg-white rounded-xl border border-slate-200 p-6 sm:p-8 shadow-md space-y-5 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-black text-slate-900">Assign Teacher to Class & Subject</h3>
               <button

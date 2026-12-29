@@ -3,7 +3,6 @@ import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { apiRequest } from '../../services/api';
 import EduNexaLogo from '../../components/common/EduNexaLogo';
-import GlassCard from '../../components/common/GlassCard';
 import {
   Building,
   Mail,
@@ -80,7 +79,6 @@ export default function RegisterInstitutePage() {
       });
 
       if (res.success && res.token) {
-        // Automatically login with the returned token / credentials
         await login(adminEmail.trim(), adminPassword);
         navigate('/admin', { replace: true });
       } else {
@@ -94,34 +92,36 @@ export default function RegisterInstitutePage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col justify-center py-10 px-4 sm:px-6 lg:px-8 bg-slate-50/60">
+    <div className="min-h-screen flex flex-col justify-center py-10 px-4 sm:px-6 lg:px-8 bg-slate-50">
       <div className="sm:mx-auto sm:w-full sm:max-w-xl text-center">
-        <div className="flex justify-center mb-3">
+        <Link to="/" className="inline-flex justify-center mb-4">
           <EduNexaLogo size="lg" />
-        </div>
-        <h2 className="text-2xl md:text-3xl font-black tracking-tight text-slate-900">
+        </Link>
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
           Register Your Institute
-        </h2>
-        <p className="mt-1 text-sm text-slate-500 font-medium">
+        </h1>
+        <p className="mt-1.5 text-sm text-slate-600">
           Create your campus workspace on the EduNexa multi-institute platform
         </p>
 
         {/* Applied Referral Banner */}
         {hasUrlRefCode && referrerCode && (
-          <div className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-slate-900 text-xs font-bold shadow-2xs">
-            <Sparkles className="w-4 h-4 text-amber-600 shrink-0" />
-            <span>Referral Code Applied: <strong className="font-mono text-amber-800">{referrerCode}</strong></span>
+          <div className="mt-4 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-slate-900 text-xs font-semibold">
+            <Sparkles className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+            <span>
+              Referral Code Applied: <strong className="font-mono text-amber-800">{referrerCode}</strong>
+            </span>
           </div>
         )}
       </div>
 
       <div className="mt-6 sm:mx-auto sm:w-full sm:max-w-xl">
-        <GlassCard padding="py-8 px-6 sm:px-10" className="shadow-glass border-slate-200/80">
+        <div className="bg-white border border-slate-200 rounded-xl shadow-sm py-8 px-6 sm:px-8">
           {error && (
-            <div className="mb-6 p-4 rounded-2xl bg-rose-50 border border-rose-200 flex items-start gap-3 text-rose-700 text-sm">
-              <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
+            <div className="mb-5 p-3.5 rounded-lg bg-rose-50 border border-rose-200 flex items-start gap-2.5 text-rose-700 text-sm">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <div>
-                <p className="font-semibold">Registration Issue</p>
+                <p className="font-semibold text-xs">Registration Issue</p>
                 <p className="text-xs leading-relaxed mt-0.5">{error}</p>
               </div>
             </div>
@@ -130,11 +130,11 @@ export default function RegisterInstitutePage() {
           <form className="space-y-4" onSubmit={handleSubmit}>
             {/* Institute Name */}
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+              <label className="block text-xs font-medium text-slate-700 mb-1.5">
                 Institute / Campus Name *
               </label>
               <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
                   <Building className="h-4 w-4" />
                 </div>
                 <input
@@ -142,20 +142,20 @@ export default function RegisterInstitutePage() {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="e.g. Springfield International Academy"
-                  className="block w-full pl-10 pr-3.5 py-2.5 bg-slate-50/80 border border-slate-200 rounded-xl text-sm placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white transition-colors"
+                  className="block w-full pl-9 pr-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 transition-all duration-150 ease-out"
                   required
                 />
               </div>
             </div>
 
             {/* Admin Name & Phone */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                <label className="block text-xs font-medium text-slate-700 mb-1.5">
                   Admin Full Name
                 </label>
                 <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
                     <User className="h-4 w-4" />
                   </div>
                   <input
@@ -163,17 +163,17 @@ export default function RegisterInstitutePage() {
                     value={adminName}
                     onChange={(e) => setAdminName(e.target.value)}
                     placeholder="e.g. Dr. John Davis"
-                    className="block w-full pl-10 pr-3.5 py-2.5 bg-slate-50/80 border border-slate-200 rounded-xl text-sm placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white transition-colors"
+                    className="block w-full pl-9 pr-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 transition-all duration-150 ease-out"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                <label className="block text-xs font-medium text-slate-700 mb-1.5">
                   Phone Number
                 </label>
                 <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
                     <Phone className="h-4 w-4" />
                   </div>
                   <input
@@ -181,20 +181,20 @@ export default function RegisterInstitutePage() {
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="+94 77 123 4567"
-                    className="block w-full pl-10 pr-3.5 py-2.5 bg-slate-50/80 border border-slate-200 rounded-xl text-sm placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white transition-colors"
+                    className="block w-full pl-9 pr-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 transition-all duration-150 ease-out"
                   />
                 </div>
               </div>
             </div>
 
             {/* Admin Email & Password */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                <label className="block text-xs font-medium text-slate-700 mb-1.5">
                   Admin Email *
                 </label>
                 <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
                     <Mail className="h-4 w-4" />
                   </div>
                   <input
@@ -202,18 +202,18 @@ export default function RegisterInstitutePage() {
                     value={adminEmail}
                     onChange={(e) => setAdminEmail(e.target.value)}
                     placeholder="admin@springfield.edu"
-                    className="block w-full pl-10 pr-3.5 py-2.5 bg-slate-50/80 border border-slate-200 rounded-xl text-sm placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white transition-colors"
+                    className="block w-full pl-9 pr-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 transition-all duration-150 ease-out"
                     required
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                <label className="block text-xs font-medium text-slate-700 mb-1.5">
                   Password *
                 </label>
                 <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
                     <Lock className="h-4 w-4" />
                   </div>
                   <input
@@ -221,7 +221,7 @@ export default function RegisterInstitutePage() {
                     value={adminPassword}
                     onChange={(e) => setAdminPassword(e.target.value)}
                     placeholder="Min. 6 characters"
-                    className="block w-full pl-10 pr-3.5 py-2.5 bg-slate-50/80 border border-slate-200 rounded-xl text-sm placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white transition-colors"
+                    className="block w-full pl-9 pr-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 transition-all duration-150 ease-out"
                     required
                   />
                 </div>
@@ -231,18 +231,18 @@ export default function RegisterInstitutePage() {
             {/* Referral Code (Optional) */}
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700">
+                <label className="block text-xs font-medium text-slate-700">
                   Referral Code (Optional)
                 </label>
                 {hasUrlRefCode && (
-                  <span className="text-[11px] font-semibold text-amber-700 flex items-center gap-1">
+                  <span className="text-xs font-medium text-amber-700 flex items-center gap-1">
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     Auto-filled from referral link
                   </span>
                 )}
               </div>
               <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
                   <Gift className="h-4 w-4 text-amber-600" />
                 </div>
                 <input
@@ -250,7 +250,7 @@ export default function RegisterInstitutePage() {
                   value={referrerCode}
                   onChange={(e) => setReferrerCode(e.target.value.toUpperCase())}
                   placeholder="e.g. EDUNEXA-95E419"
-                  className="block w-full pl-10 pr-3.5 py-2.5 bg-slate-50/80 border border-slate-200 rounded-xl text-sm placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#FFD978] focus:bg-white font-mono font-bold transition-colors"
+                  className="block w-full pl-9 pr-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 font-mono font-semibold transition-all duration-150 ease-out"
                 />
               </div>
             </div>
@@ -258,10 +258,10 @@ export default function RegisterInstitutePage() {
             <button
               type="submit"
               disabled={loading}
-              className="btn-primary w-full mt-2 flex justify-center items-center gap-2 py-3 px-4 rounded-xl text-sm font-bold shadow-xs disabled:opacity-50 cursor-pointer"
+              className="w-full mt-2 flex justify-center items-center gap-2 py-2.5 px-4 rounded-lg text-sm font-semibold bg-[#FFD978] hover:bg-[#F5CC64] text-slate-900 border border-amber-300/80 transition-all duration-150 ease-out active:scale-[0.98] disabled:opacity-50 cursor-pointer"
             >
               {loading ? (
-                <div className="w-5 h-5 border-2 border-slate-900 border-t-transparent rounded-full animate-spin" />
+                <div className="w-4 h-4 border-2 border-slate-900 border-t-transparent rounded-full animate-spin" />
               ) : (
                 <>
                   <span>Create Institute & Start Free Trial</span>
@@ -271,15 +271,15 @@ export default function RegisterInstitutePage() {
             </button>
           </form>
 
-          <div className="mt-6 pt-4 border-t border-slate-100 text-center">
+          <div className="mt-6 pt-5 border-t border-slate-100 text-center">
             <p className="text-xs text-slate-500">
               Already registered your campus?{' '}
-              <Link to="/login" className="font-bold text-slate-900 hover:underline">
+              <Link to="/login" className="font-semibold text-slate-900 hover:underline">
                 Sign in to your portal
               </Link>
             </p>
           </div>
-        </GlassCard>
+        </div>
       </div>
     </div>
   );

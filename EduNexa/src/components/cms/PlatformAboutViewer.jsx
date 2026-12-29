@@ -306,7 +306,7 @@ export default function PlatformAboutViewer({
       {/* 1. HERO SECTION */}
       {(heroTitle || heroSubtitle || heroImage) && (
         <div
-          className="relative rounded-3xl overflow-hidden text-white shadow-xl border border-slate-700/50 bg-slate-900 min-h-[300px] flex items-center"
+          className="relative rounded-xl overflow-hidden text-white shadow-md border border-slate-700/50 bg-slate-900 min-h-[300px] flex items-center"
           style={
             resolvedHeroUrl && !heroImgError
               ? {

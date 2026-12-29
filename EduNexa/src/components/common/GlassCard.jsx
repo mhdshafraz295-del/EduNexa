@@ -9,7 +9,9 @@ export default function GlassCard({
 }) {
   return (
     <div
-      className={`glass-card ${padding} ${hoverEffect ? 'glass-card-hover' : ''} ${className}`}
+      className={`bg-white border border-slate-200 rounded-xl shadow-xs ${padding} ${
+        hoverEffect ? 'transition-all duration-150 ease-out hover:border-slate-300 hover:shadow-sm' : ''
+      } ${className}`}
       {...props}
     >
       {children}

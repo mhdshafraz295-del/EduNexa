@@ -251,7 +251,7 @@ export default function SuperAdminAnnouncementsPage() {
               placeholder="Search announcements..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#FFD978]"
+              className="w-full pl-9 pr-4 py-2 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
             />
           </div>
 
@@ -411,8 +411,8 @@ export default function SuperAdminAnnouncementsPage() {
 
       {/* Compose / Edit Announcement Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
-          <div className="w-full max-w-lg bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 ">
+          <div className="w-full max-w-lg bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
             <div className="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
               <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
                 <Megaphone className="w-4 h-4 text-amber-600" />
@@ -438,7 +438,7 @@ export default function SuperAdminAnnouncementsPage() {
                   placeholder="e.g. Important System Maintenance Notice"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:ring-2 focus:ring-[#FFD978]"
+                  className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                   required
                 />
               </div>
@@ -451,7 +451,7 @@ export default function SuperAdminAnnouncementsPage() {
                   placeholder="Write the official announcement details..."
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
-                  className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:ring-2 focus:ring-[#FFD978]"
+                  className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                   required
                 />
               </div>
@@ -463,7 +463,7 @@ export default function SuperAdminAnnouncementsPage() {
                   <select
                     value={priority}
                     onChange={(e) => setPriority(e.target.value)}
-                    className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:ring-2 focus:ring-[#FFD978]"
+                    className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                   >
                     <option value="INFO">INFO (Standard Blue)</option>
                     <option value="IMPORTANT">IMPORTANT (Notice Amber)</option>
@@ -476,7 +476,7 @@ export default function SuperAdminAnnouncementsPage() {
                   <select
                     value={status}
                     onChange={(e) => setStatus(e.target.value)}
-                    className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:ring-2 focus:ring-[#FFD978]"
+                    className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                   >
                     <option value="PUBLISHED">PUBLISHED (Live)</option>
                     <option value="DRAFT">DRAFT (Hidden)</option>
@@ -491,7 +491,7 @@ export default function SuperAdminAnnouncementsPage() {
                 <select
                   value={targetType}
                   onChange={(e) => setTargetType(e.target.value)}
-                  className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:ring-2 focus:ring-[#FFD978]"
+                  className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                 >
                   <option value="ALL_INSTITUTES">All Institutes (Platform-Wide Broadcast)</option>
                   <option value="SELECTED_INSTITUTES">Selected Institutes Only</option>
@@ -569,7 +569,7 @@ export default function SuperAdminAnnouncementsPage() {
                     type="datetime-local"
                     value={startsAt}
                     onChange={(e) => setStartsAt(e.target.value)}
-                    className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:ring-2 focus:ring-[#FFD978]"
+                    className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                   />
                 </div>
 
@@ -579,7 +579,7 @@ export default function SuperAdminAnnouncementsPage() {
                     type="datetime-local"
                     value={expiresAt}
                     onChange={(e) => setExpiresAt(e.target.value)}
-                    className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:ring-2 focus:ring-[#FFD978]"
+                    className="w-full p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                   />
                 </div>
               </div>

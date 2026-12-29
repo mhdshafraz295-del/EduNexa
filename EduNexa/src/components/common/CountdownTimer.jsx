@@ -59,7 +59,7 @@ export default function CountdownTimer({
   let badgeColorClass = 'text-[#FFD978]';
 
   if (isOneMinute) {
-    timerColorClass = 'bg-rose-600 text-white border-rose-700 animate-pulse shadow-lg shadow-rose-600/30';
+    timerColorClass = 'bg-rose-600 text-white border-rose-700 animate-pulse shadow-sm shadow-rose-600/30';
     badgeColorClass = 'text-white';
   } else if (isFiveMinutes) {
     timerColorClass = 'bg-rose-500 text-white border-rose-600 shadow-md shadow-rose-500/20';

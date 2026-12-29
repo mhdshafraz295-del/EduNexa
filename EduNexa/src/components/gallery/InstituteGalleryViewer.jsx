@@ -465,7 +465,7 @@ export default function InstituteGalleryViewer({ role = 'STUDENT' }) {
                     else openVideoModal(item);
                   }
                 }}
-                className="group relative bg-white rounded-2xl overflow-hidden border border-slate-200/80 hover:border-amber-300 shadow-xs hover:shadow-md transition-all duration-200 cursor-pointer flex flex-col focus:outline-none focus:ring-2 focus:ring-amber-400"
+                className="group relative bg-white rounded-2xl overflow-hidden border border-slate-200 hover:border-amber-300 shadow-xs hover:shadow-md transition-all duration-200 cursor-pointer flex flex-col focus:outline-none focus:ring-2 focus:ring-amber-400"
               >
                 {/* Media Thumbnail Container */}
                 <div className="relative aspect-4/3 bg-slate-900 overflow-hidden flex items-center justify-center">
@@ -492,7 +492,7 @@ export default function InstituteGalleryViewer({ role = 'STUDENT' }) {
                     <div className="relative w-full h-full flex items-center justify-center bg-slate-950 pointer-events-none">
                       <Film className="w-10 h-10 text-slate-700 pointer-events-none" />
                       <div className="absolute inset-0 bg-black/30 flex items-center justify-center group-hover:bg-black/20 transition-colors pointer-events-none">
-                        <div className="w-12 h-12 rounded-full bg-amber-500 text-slate-950 flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform pointer-events-none">
+                        <div className="w-12 h-12 rounded-full bg-amber-500 text-slate-950 flex items-center justify-center shadow-sm group-hover:scale-110 transition-transform pointer-events-none">
                           <Play className="w-5 h-5 fill-current ml-0.5" />
                         </div>
                       </div>
@@ -502,7 +502,7 @@ export default function InstituteGalleryViewer({ role = 'STUDENT' }) {
                     </div>
                   ) : (
                     <div className="relative w-full h-full flex items-center justify-center bg-gradient-to-br from-rose-950 to-slate-950 pointer-events-none">
-                      <div className="w-12 h-12 rounded-full bg-rose-600 text-white flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform pointer-events-none">
+                      <div className="w-12 h-12 rounded-full bg-rose-600 text-white flex items-center justify-center shadow-sm group-hover:scale-110 transition-transform pointer-events-none">
                         <Play className="w-5 h-5 fill-current ml-0.5" />
                       </div>
                       <span className="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded bg-black/70 text-white font-mono text-[10px] font-bold flex items-center gap-1 pointer-events-none">
@@ -513,7 +513,7 @@ export default function InstituteGalleryViewer({ role = 'STUDENT' }) {
 
                   {/* Album Tag */}
                   {item.album && (
-                    <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-lg bg-black/60 backdrop-blur-xs text-white text-[10px] font-bold pointer-events-none">
+                    <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-lg bg-black/60 text-white text-[10px] font-bold pointer-events-none">
                       {item.album.title}
                     </span>
                   )}
@@ -547,7 +547,7 @@ export default function InstituteGalleryViewer({ role = 'STUDENT' }) {
       {/* LIGHTBOX MODAL (Photos) */}
       {lightboxIndex !== null && imageItems[lightboxIndex] && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex flex-col justify-between p-3 sm:p-6 animate-in fade-in duration-200"
+          className="fixed inset-0 z-50 bg-slate-950/90 flex flex-col justify-between p-3 sm:p-6 animate-in fade-in duration-200"
           onClick={closeLightbox}
         >
           {/* Top Bar */}
@@ -594,7 +594,7 @@ export default function InstituteGalleryViewer({ role = 'STUDENT' }) {
               <img
                 src={lightboxBlobUrl}
                 alt={imageItems[lightboxIndex].title || 'Lightbox'}
-                className="max-h-[70vh] sm:max-h-[75vh] max-w-full object-contain rounded-2xl shadow-2xl select-none"
+                className="max-h-[70vh] sm:max-h-[75vh] max-w-full object-contain rounded-2xl shadow-md select-none"
               />
             ) : (
               <div className="text-slate-400 text-xs">Image unavailable.</div>
@@ -607,7 +607,7 @@ export default function InstituteGalleryViewer({ role = 'STUDENT' }) {
                   e.stopPropagation();
                   handlePrevImage();
                 }}
-                className="absolute left-1 sm:left-4 top-1/2 -translate-y-1/2 p-2.5 sm:p-3 rounded-full bg-black/50 hover:bg-black/80 text-white backdrop-blur-xs transition active:scale-90 cursor-pointer shadow-lg z-20"
+                className="absolute left-1 sm:left-4 top-1/2 -translate-y-1/2 p-2.5 sm:p-3 rounded-full bg-black/50 hover:bg-black/80 text-white transition active:scale-90 cursor-pointer shadow-sm z-20"
                 aria-label="Previous Image"
               >
                 <ChevronLeft className="w-5 h-5 sm:w-6 sm:h-6" />
@@ -621,7 +621,7 @@ export default function InstituteGalleryViewer({ role = 'STUDENT' }) {
                   e.stopPropagation();
                   handleNextImage();
                 }}
-                className="absolute right-1 sm:right-4 top-1/2 -translate-y-1/2 p-2.5 sm:p-3 rounded-full bg-black/50 hover:bg-black/80 text-white backdrop-blur-xs transition active:scale-90 cursor-pointer shadow-lg z-20"
+                className="absolute right-1 sm:right-4 top-1/2 -translate-y-1/2 p-2.5 sm:p-3 rounded-full bg-black/50 hover:bg-black/80 text-white transition active:scale-90 cursor-pointer shadow-sm z-20"
                 aria-label="Next Image"
               >
                 <ChevronRight className="w-5 h-5 sm:w-6 sm:h-6" />
@@ -631,7 +631,7 @@ export default function InstituteGalleryViewer({ role = 'STUDENT' }) {
 
           {/* Caption & Metadata Footer */}
           <div
-            className="bg-black/50 backdrop-blur-md rounded-2xl p-3 sm:p-4 text-center max-w-2xl mx-auto w-full z-10 text-white"
+            className="bg-black/50 rounded-2xl p-3 sm:p-4 text-center max-w-2xl mx-auto w-full z-10 text-white"
             onClick={(e) => e.stopPropagation()}
           >
             {imageItems[lightboxIndex].caption && (
@@ -653,11 +653,11 @@ export default function InstituteGalleryViewer({ role = 'STUDENT' }) {
       {/* VIDEO PLAYER MODAL */}
       {activeVideo && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 animate-in fade-in duration-200"
+          className="fixed inset-0 z-50 bg-slate-950/90 flex items-center justify-center p-3 sm:p-6 animate-in fade-in duration-200"
           onClick={closeVideoModal}
         >
           <div
-            className="bg-slate-900 w-full max-w-3xl rounded-3xl overflow-hidden shadow-2xl border border-slate-800 flex flex-col max-h-[90vh]"
+            className="bg-slate-900 w-full max-w-3xl rounded-xl overflow-hidden shadow-md border border-slate-800 flex flex-col max-h-[90vh]"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}

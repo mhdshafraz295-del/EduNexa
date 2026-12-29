@@ -251,10 +251,10 @@ export default function StudentPortal() {
   const currentDaySessions = sessionsByDay[selectedDay] || [];
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="min-h-screen flex flex-col bg-slate-50 overflow-x-hidden">
       {/* Top Header */}
-      <header className="bg-white/80 backdrop-blur-md border-b border-slate-200/80 px-6 py-4 flex items-center justify-between sticky top-0 z-30 shadow-2xs">
-        <div className="flex items-center gap-3">
+      <header className="bg-white border-b border-slate-200 px-4 sm:px-6 h-16 flex items-center justify-between sticky top-0 z-30">
+        <div className="flex items-center gap-3 min-w-0">
           <InstituteBrandingHeader
             institute={institute}
             variant="portal"
@@ -262,16 +262,16 @@ export default function StudentPortal() {
           />
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 shrink-0">
           <div className="text-right hidden sm:block">
-            <p className="text-xs font-bold text-slate-900">{student?.name || user?.name || user?.email}</p>
-            <p className="text-[10px] text-blue-700 font-semibold">
+            <p className="text-xs font-semibold text-slate-900">{student?.name || user?.name || user?.email}</p>
+            <p className="text-[11px] text-slate-500 font-medium">
               {currentClass ? `${currentClass.name} ${currentClass.section ? `(${currentClass.section})` : ''}` : 'Enrolled Student'}
             </p>
           </div>
           <button
             onClick={logout}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50 rounded-xl transition-colors"
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 rounded-lg transition-all duration-150 ease-out cursor-pointer"
             title="Sign Out"
           >
             <LogOut className="w-3.5 h-3.5" />
@@ -281,42 +281,42 @@ export default function StudentPortal() {
       </header>
 
       {/* Main Workspace */}
-      <main className="max-w-6xl mx-auto p-4 md:p-8 space-y-6 flex-1 w-full">
+      <main className="max-w-6xl mx-auto p-4 md:p-8 space-y-6 flex-1 w-full min-w-0">
         {/* Welcome Card */}
-        <GlassCard padding="p-6 md:p-8" className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
+        <GlassCard padding="p-6" className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#FFD978]/40 text-slate-900 border border-[#FFD978]/60">
+              <span className="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-200">
                 Student Workspace
               </span>
               {currentClass && (
-                <span className="font-bold text-xs px-2.5 py-0.5 rounded-full bg-slate-900 text-[#FFD978]">
+                <span className="font-semibold text-xs px-2.5 py-0.5 rounded-md bg-slate-900 text-[#FFD978]">
                   {currentClass.name} {currentClass.section ? `• Section ${currentClass.section}` : ''}
                 </span>
               )}
               {student?.admissionNumber && (
-                <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200">
+                <span className="font-mono text-xs font-medium px-2 py-0.5 rounded-md bg-slate-50 text-slate-600 border border-slate-200">
                   Adm: {student.admissionNumber}
                 </span>
               )}
             </div>
-            <h2 className="text-2xl md:text-3xl font-black text-slate-900 mt-2">
+            <h2 className="text-2xl font-semibold text-slate-900 tracking-tight mt-2">
               Welcome, {student?.name || user?.name || 'Student'}
             </h2>
-            <p className="text-sm text-slate-500 mt-1">
-              Enrolled at <strong className="text-slate-700">{institute?.name}</strong> ({institute?.code})
+            <p className="text-sm text-slate-600 mt-1">
+              Enrolled at <strong className="text-slate-900 font-semibold">{institute?.name}</strong> ({institute?.code})
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <button
               onClick={fetchStudentData}
-              className="p-2.5 text-slate-500 hover:text-slate-800 bg-white hover:bg-slate-100 rounded-xl border border-slate-200 transition-colors shadow-2xs"
+              className="p-2 text-slate-500 hover:text-slate-900 bg-white hover:bg-slate-50 rounded-lg border border-slate-200 transition-all duration-150 ease-out cursor-pointer"
               title="Refresh Workspace"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
-            <div className="flex items-center gap-2 p-3 rounded-2xl bg-amber-50/80 text-xs text-amber-900 font-bold border border-amber-200 shadow-2xs">
+            <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-amber-50 text-xs text-amber-900 font-semibold border border-amber-200">
               <Calendar className="w-4 h-4 text-amber-700" />
               <span>Today's Classes: {todaySessions.length}</span>
             </div>
@@ -324,13 +324,13 @@ export default function StudentPortal() {
         </GlassCard>
 
         {error && (
-          <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl text-rose-700 text-sm font-medium">
+          <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-sm font-medium">
             {error}
           </div>
         )}
 
         {/* Navigation Tabs */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-2 border-b border-slate-200 text-sm font-semibold">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-2 border-b border-slate-200 text-sm">
           {[
             { key: 'overview', label: 'Today & Overview', icon: Clock },
             {
@@ -368,10 +368,10 @@ export default function StudentPortal() {
                 <button
                   key={t.key}
                   onClick={() => handleTabChange(t.key)}
-                  className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold transition-all whitespace-nowrap text-xs md:text-sm ${
+                  className={`flex items-center gap-2 px-3.5 py-2 rounded-lg font-semibold transition-all duration-150 ease-out whitespace-nowrap text-xs md:text-[13px] cursor-pointer ${
                     isActive
-                      ? 'bg-[#FFD978] text-slate-900 shadow-xs border border-[#E6BC50]'
-                      : 'bg-white/80 text-slate-600 hover:bg-white hover:text-slate-900 border border-slate-200/80'
+                      ? 'bg-[#FFD978] text-slate-900 border border-amber-300/80'
+                      : 'bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 border border-slate-200'
                   }`}
                 >
                   <Icon className="w-4 h-4" />
@@ -535,7 +535,7 @@ export default function StudentPortal() {
                         {examsData.upcoming.slice(0, 2).map((exam) => (
                           <div
                             key={exam.id}
-                            className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 flex flex-col justify-between space-y-3"
+                            className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col justify-between space-y-3"
                           >
                             <div className="flex items-center justify-between">
                               <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-amber-100 text-amber-900">
@@ -595,7 +595,7 @@ export default function StudentPortal() {
                       {todaySessions.map((sess) => (
                         <div
                           key={sess.id}
-                          className="p-5 rounded-2xl bg-slate-50/80 border border-slate-200/80 shadow-2xs space-y-3"
+                          className="p-5 rounded-2xl bg-slate-50/80 border border-slate-200 shadow-2xs space-y-3"
                         >
                           <div className="flex items-start justify-between">
                             <div className="flex items-center gap-2">
@@ -929,7 +929,7 @@ export default function StudentPortal() {
                             </div>
 
                             {examsData.available?.length === 0 ? (
-                              <div className="p-6 rounded-2xl bg-white border border-slate-200/80 text-center text-xs text-slate-400">
+                              <div className="p-6 rounded-2xl bg-white border border-slate-200 text-center text-xs text-slate-400">
                                 No active examinations are currently open for your enrolled batch.
                               </div>
                             ) : (
@@ -964,7 +964,7 @@ export default function StudentPortal() {
                                       </div>
 
                                       {/* Exam Details Grid */}
-                                      <div className="grid grid-cols-2 gap-2 text-[11px] bg-slate-50 p-3 rounded-xl border border-slate-200/70">
+                                      <div className="grid grid-cols-2 gap-2 text-[11px] bg-slate-50 p-3 rounded-xl border border-slate-200">
                                         <div>
                                           <span className="text-slate-400 font-bold block text-[10px] uppercase">Total Marks</span>
                                           <span className="font-black text-slate-800">{exam.totalMarks} Marks</span>
@@ -1021,13 +1021,13 @@ export default function StudentPortal() {
                             </h3>
 
                             {examsData.upcoming?.length === 0 ? (
-                              <div className="p-6 rounded-2xl bg-white border border-slate-200/80 text-center text-xs text-slate-400">
+                              <div className="p-6 rounded-2xl bg-white border border-slate-200 text-center text-xs text-slate-400">
                                 No upcoming online assessments scheduled at this time.
                               </div>
                             ) : (
                               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 {examsData.upcoming.map((exam) => (
-                                  <div key={exam.id} className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-3">
+                                  <div key={exam.id} className="p-5 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-3">
                                     <div className="flex items-center justify-between">
                                       <div className="flex items-center gap-2">
                                         <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-amber-100 text-amber-800">
@@ -1054,7 +1054,7 @@ export default function StudentPortal() {
                                       )}
                                     </div>
 
-                                    <div className="grid grid-cols-2 gap-2 text-[11px] bg-slate-50 p-2.5 rounded-xl border border-slate-200/70">
+                                    <div className="grid grid-cols-2 gap-2 text-[11px] bg-slate-50 p-2.5 rounded-xl border border-slate-200">
                                       <div>
                                         <span className="text-slate-400 font-bold block text-[10px] uppercase">Total Marks</span>
                                         <span className="font-bold text-slate-800">{exam.totalMarks} Marks</span>
@@ -1084,13 +1084,13 @@ export default function StudentPortal() {
                             </h3>
 
                             {examsData.completed?.length === 0 ? (
-                              <div className="p-6 rounded-2xl bg-white border border-slate-200/80 text-center text-xs text-slate-400">
+                              <div className="p-6 rounded-2xl bg-white border border-slate-200 text-center text-xs text-slate-400">
                                 No completed exam records yet.
                               </div>
                             ) : (
                               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 {examsData.completed.map((exam) => (
-                                  <div key={exam.id} className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-col justify-between space-y-3">
+                                  <div key={exam.id} className="p-5 rounded-2xl bg-white border border-slate-200 shadow-2xs flex flex-col justify-between space-y-3">
                                     <div className="space-y-2">
                                       <div className="flex items-center justify-between mb-1">
                                         <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">
@@ -1399,8 +1399,8 @@ export default function StudentPortal() {
 
         {/* Student Result View Modal */}
         {selectedResult && (
-          <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="bg-white w-full max-w-md rounded-3xl p-6 sm:p-8 shadow-2xl border border-slate-100 text-center animate-in fade-in zoom-in-95 duration-200">
+          <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/50 flex items-center justify-center p-4">
+            <div className="bg-white w-full max-w-md rounded-xl p-6 sm:p-8 shadow-md border border-slate-200 text-center">
               <div className={`w-14 h-14 rounded-2xl flex items-center justify-center mx-auto mb-4 ${
                 selectedResult.result?.status === 'PASS' ? 'bg-emerald-50 text-emerald-600 border border-emerald-200' : 'bg-rose-50 text-rose-600 border border-rose-200'
               }`}>

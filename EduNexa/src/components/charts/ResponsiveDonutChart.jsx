@@ -23,7 +23,7 @@ const CustomDonutTooltip = ({ active, payload }) => {
   if (active && payload && payload.length) {
     const data = payload[0];
     return (
-      <div className="bg-slate-900/90 backdrop-blur-md text-white text-xs px-3 py-2 rounded-xl shadow-lg border border-slate-800">
+      <div className="bg-slate-900/90 text-white text-xs px-3 py-2 rounded-xl shadow-sm border border-slate-800">
         <p className="font-semibold text-slate-300">{data.name}</p>
         <p className="text-[#FFD978] font-black text-sm mt-0.5">
           {data.value} {data.payload?.unit || ''}

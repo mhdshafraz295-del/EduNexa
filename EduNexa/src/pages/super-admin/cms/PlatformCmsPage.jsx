@@ -668,7 +668,7 @@ export default function PlatformCmsPage() {
               className={`flex items-center gap-2 px-3.5 py-2.5 rounded-xl transition-all whitespace-nowrap ${
                 isActive
                   ? 'bg-slate-900 text-[#FFD978] shadow-xs'
-                  : 'bg-white/80 text-slate-600 hover:bg-white hover:text-slate-900 border border-slate-200/80'
+                  : 'bg-white text-slate-600 hover:bg-white hover:text-slate-900 border border-slate-200'
               }`}
             >
               <Icon className="w-4 h-4" />
@@ -697,7 +697,7 @@ export default function PlatformCmsPage() {
                     value={formData.heroTitle}
                     onChange={(e) => handleChange('heroTitle', e.target.value)}
                     placeholder="e.g. Welcome to EduNexa NextGen Learning"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold focus:outline-hidden focus:ring-2 focus:ring-[#FFD978]"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold focus:outline-hidden focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                   />
                 </div>
 
@@ -708,7 +708,7 @@ export default function PlatformCmsPage() {
                     value={formData.heroSubtitle}
                     onChange={(e) => handleChange('heroSubtitle', e.target.value)}
                     placeholder="e.g. Empowering institutes, educators, and students with state-of-the-art management tools."
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-hidden focus:ring-2 focus:ring-[#FFD978]"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-hidden focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                   />
                 </div>
 
@@ -720,7 +720,7 @@ export default function PlatformCmsPage() {
                       value={formData.heroCtaLabel}
                       onChange={(e) => handleChange('heroCtaLabel', e.target.value)}
                       placeholder="e.g. Get Started"
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold focus:outline-hidden focus:ring-2 focus:ring-[#FFD978]"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold focus:outline-hidden focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                     />
                   </div>
                   <div>
@@ -730,7 +730,7 @@ export default function PlatformCmsPage() {
                       value={formData.heroCtaUrl}
                       onChange={(e) => handleChange('heroCtaUrl', e.target.value)}
                       placeholder="e.g. /register or https://..."
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold focus:outline-hidden focus:ring-2 focus:ring-[#FFD978]"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold focus:outline-hidden focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                     />
                   </div>
                 </div>
@@ -799,7 +799,7 @@ export default function PlatformCmsPage() {
                   value={formData.aboutTitle}
                   onChange={(e) => handleChange('aboutTitle', e.target.value)}
                   placeholder="e.g. About EduNexa Platform"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold focus:outline-hidden focus:ring-2 focus:ring-[#FFD978]"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold focus:outline-hidden focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                 />
               </div>
 
@@ -810,7 +810,7 @@ export default function PlatformCmsPage() {
                   value={formData.aboutBody}
                   onChange={(e) => handleChange('aboutBody', e.target.value)}
                   placeholder="Comprehensive description of EduNexa features, institutional benefits, and technological foundations..."
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm leading-relaxed focus:outline-hidden focus:ring-2 focus:ring-[#FFD978]"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm leading-relaxed focus:outline-hidden focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                 />
               </div>
             </div>
@@ -836,7 +836,7 @@ export default function PlatformCmsPage() {
                 value={formData.vision}
                 onChange={(e) => handleChange('vision', e.target.value)}
                 placeholder="To revolutionize academic administration globally with seamless digital workflows..."
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm leading-relaxed focus:outline-hidden focus:ring-2 focus:ring-[#FFD978]"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm leading-relaxed focus:outline-hidden focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
               />
             </GlassCard>
 
@@ -856,7 +856,7 @@ export default function PlatformCmsPage() {
                 value={formData.mission}
                 onChange={(e) => handleChange('mission', e.target.value)}
                 placeholder="To empower educators, students, and institutions with accessible cloud intelligence..."
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm leading-relaxed focus:outline-hidden focus:ring-2 focus:ring-[#FFD978]"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm leading-relaxed focus:outline-hidden focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
               />
             </GlassCard>
           </div>
@@ -879,7 +879,7 @@ export default function PlatformCmsPage() {
                     value={formData.storyTitle}
                     onChange={(e) => handleChange('storyTitle', e.target.value)}
                     placeholder="e.g. The Story of EduNexa"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold focus:outline-hidden focus:ring-2 focus:ring-[#FFD978]"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold focus:outline-hidden focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                   />
                 </div>
 
@@ -890,7 +890,7 @@ export default function PlatformCmsPage() {
                     value={formData.storyContent}
                     onChange={(e) => handleChange('storyContent', e.target.value)}
                     placeholder="Narrative describing how EduNexa originated and evolved..."
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm leading-relaxed focus:outline-hidden focus:ring-2 focus:ring-[#FFD978]"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm leading-relaxed focus:outline-hidden focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                   />
                 </div>
               </div>
@@ -1015,7 +1015,7 @@ export default function PlatformCmsPage() {
                             value={feat.title}
                             onChange={(e) => handleUpdateFeature(index, 'title', e.target.value)}
                             placeholder="e.g. Multi-Tenant School Ecosystem"
-                            className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold focus:outline-hidden focus:ring-2 focus:ring-[#FFD978]"
+                            className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold focus:outline-hidden focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                           />
                         </div>
 
@@ -1024,7 +1024,7 @@ export default function PlatformCmsPage() {
                           <select
                             value={feat.iconKey}
                             onChange={(e) => handleUpdateFeature(index, 'iconKey', e.target.value)}
-                            className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold bg-white focus:outline-hidden focus:ring-2 focus:ring-[#FFD978]"
+                            className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold bg-white focus:outline-hidden focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                           >
                             {AVAILABLE_ICONS.map((k) => (
                               <option key={k} value={k}>
@@ -1042,7 +1042,7 @@ export default function PlatformCmsPage() {
                           value={feat.description}
                           onChange={(e) => handleUpdateFeature(index, 'description', e.target.value)}
                           placeholder="Short summary highlighting this capability..."
-                          className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-hidden focus:ring-2 focus:ring-[#FFD978]"
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-hidden focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                         />
                       </div>
 
@@ -1219,7 +1219,7 @@ export default function PlatformCmsPage() {
                     value={formData.contactEmail}
                     onChange={(e) => handleChange('contactEmail', e.target.value)}
                     placeholder="contact@edunexa.edu"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-hidden focus:ring-2 focus:ring-[#FFD978]"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-hidden focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                   />
                 </div>
 
@@ -1230,7 +1230,7 @@ export default function PlatformCmsPage() {
                     value={formData.contactPhone}
                     onChange={(e) => handleChange('contactPhone', e.target.value)}
                     placeholder="+1-800-EDUNEXA"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-hidden focus:ring-2 focus:ring-[#FFD978]"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-hidden focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                   />
                 </div>
 
@@ -1241,7 +1241,7 @@ export default function PlatformCmsPage() {
                     value={formData.contactAddress}
                     onChange={(e) => handleChange('contactAddress', e.target.value)}
                     placeholder="100 Innovation Way, Silicon Plaza"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-hidden focus:ring-2 focus:ring-[#FFD978]"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-hidden focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                   />
                 </div>
 
@@ -1252,7 +1252,7 @@ export default function PlatformCmsPage() {
                     value={formData.websiteUrl}
                     onChange={(e) => handleChange('websiteUrl', e.target.value)}
                     placeholder="https://edunexa.edu"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-hidden focus:ring-2 focus:ring-[#FFD978]"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-hidden focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                   />
                 </div>
               </div>
@@ -1272,7 +1272,7 @@ export default function PlatformCmsPage() {
                     value={formData.facebookUrl}
                     onChange={(e) => handleChange('facebookUrl', e.target.value)}
                     placeholder="https://facebook.com/edunexa"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-hidden focus:ring-2 focus:ring-[#FFD978]"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-hidden focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                   />
                 </div>
 
@@ -1283,7 +1283,7 @@ export default function PlatformCmsPage() {
                     value={formData.instagramUrl}
                     onChange={(e) => handleChange('instagramUrl', e.target.value)}
                     placeholder="https://instagram.com/edunexa"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-hidden focus:ring-2 focus:ring-[#FFD978]"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-hidden focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                   />
                 </div>
 
@@ -1294,7 +1294,7 @@ export default function PlatformCmsPage() {
                     value={formData.youtubeUrl}
                     onChange={(e) => handleChange('youtubeUrl', e.target.value)}
                     placeholder="https://youtube.com/@edunexa"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-hidden focus:ring-2 focus:ring-[#FFD978]"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-hidden focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                   />
                 </div>
 
@@ -1305,7 +1305,7 @@ export default function PlatformCmsPage() {
                     value={formData.linkedinUrl}
                     onChange={(e) => handleChange('linkedinUrl', e.target.value)}
                     placeholder="https://linkedin.com/company/edunexa"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-hidden focus:ring-2 focus:ring-[#FFD978]"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-hidden focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                   />
                 </div>
 
@@ -1316,7 +1316,7 @@ export default function PlatformCmsPage() {
                     value={formData.twitterUrl}
                     onChange={(e) => handleChange('twitterUrl', e.target.value)}
                     placeholder="https://x.com/edunexa"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-hidden focus:ring-2 focus:ring-[#FFD978]"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-hidden focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                   />
                 </div>
               </div>
@@ -1340,7 +1340,7 @@ export default function PlatformCmsPage() {
                   value={formData.termsUrl}
                   onChange={(e) => handleChange('termsUrl', e.target.value)}
                   placeholder="e.g. /terms or https://..."
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-hidden focus:ring-2 focus:ring-[#FFD978]"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-hidden focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                 />
               </div>
 
@@ -1351,7 +1351,7 @@ export default function PlatformCmsPage() {
                   value={formData.privacyUrl}
                   onChange={(e) => handleChange('privacyUrl', e.target.value)}
                   placeholder="e.g. /privacy or https://..."
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-hidden focus:ring-2 focus:ring-[#FFD978]"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-hidden focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                 />
               </div>
             </div>
@@ -1381,8 +1381,8 @@ export default function PlatformCmsPage() {
 
       {/* FULLSCREEN / MODAL PREVIEW */}
       {showPreviewModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-md flex flex-col justify-between overflow-y-auto p-4 sm:p-6 md:p-10 animate-fade-in">
-          <div className="max-w-5xl w-full mx-auto bg-white rounded-3xl p-6 sm:p-10 shadow-2xl border border-slate-200 space-y-6 my-auto">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex flex-col justify-between overflow-y-auto p-4 sm:p-6 md:p-10 animate-fade-in">
+          <div className="max-w-5xl w-full mx-auto bg-white rounded-xl p-6 sm:p-10 shadow-md border border-slate-200 space-y-6 my-auto">
             <div className="flex items-center justify-between border-b border-slate-100 pb-4">
               <div className="flex items-center gap-2">
                 <Eye className="w-5 h-5 text-slate-700" />
@@ -1421,8 +1421,8 @@ export default function PlatformCmsPage() {
 
       {/* TEAM MEMBER ADD / EDIT MODAL */}
       {showTeamModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-md flex flex-col justify-center items-center overflow-y-auto p-4 sm:p-6 animate-fade-in">
-          <div className="max-w-lg w-full bg-white rounded-3xl p-6 sm:p-8 shadow-2xl border border-slate-200 space-y-5 my-auto max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex flex-col justify-center items-center overflow-y-auto p-4 sm:p-6 animate-fade-in">
+          <div className="max-w-lg w-full bg-white rounded-xl p-6 sm:p-8 shadow-md border border-slate-200 space-y-5 my-auto max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <h3 className="text-base sm:text-lg font-black text-slate-900">
@@ -1500,7 +1500,7 @@ export default function PlatformCmsPage() {
                   value={teamMemberForm.fullName}
                   onChange={(e) => setTeamMemberForm((prev) => ({ ...prev, fullName: e.target.value }))}
                   placeholder="e.g. Naseerdeen Mohamed Safras"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold focus:outline-hidden focus:ring-2 focus:ring-[#FFD978]"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold focus:outline-hidden focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                 />
               </div>
 
@@ -1513,7 +1513,7 @@ export default function PlatformCmsPage() {
                   value={teamMemberForm.position}
                   onChange={(e) => setTeamMemberForm((prev) => ({ ...prev, position: e.target.value }))}
                   placeholder="e.g. Founder & CEO or Lead Engineer"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold focus:outline-hidden focus:ring-2 focus:ring-[#FFD978]"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold focus:outline-hidden focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                 />
                 {/* Quick suggestions */}
                 <div className="flex flex-wrap gap-1 mt-1.5">
@@ -1539,7 +1539,7 @@ export default function PlatformCmsPage() {
                 value={teamMemberForm.bio || ''}
                 onChange={(e) => setTeamMemberForm((prev) => ({ ...prev, bio: e.target.value }))}
                 placeholder="Brief description of background, achievements, or vision..."
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-hidden focus:ring-2 focus:ring-[#FFD978]"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-hidden focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
               />
             </div>
 
@@ -1552,7 +1552,7 @@ export default function PlatformCmsPage() {
                   value={teamMemberForm.linkedinUrl || ''}
                   onChange={(e) => setTeamMemberForm((prev) => ({ ...prev, linkedinUrl: e.target.value }))}
                   placeholder="https://linkedin.com/in/..."
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-hidden focus:ring-2 focus:ring-[#FFD978]"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-hidden focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                 />
               </div>
 
@@ -1564,7 +1564,7 @@ export default function PlatformCmsPage() {
                     value={teamMemberForm.websiteUrl || ''}
                     onChange={(e) => setTeamMemberForm((prev) => ({ ...prev, websiteUrl: e.target.value }))}
                     placeholder="https://..."
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-hidden focus:ring-2 focus:ring-[#FFD978]"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-hidden focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                   />
                 </div>
 
@@ -1575,7 +1575,7 @@ export default function PlatformCmsPage() {
                     value={teamMemberForm.email || ''}
                     onChange={(e) => setTeamMemberForm((prev) => ({ ...prev, email: e.target.value }))}
                     placeholder="name@edunexa.edu"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-hidden focus:ring-2 focus:ring-[#FFD978]"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-hidden focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                   />
                 </div>
               </div>

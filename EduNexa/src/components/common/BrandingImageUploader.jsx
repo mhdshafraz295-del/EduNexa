@@ -185,7 +185,7 @@ export default function BrandingImageUploader({
   const isConfigured = Boolean((hasAsset || previewSrc) && !imgError);
 
   return (
-    <div className="bg-slate-50/75 border border-slate-200/80 rounded-2xl p-4 sm:p-5 flex flex-col justify-between transition-all">
+    <div className="bg-slate-50/75 border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col justify-between transition-all">
       <div>
         <div className="flex items-start justify-between gap-2 mb-2">
           <div>

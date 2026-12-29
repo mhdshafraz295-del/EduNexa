@@ -300,7 +300,7 @@ export default function StudentStudyMaterialsTab({ student, institute }) {
       </div>
 
       {/* 2. SUB-FILTERS & SEARCH BAR */}
-      <GlassCard className="p-4 bg-white/90">
+      <GlassCard className="p-4 bg-white">
         <div className="flex flex-col md:flex-row items-center justify-between gap-3">
           {/* Sub Filters: All, Free, Paid, Purchased, Pending */}
           <div className="flex items-center gap-1.5 overflow-x-auto w-full md:w-auto pb-1 md:pb-0">
@@ -363,7 +363,7 @@ export default function StudentStudyMaterialsTab({ student, institute }) {
           <span>Loading study notes...</span>
         </div>
       ) : materials.length === 0 ? (
-        <div className="py-16 text-center text-slate-500 text-sm bg-white/60 rounded-3xl border border-slate-200/60 p-8">
+        <div className="py-16 text-center text-slate-500 text-sm bg-white/60 rounded-xl border border-slate-200/60 p-8">
           <BookOpen className="w-12 h-12 text-slate-300 mx-auto mb-2" />
           <p className="font-bold text-slate-700 text-base">No study materials available.</p>
           <p className="text-xs text-slate-400 mt-1 max-w-md mx-auto">
@@ -389,7 +389,7 @@ export default function StudentStudyMaterialsTab({ student, institute }) {
             return (
               <GlassCard
                 key={m.id}
-                className="p-5 flex flex-col justify-between bg-white/90 hover:shadow-md transition-all border-slate-200/80 rounded-2xl space-y-4"
+                className="p-5 flex flex-col justify-between bg-white hover:shadow-md transition-all border-slate-200 rounded-2xl space-y-4"
               >
                 <div>
                   {/* Top Badges */}
@@ -526,8 +526,8 @@ export default function StudentStudyMaterialsTab({ student, institute }) {
       {/* 4. BUY & UNLOCK MODAL (BANK TRANSFER + RECEIPT UPLOAD)     */}
       {/* ========================================================= */}
       {purchaseModal.open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
-          <GlassCard className="w-full max-w-lg bg-white p-6 md:p-8 rounded-3xl shadow-2xl my-8 space-y-5">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 overflow-y-auto">
+          <GlassCard className="w-full max-w-lg bg-white p-6 md:p-8 rounded-xl shadow-md my-8 space-y-5">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <h3 className="text-base md:text-lg font-black text-slate-900">
@@ -715,8 +715,8 @@ export default function StudentStudyMaterialsTab({ student, institute }) {
       {/* 5. MY PURCHASES HISTORY MODAL                             */}
       {/* ========================================================= */}
       {purchasesHistoryOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <GlassCard className="w-full max-w-2xl bg-white p-6 rounded-3xl shadow-2xl flex flex-col max-h-[85vh]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 ">
+          <GlassCard className="w-full max-w-2xl bg-white p-6 rounded-xl shadow-md flex flex-col max-h-[85vh]">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">
                 <History className="w-5 h-5 text-amber-600" />
@@ -741,7 +741,7 @@ export default function StudentStudyMaterialsTab({ student, institute }) {
                   return (
                     <div
                       key={p.id}
-                      className="p-3.5 bg-slate-50/80 rounded-2xl border border-slate-200/80 flex items-center justify-between gap-3 text-xs"
+                      className="p-3.5 bg-slate-50/80 rounded-2xl border border-slate-200 flex items-center justify-between gap-3 text-xs"
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2 mb-1">
@@ -788,8 +788,8 @@ export default function StudentStudyMaterialsTab({ student, institute }) {
       {/* 6. IN-APP PDF VIEWER MODAL                                */}
       {/* ========================================================= */}
       {pdfModal.open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/80 backdrop-blur-xs">
-          <div className="w-full max-w-5xl h-[90vh] bg-white rounded-3xl overflow-hidden shadow-2xl flex flex-col">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/80 ">
+          <div className="w-full max-w-5xl h-[90vh] bg-white rounded-xl overflow-hidden shadow-md flex flex-col">
             <div className="flex items-center justify-between px-6 py-3 border-b border-slate-200 bg-slate-50">
               <div className="flex items-center gap-2">
                 <FileText className="w-5 h-5 text-amber-600" />

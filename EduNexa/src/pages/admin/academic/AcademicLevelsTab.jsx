@@ -95,7 +95,7 @@ export default function AcademicLevelsTab({ levels, onRefresh }) {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {levels.length === 0 ? (
-          <div className="col-span-full p-8 text-center bg-white rounded-3xl border border-slate-200">
+          <div className="col-span-full p-8 text-center bg-white rounded-xl border border-slate-200">
             <Layers className="w-10 h-10 mx-auto text-slate-300 mb-2" />
             <p className="text-sm font-bold text-slate-700">No Academic Levels Configured</p>
             <p className="text-xs text-slate-400 mt-1">
@@ -113,7 +113,7 @@ export default function AcademicLevelsTab({ levels, onRefresh }) {
           levels.map((lvl) => (
             <div
               key={lvl.id}
-              className="p-6 rounded-3xl bg-white border border-slate-200/80 shadow-xs hover:shadow-sm transition-all"
+              className="p-6 rounded-xl bg-white border border-slate-200 shadow-xs hover:shadow-sm transition-all"
             >
               <div className="flex items-start justify-between">
                 <div>
@@ -153,8 +153,8 @@ export default function AcademicLevelsTab({ levels, onRefresh }) {
 
       {/* Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="w-full max-w-md bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-2xl space-y-5">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 animate-in fade-in duration-200">
+          <div className="w-full max-w-md bg-white rounded-xl border border-slate-200 p-6 sm:p-8 shadow-md space-y-5">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-black text-slate-900">
                 {editingLevel ? 'Edit Academic Level' : 'New Academic Level'}

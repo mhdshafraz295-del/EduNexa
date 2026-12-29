@@ -486,7 +486,7 @@ export default function WrittenMarkingPage() {
       {/* Toast Notification */}
       {toast.show && (
         <div
-          className={`fixed top-5 right-5 z-50 px-5 py-3.5 rounded-2xl shadow-2xl flex items-center gap-3 transition-all ${
+          className={`fixed top-5 right-5 z-50 px-5 py-3.5 rounded-2xl shadow-md flex items-center gap-3 transition-all ${
             toast.type === 'error'
               ? 'bg-rose-600 text-white'
               : toast.type === 'info'
@@ -500,7 +500,7 @@ export default function WrittenMarkingPage() {
       )}
 
       {/* Top Header & Breadcrumbs (Indigo/Violet Glass Card) */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white/80 backdrop-blur-md p-6 md:p-8 rounded-3xl border border-indigo-100/80 shadow-[0_10px_35px_rgba(79,70,229,0.06)]">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white p-6 md:p-8 rounded-xl border border-indigo-100/80 shadow-[0_10px_35px_rgba(79,70,229,0.06)]">
         <div>
           <div className="flex items-center gap-2 text-xs font-bold text-indigo-600 mb-2">
             <Link to="/admin/exams" className="hover:underline flex items-center gap-1">
@@ -550,7 +550,7 @@ export default function WrittenMarkingPage() {
           className={`px-4 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 transition ${
             activeTab === 'queue'
               ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/25 border border-indigo-600'
-              : 'bg-white/80 backdrop-blur-md text-slate-600 hover:text-slate-900 hover:bg-white border border-indigo-50 shadow-2xs'
+              : 'bg-white text-slate-600 hover:text-slate-900 hover:bg-white border border-indigo-50 shadow-2xs'
           }`}
         >
           <FileCheck className="w-4 h-4" /> Submissions Queue ({submissions.length})
@@ -561,7 +561,7 @@ export default function WrittenMarkingPage() {
           className={`px-4 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 transition ${
             activeTab === 'split_marking'
               ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/25 border border-indigo-600'
-              : 'bg-white/80 backdrop-blur-md text-slate-600 hover:text-slate-900 hover:bg-white border border-indigo-50 shadow-2xs'
+              : 'bg-white text-slate-600 hover:text-slate-900 hover:bg-white border border-indigo-50 shadow-2xs'
           }`}
         >
           <Edit3 className="w-4 h-4" /> Interactive PDF Workspace
@@ -572,7 +572,7 @@ export default function WrittenMarkingPage() {
           className={`px-4 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 transition ${
             activeTab === 'bulk_table'
               ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/25 border border-indigo-600'
-              : 'bg-white/80 backdrop-blur-md text-slate-600 hover:text-slate-900 hover:bg-white border border-indigo-50 shadow-2xs'
+              : 'bg-white text-slate-600 hover:text-slate-900 hover:bg-white border border-indigo-50 shadow-2xs'
           }`}
         >
           <FileSpreadsheet className="w-4 h-4" /> Batch Spreadsheet Entry
@@ -583,7 +583,7 @@ export default function WrittenMarkingPage() {
           className={`px-4 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 transition ${
             activeTab === 'csv_import'
               ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/25 border border-indigo-600'
-              : 'bg-white/80 backdrop-blur-md text-slate-600 hover:text-slate-900 hover:bg-white border border-indigo-50 shadow-2xs'
+              : 'bg-white text-slate-600 hover:text-slate-900 hover:bg-white border border-indigo-50 shadow-2xs'
           }`}
         >
           <Upload className="w-4 h-4" /> 2-Stage CSV Import & Export
@@ -594,7 +594,7 @@ export default function WrittenMarkingPage() {
           className={`px-4 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 transition ${
             activeTab === 'analytics'
               ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/25 border border-indigo-600'
-              : 'bg-white/80 backdrop-blur-md text-slate-600 hover:text-slate-900 hover:bg-white border border-indigo-50 shadow-2xs'
+              : 'bg-white text-slate-600 hover:text-slate-900 hover:bg-white border border-indigo-50 shadow-2xs'
           }`}
         >
           <BarChart2 className="w-4 h-4" /> Real Analytics Hub
@@ -605,7 +605,7 @@ export default function WrittenMarkingPage() {
       {activeTab === 'queue' && (
         <div className="space-y-4">
           {/* Controls Bar */}
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white/80 backdrop-blur-md p-4 rounded-2xl border border-indigo-100/80 shadow-2xs">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-indigo-100/80 shadow-2xs">
             <div className="relative w-full sm:w-80">
               <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
@@ -634,7 +634,7 @@ export default function WrittenMarkingPage() {
           </div>
 
           {/* Submissions Table */}
-          <div className="overflow-x-auto rounded-3xl border border-indigo-100/80 bg-white/80 backdrop-blur-md shadow-[0_10px_35px_rgba(79,70,229,0.05)]">
+          <div className="overflow-x-auto rounded-xl border border-indigo-100/80 bg-white shadow-[0_10px_35px_rgba(79,70,229,0.05)]">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
                 <tr className="bg-slate-900 text-white border-b border-indigo-950 uppercase tracking-wider font-bold">
@@ -790,7 +790,7 @@ export default function WrittenMarkingPage() {
       {activeTab === 'split_marking' && (
         <div className="space-y-4">
           {!selectedStudent ? (
-            <div className="bg-white/80 backdrop-blur-md p-12 text-center rounded-3xl border border-indigo-100 shadow-[0_10px_35px_rgba(79,70,229,0.06)]">
+            <div className="bg-white p-12 text-center rounded-xl border border-indigo-100 shadow-[0_10px_35px_rgba(79,70,229,0.06)]">
               <User className="w-12 h-12 text-indigo-300 mx-auto mb-3" />
               <h3 className="text-lg font-bold text-slate-900 mb-1">Select a Student to Begin Evaluation</h3>
               <p className="text-xs text-slate-500 mb-4 max-w-md mx-auto">
@@ -806,7 +806,7 @@ export default function WrittenMarkingPage() {
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
               {/* Left Column: Protected PDF Viewer (7 Cols) */}
-              <div className="lg:col-span-7 bg-white rounded-3xl border border-indigo-100 flex flex-col h-[750px] overflow-hidden shadow-[0_10px_35px_rgba(79,70,229,0.06)]">
+              <div className="lg:col-span-7 bg-white rounded-xl border border-indigo-100 flex flex-col h-[750px] overflow-hidden shadow-[0_10px_35px_rgba(79,70,229,0.06)]">
                 <div className="p-4 bg-slate-900 border-b border-indigo-950 flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <FileText className="w-4 h-4 text-[#FFD978]" />
@@ -860,7 +860,7 @@ export default function WrittenMarkingPage() {
 
               {/* Right Column: Marks & Feedback Entry Panel (5 Cols) */}
               <div className="lg:col-span-5 space-y-4">
-                <div className="bg-white/90 backdrop-blur-md p-6 md:p-7 rounded-3xl border border-indigo-100 shadow-[0_10px_35px_rgba(79,70,229,0.08)] space-y-5">
+                <div className="bg-white p-6 md:p-7 rounded-xl border border-indigo-100 shadow-[0_10px_35px_rgba(79,70,229,0.08)] space-y-5">
                   <div className="border-b border-indigo-100/80 pb-4">
                     <span className="text-[10px] uppercase tracking-wider text-indigo-600 font-black">
                       Student Evaluation Panel
@@ -988,7 +988,7 @@ export default function WrittenMarkingPage() {
       {/* TAB 3: Batch Spreadsheet Marks Entry */}
       {activeTab === 'bulk_table' && (
         <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-white/80 backdrop-blur-md p-5 rounded-2xl border border-indigo-100/80 shadow-2xs">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-indigo-100/80 shadow-2xs">
             <div>
               <h3 className="text-sm font-black text-slate-900">Batch Spreadsheet Marks Entry</h3>
               <p className="text-xs text-slate-500 mt-0.5">
@@ -1005,7 +1005,7 @@ export default function WrittenMarkingPage() {
             </button>
           </div>
 
-          <div className="overflow-x-auto rounded-3xl border border-indigo-100/80 bg-white/80 backdrop-blur-md shadow-[0_10px_35px_rgba(79,70,229,0.05)]">
+          <div className="overflow-x-auto rounded-xl border border-indigo-100/80 bg-white shadow-[0_10px_35px_rgba(79,70,229,0.05)]">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
                 <tr className="bg-slate-900 text-white border-b border-indigo-950 uppercase tracking-wider font-bold">
@@ -1081,7 +1081,7 @@ export default function WrittenMarkingPage() {
       {activeTab === 'csv_import' && (
         <div className="space-y-6">
           {/* Download CSV Template Card */}
-          <div className="bg-white/80 backdrop-blur-md p-6 md:p-7 rounded-3xl border border-indigo-100/80 shadow-[0_10px_35px_rgba(79,70,229,0.06)] flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="bg-white p-6 md:p-7 rounded-xl border border-indigo-100/80 shadow-[0_10px_35px_rgba(79,70,229,0.06)] flex flex-col sm:flex-row items-center justify-between gap-4">
             <div>
               <h3 className="text-base font-black text-slate-900">Download Pre-Formatted CSV Template</h3>
               <p className="text-xs text-slate-500 mt-1">
@@ -1104,7 +1104,7 @@ export default function WrittenMarkingPage() {
           </div>
 
           {/* Phase 1: Upload & Validate (Dry Run) */}
-          <div className="bg-white/80 backdrop-blur-md p-6 md:p-7 rounded-3xl border border-indigo-100/80 shadow-[0_10px_35px_rgba(79,70,229,0.06)] space-y-4">
+          <div className="bg-white p-6 md:p-7 rounded-xl border border-indigo-100/80 shadow-[0_10px_35px_rgba(79,70,229,0.06)] space-y-4">
             <div>
               <span className="text-[10px] uppercase tracking-wider text-indigo-600 font-black">
                 Phase 1: CSV Validation & Dry-Run Preview
@@ -1138,7 +1138,7 @@ export default function WrittenMarkingPage() {
 
           {/* Preview Results & Phase 2 Confirm Button */}
           {csvPreviewData && (
-            <div className="space-y-4 bg-white/90 backdrop-blur-md p-6 md:p-7 rounded-3xl border border-indigo-100 shadow-[0_10px_35px_rgba(79,70,229,0.08)]">
+            <div className="space-y-4 bg-white p-6 md:p-7 rounded-xl border border-indigo-100 shadow-[0_10px_35px_rgba(79,70,229,0.08)]">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-center">
                   <p className="text-xs text-slate-500 font-bold">Total Rows in File</p>
@@ -1204,7 +1204,7 @@ export default function WrittenMarkingPage() {
       {activeTab === 'analytics' && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white/80 backdrop-blur-md p-5 md:p-6 rounded-3xl border border-indigo-100/80 shadow-[0_10px_35px_rgba(79,70,229,0.06)]">
+            <div className="bg-white p-5 md:p-6 rounded-xl border border-indigo-100/80 shadow-[0_10px_35px_rgba(79,70,229,0.06)]">
               <span className="text-xs text-slate-500 font-bold">Evaluation Completion</span>
               <p className="text-2xl font-black text-slate-900 mt-1">
                 {analytics.markedCount} <span className="text-xs text-slate-400">/ {analytics.totalEnrolled}</span>
@@ -1217,7 +1217,7 @@ export default function WrittenMarkingPage() {
               </div>
             </div>
 
-            <div className="bg-white/80 backdrop-blur-md p-5 md:p-6 rounded-3xl border border-indigo-100/80 shadow-[0_10px_35px_rgba(79,70,229,0.06)]">
+            <div className="bg-white p-5 md:p-6 rounded-xl border border-indigo-100/80 shadow-[0_10px_35px_rgba(79,70,229,0.06)]">
               <span className="text-xs text-slate-500 font-bold">Class Pass Rate</span>
               <p className="text-2xl font-black text-emerald-600 mt-1">{analytics.passRate}%</p>
               <p className="text-xs text-slate-400 mt-1 font-medium">
@@ -1225,7 +1225,7 @@ export default function WrittenMarkingPage() {
               </p>
             </div>
 
-            <div className="bg-white/80 backdrop-blur-md p-5 md:p-6 rounded-3xl border border-indigo-100/80 shadow-[0_10px_35px_rgba(79,70,229,0.06)]">
+            <div className="bg-white p-5 md:p-6 rounded-xl border border-indigo-100/80 shadow-[0_10px_35px_rgba(79,70,229,0.06)]">
               <span className="text-xs text-slate-500 font-bold">Class Average Score</span>
               <p className="text-2xl font-black text-slate-900 mt-1">
                 {analytics.avgMarks} <span className="text-xs text-slate-400">/ {exam.totalMarks}</span>
@@ -1233,7 +1233,7 @@ export default function WrittenMarkingPage() {
               <p className="text-xs text-slate-400 mt-1 font-medium">Average Percentage: {analytics.avgPercentage}%</p>
             </div>
 
-            <div className="bg-white/80 backdrop-blur-md p-5 md:p-6 rounded-3xl border border-indigo-100/80 shadow-[0_10px_35px_rgba(79,70,229,0.06)]">
+            <div className="bg-white p-5 md:p-6 rounded-xl border border-indigo-100/80 shadow-[0_10px_35px_rgba(79,70,229,0.06)]">
               <span className="text-xs text-slate-500 font-bold">Score Range</span>
               <p className="text-2xl font-black text-amber-600 mt-1">
                 {analytics.highestMark} <span className="text-xs text-slate-400 font-bold">High</span>
@@ -1243,7 +1243,7 @@ export default function WrittenMarkingPage() {
           </div>
 
           {/* Grade Distribution Breakdown */}
-          <div className="bg-white/80 backdrop-blur-md p-6 md:p-7 rounded-3xl border border-indigo-100/80 shadow-[0_10px_35px_rgba(79,70,229,0.06)] space-y-4">
+          <div className="bg-white p-6 md:p-7 rounded-xl border border-indigo-100/80 shadow-[0_10px_35px_rgba(79,70,229,0.06)] space-y-4">
             <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
               <Award className="w-4 h-4 text-indigo-600" /> Real Grade Distribution
             </h3>
@@ -1267,8 +1267,8 @@ export default function WrittenMarkingPage() {
 
       {/* Audit Reason Modal (Prompted when modifying already published results) */}
       {showAuditModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
-          <div className="bg-white p-6 md:p-7 rounded-3xl border border-indigo-100 shadow-2xl max-w-md w-full space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 ">
+          <div className="bg-white p-6 md:p-7 rounded-xl border border-indigo-100 shadow-md max-w-md w-full space-y-4">
             <div className="flex items-center gap-3 text-amber-600">
               <AlertTriangle className="w-6 h-6" />
               <h3 className="text-base font-black text-slate-900">Modify Published Academic Result</h3>

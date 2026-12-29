@@ -148,7 +148,7 @@ export default function InstituteBrandingHeader({
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b-2 border-slate-900/10">
           <div className="flex items-center gap-4">
             {logo && !imgError ? (
-              <div className="w-16 h-16 rounded-2xl bg-white border border-slate-200/80 p-1 flex items-center justify-center shadow-xs shrink-0 overflow-hidden">
+              <div className="w-16 h-16 rounded-xl bg-white border border-slate-200 p-1 flex items-center justify-center shrink-0 overflow-hidden">
                 <img
                   src={logo}
                   alt={name}
@@ -157,14 +157,14 @@ export default function InstituteBrandingHeader({
                 />
               </div>
             ) : (
-              <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-slate-900 to-slate-800 text-[#FFD978] flex items-center justify-center font-black text-xl tracking-wider shadow-sm shrink-0 border border-slate-700">
+              <div className="w-16 h-16 rounded-xl bg-slate-900 text-[#FFD978] flex items-center justify-center font-semibold text-xl tracking-wider shrink-0 border border-slate-800">
                 {initials}
               </div>
             )}
 
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-xl font-black text-slate-900 tracking-tight">{name}</h2>
+                <h2 className="text-xl font-semibold text-slate-900 tracking-tight">{name}</h2>
                 <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
                   {code}
                 </span>
@@ -201,8 +201,8 @@ export default function InstituteBrandingHeader({
 
           {showPlatformBadge && (
             <div className="sm:text-right shrink-0">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 border border-slate-200/80 text-[10px] font-semibold text-slate-600">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#E6BC50]" />
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200 text-[11px] font-medium text-slate-600">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
                 <span>Powered by EduNexa SaaS</span>
               </div>
             </div>
@@ -211,7 +211,7 @@ export default function InstituteBrandingHeader({
 
         {/* Dynamic Document Signatures & Official Stamp Section */}
         {showSignatures && (
-          <div className="pt-6 mt-6 border-t border-slate-200/80 flex flex-col sm:flex-row items-end justify-between gap-6 text-xs">
+          <div className="pt-6 mt-6 border-t border-slate-200 flex flex-col sm:flex-row items-end justify-between gap-6 text-xs">
             {/* Institute Official Stamp Block */}
             <div className="flex flex-col items-center sm:items-start">
               <div className="w-24 h-24 rounded-full border-2 border-dashed border-slate-300 p-1 flex items-center justify-center overflow-hidden bg-slate-50/50">
@@ -274,8 +274,8 @@ export default function InstituteBrandingHeader({
   // -------------------------------------------------------------
   if (variant === 'card') {
     return (
-      <div className={`p-3.5 bg-slate-50/90 rounded-2xl border border-slate-200/80 flex items-center gap-3 shadow-2xs ${className}`}>
-        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-slate-900 to-slate-800 text-[#FFD978] border border-slate-700 flex items-center justify-center font-bold text-xs shadow-xs shrink-0 overflow-hidden">
+      <div className={`p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center gap-3 ${className}`}>
+        <div className="w-9 h-9 rounded-lg bg-slate-900 text-[#FFD978] border border-slate-800 flex items-center justify-center font-semibold text-xs shrink-0 overflow-hidden">
           {logo && !imgError ? (
             <img
               src={logo}
@@ -288,8 +288,8 @@ export default function InstituteBrandingHeader({
           )}
         </div>
         <div className="flex-1 min-w-0">
-          <p className="text-xs font-black text-slate-900 truncate">{name}</p>
-          <p className="text-[10px] font-mono font-bold text-slate-500 mt-0.5">
+          <p className="text-xs font-semibold text-slate-900 truncate">{name}</p>
+          <p className="text-[10px] font-mono font-medium text-slate-500 mt-0.5">
             CODE: {code}
           </p>
         </div>
@@ -303,7 +303,7 @@ export default function InstituteBrandingHeader({
   return (
     <div className={`flex items-center gap-3 ${className}`}>
       {logo && !imgError ? (
-        <div className="w-9 h-9 rounded-xl bg-white border border-slate-200/80 p-0.5 flex items-center justify-center shadow-2xs shrink-0 overflow-hidden">
+        <div className="w-9 h-9 rounded-lg bg-white border border-slate-200 p-0.5 flex items-center justify-center shrink-0 overflow-hidden">
           <img
             src={logo}
             alt={name}
@@ -312,7 +312,7 @@ export default function InstituteBrandingHeader({
           />
         </div>
       ) : (
-        <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-slate-900 to-slate-800 text-[#FFD978] border border-slate-700 flex items-center justify-center font-black text-xs shadow-2xs shrink-0">
+        <div className="w-9 h-9 rounded-lg bg-slate-900 text-[#FFD978] border border-slate-800 flex items-center justify-center font-semibold text-xs shrink-0">
           {initials}
         </div>
       )}

@@ -240,7 +240,7 @@ export default function TimetablePage() {
       </div>
 
       {/* Filters Bar */}
-      <div className="p-4 rounded-3xl bg-white border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
           <select
             value={selectedYearId}
@@ -336,7 +336,7 @@ export default function TimetablePage() {
                 </div>
 
                 {daySessions.length === 0 ? (
-                  <div className="p-6 rounded-3xl bg-white border border-dashed border-slate-200 text-center text-xs text-slate-400">
+                  <div className="p-6 rounded-xl bg-white border border-dashed border-slate-200 text-center text-xs text-slate-400">
                     No classes scheduled for {day.toLowerCase()}.
                   </div>
                 ) : (
@@ -344,7 +344,7 @@ export default function TimetablePage() {
                     {daySessions.map((sess) => (
                       <div
                         key={sess.id}
-                        className="p-5 rounded-3xl bg-white border border-slate-200/80 shadow-xs hover:shadow-sm transition-all space-y-3 relative group"
+                        className="p-5 rounded-xl bg-white border border-slate-200 shadow-xs hover:shadow-sm transition-all space-y-3 relative group"
                       >
                         <div className="flex items-start justify-between">
                           <div className="flex items-center gap-2">
@@ -434,8 +434,8 @@ export default function TimetablePage() {
 
       {/* Add / Edit Timetable Session Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="w-full max-w-lg bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 animate-in fade-in duration-200">
+          <div className="w-full max-w-lg bg-white rounded-xl border border-slate-200 p-6 sm:p-8 shadow-md space-y-5 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-black text-slate-900">
                 {editingSession ? 'Edit Timetable Session' : 'New Timetable Session'}

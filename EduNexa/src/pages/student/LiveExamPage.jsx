@@ -708,7 +708,7 @@ export default function LiveExamPage() {
   if (error && !examData && !preExamData) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-        <div className="max-w-md w-full bg-white rounded-3xl p-8 border border-slate-200 shadow-xl text-center">
+        <div className="max-w-md w-full bg-white rounded-xl p-8 border border-slate-200 shadow-md text-center">
           <div className="w-14 h-14 rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center mx-auto mb-4">
             <AlertCircle className="w-7 h-7" />
           </div>
@@ -733,8 +733,8 @@ export default function LiveExamPage() {
 
     return (
       <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-slate-50 flex items-center justify-center p-4">
-        <div className="max-w-lg w-full min-w-0 bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-2xl text-center animate-in fade-in zoom-in-95 duration-300">
-          <div className={`w-16 h-16 rounded-3xl flex items-center justify-center mx-auto mb-5 shadow-inner ${
+        <div className="max-w-lg w-full min-w-0 bg-white rounded-xl p-6 sm:p-8 border border-slate-200 shadow-md text-center animate-in fade-in zoom-in-95 duration-300">
+          <div className={`w-16 h-16 rounded-xl flex items-center justify-center mx-auto mb-5 shadow-inner ${
             isPendingRelease ? 'bg-slate-900 text-[#FFD978]' : (isPassed ? 'bg-emerald-50 text-emerald-600 border border-emerald-200' : 'bg-rose-50 text-rose-600 border border-rose-200')
           }`}>
             {isPendingRelease ? (
@@ -770,22 +770,22 @@ export default function LiveExamPage() {
               )}
             </div>
           ) : !isPendingRelease ? (
-            <div className="bg-slate-50 rounded-2xl p-6 border border-slate-200/80 mb-6 space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-200/80 pb-3">
+            <div className="bg-slate-50 rounded-2xl p-6 border border-slate-200 mb-6 space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-200 pb-3">
                 <span className="text-xs font-semibold text-slate-500">Your Score</span>
                 <span className="text-xl font-black text-slate-900">
                   {resultData.score} / {resultData.totalMarks}
                 </span>
               </div>
 
-              <div className="flex items-center justify-between border-b border-slate-200/80 pb-3">
+              <div className="flex items-center justify-between border-b border-slate-200 pb-3">
                 <span className="text-xs font-semibold text-slate-500">Percentage</span>
                 <span className="text-base font-black text-slate-800">
                   {resultData.percentage}%
                 </span>
               </div>
 
-              <div className="flex items-center justify-between border-b border-slate-200/80 pb-3">
+              <div className="flex items-center justify-between border-b border-slate-200 pb-3">
                 <span className="text-xs font-semibold text-slate-500">Passing Requirement</span>
                 <span className="text-xs font-bold text-slate-700">
                   {resultData.passingMarks} {resultData.passMarkType === 'PERCENTAGE' ? '%' : 'Marks'}
@@ -826,7 +826,7 @@ export default function LiveExamPage() {
 
     return (
       <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-slate-50/80 flex flex-col justify-center py-8 sm:py-10 px-3 sm:px-6 lg:px-8">
-        <div className="max-w-2xl w-full min-w-0 mx-auto bg-white rounded-3xl border border-slate-200/80 shadow-xl overflow-hidden">
+        <div className="max-w-2xl w-full min-w-0 mx-auto bg-white rounded-xl border border-slate-200 shadow-md overflow-hidden">
           {/* Header Banner */}
           <div className="bg-slate-900 px-4 sm:px-8 py-5 sm:py-6 text-white flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -855,23 +855,23 @@ export default function LiveExamPage() {
 
             {/* Exam Quick Specs Grid */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/70 min-w-0">
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 min-w-0">
                 <p className="text-[10px] uppercase font-bold text-slate-400">Subject</p>
                 <p className="text-xs font-bold text-slate-900 truncate">{preExamData.subject?.name || 'Subject'}</p>
               </div>
-              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/70 min-w-0">
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 min-w-0">
                 <p className="text-[10px] uppercase font-bold text-slate-400">Class / Batch</p>
                 <p className="text-xs font-bold text-slate-900 truncate">
                   {preExamData.class?.name} {preExamData.class?.section || ''}
                 </p>
               </div>
-              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/70 min-w-0">
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 min-w-0">
                 <p className="text-[10px] uppercase font-bold text-slate-400">Exam Type</p>
                 <p className="text-xs font-bold text-slate-900 break-words">
                   {isWritten ? 'WRITTEN (Upload)' : 'MCQ (Live)'}
                 </p>
               </div>
-              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/70 min-w-0">
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 min-w-0">
                 <p className="text-[10px] uppercase font-bold text-slate-400">Total Marks</p>
                 <p className="text-xs font-bold text-slate-900">{preExamData.totalMarks} Marks</p>
               </div>
@@ -957,7 +957,7 @@ export default function LiveExamPage() {
         )}
 
         {/* Sticky Top Header */}
-        <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-2xs px-4 sm:px-8 py-3 flex items-center justify-between">
+        <header className="sticky top-0 z-40 bg-white border-b border-slate-200 shadow-2xs px-4 sm:px-8 py-3 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 rounded-xl bg-slate-900 text-[#FFD978] flex items-center justify-center font-bold text-xs shrink-0">
               <FileText className="w-4 h-4" />
@@ -1024,7 +1024,7 @@ export default function LiveExamPage() {
 
           {/* Timeout Alert Banner */}
           {isTimedOut && (
-            <div className="p-5 rounded-3xl bg-amber-50 border border-amber-200 text-amber-900 flex items-center gap-3">
+            <div className="p-5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 flex items-center gap-3">
               <Lock className="w-5 h-5 text-amber-600 shrink-0" />
               <div className="text-xs">
                 <p className="font-bold text-sm">Examination Time Has Expired</p>
@@ -1036,7 +1036,7 @@ export default function LiveExamPage() {
           )}
 
           {/* SECTION 1: Question Paper / Instructions */}
-          <div className="bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 shadow-xs space-y-4">
+          <div className="bg-white rounded-xl border border-slate-200 p-6 sm:p-8 shadow-xs space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">
                 <span className="px-3 py-1 rounded-xl bg-slate-900 text-[#FFD978] font-bold text-xs">
@@ -1049,7 +1049,7 @@ export default function LiveExamPage() {
             </div>
 
             {examData?.exam?.instructions && (
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs text-slate-700 leading-relaxed whitespace-pre-line font-medium">
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-700 leading-relaxed whitespace-pre-line font-medium">
                 {examData.exam.instructions}
               </div>
             )}
@@ -1061,7 +1061,7 @@ export default function LiveExamPage() {
                 </h4>
                 <div className="space-y-3">
                   {questions.map((q, idx) => (
-                    <div key={q.id || idx} className="p-4 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-2">
+                    <div key={q.id || idx} className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
                       <div className="flex items-center justify-between">
                         <span className="font-bold text-xs text-slate-900">
                           Question {idx + 1}
@@ -1087,7 +1087,7 @@ export default function LiveExamPage() {
 
           {/* SECTION 2: Staged Answer Paper Status (If uploaded) */}
           {stagedSubmission?.hasStagedAnswer && (
-            <div className="bg-emerald-50/70 border-2 border-emerald-300 rounded-3xl p-6 sm:p-8 shadow-xs space-y-4">
+            <div className="bg-emerald-50/70 border-2 border-emerald-300 rounded-xl p-6 sm:p-8 shadow-xs space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-emerald-200/80 pb-3">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-2xl bg-emerald-600 text-white flex items-center justify-center font-bold shrink-0">
@@ -1152,7 +1152,7 @@ export default function LiveExamPage() {
 
           {/* SECTION 3: Answer Upload & Multi-Page Workspace */}
           {!isTimedOut && (
-            <div className="bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 shadow-xs space-y-6">
+            <div className="bg-white rounded-xl border border-slate-200 p-6 sm:p-8 shadow-xs space-y-6">
               <div>
                 <h3 className="text-base font-black text-slate-900">
                   {stagedSubmission?.hasStagedAnswer ? 'Replace Your Answer Paper' : 'Upload Your Answer Paper'}
@@ -1338,8 +1338,8 @@ export default function LiveExamPage() {
 
         {/* Real In-App Camera Capture Modal */}
         {cameraModalOpen && (
-          <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex flex-col items-center justify-center p-3 sm:p-4">
-            <div className="w-full max-w-2xl bg-white rounded-3xl overflow-hidden shadow-2xl border border-slate-200 flex flex-col max-h-[95vh] animate-in fade-in zoom-in-95 duration-200">
+          <div className="fixed inset-0 z-50 bg-slate-950/90 flex flex-col items-center justify-center p-3 sm:p-4">
+            <div className="w-full max-w-2xl bg-white rounded-xl overflow-hidden shadow-md border border-slate-200 flex flex-col max-h-[95vh] animate-in fade-in zoom-in-95 duration-200">
               {/* Header */}
               <div className="bg-slate-900 px-5 py-4 text-white flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
@@ -1408,7 +1408,7 @@ export default function LiveExamPage() {
                       alt="Captured Answer Sheet"
                       className="w-full h-full object-contain"
                     />
-                    <div className="absolute top-3 left-3 bg-slate-900/80 backdrop-blur-sm text-[#FFD978] px-3 py-1 rounded-xl text-xs font-bold flex items-center gap-1.5">
+                    <div className="absolute top-3 left-3 bg-slate-900/80 text-[#FFD978] px-3 py-1 rounded-xl text-xs font-bold flex items-center gap-1.5">
                       <Check className="w-3.5 h-3.5" />
                       <span>Photo Captured — Ready for Review</span>
                     </div>
@@ -1436,7 +1436,7 @@ export default function LiveExamPage() {
                       <button
                         type="button"
                         onClick={switchCamera}
-                        className="absolute top-3 right-3 p-2.5 rounded-2xl bg-slate-900/70 hover:bg-slate-900 text-white backdrop-blur-md transition shadow-md flex items-center gap-1.5 text-xs font-bold cursor-pointer z-10"
+                        className="absolute top-3 right-3 p-2.5 rounded-2xl bg-slate-900/70 hover:bg-slate-900 text-white transition shadow-md flex items-center gap-1.5 text-xs font-bold cursor-pointer z-10"
                         title="Switch Camera (Front / Rear)"
                       >
                         <RefreshCw className="w-4 h-4 text-[#FFD978]" />
@@ -1447,7 +1447,7 @@ export default function LiveExamPage() {
                     {/* Document alignment overlay hint */}
                     {!cameraStarting && !cameraError && (
                       <div className="absolute inset-6 sm:inset-10 border-2 border-white/40 rounded-2xl pointer-events-none flex items-center justify-center">
-                        <span className="text-[11px] font-bold text-white/80 bg-black/50 px-3 py-1 rounded-full backdrop-blur-xs">
+                        <span className="text-[11px] font-bold text-white/80 bg-black/50 px-3 py-1 rounded-full ">
                           Align full answer sheet inside frame
                         </span>
                       </div>
@@ -1494,7 +1494,7 @@ export default function LiveExamPage() {
                       type="button"
                       disabled={cameraStarting || Boolean(cameraError)}
                       onClick={capturePhoto}
-                      className="px-7 py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-black text-xs shadow-lg transition flex items-center gap-2.5 disabled:opacity-40 disabled:cursor-not-allowed group cursor-pointer"
+                      className="px-7 py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-black text-xs shadow-sm transition flex items-center gap-2.5 disabled:opacity-40 disabled:cursor-not-allowed group cursor-pointer"
                     >
                       <div className="w-3.5 h-3.5 rounded-full bg-[#FFD978] group-hover:scale-110 transition-transform" />
                       <span>Capture Photo</span>
@@ -1508,8 +1508,8 @@ export default function LiveExamPage() {
 
         {/* Large Page Lightbox Modal */}
         {previewModalPage && (
-          <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex flex-col items-center justify-center p-4">
-            <div className="w-full max-w-3xl bg-slate-900 rounded-3xl overflow-hidden border border-slate-800 flex flex-col max-h-[90vh]">
+          <div className="fixed inset-0 z-50 bg-slate-950/90 flex flex-col items-center justify-center p-4">
+            <div className="w-full max-w-3xl bg-slate-900 rounded-xl overflow-hidden border border-slate-800 flex flex-col max-h-[90vh]">
               <div className="p-4 border-b border-slate-800 flex items-center justify-between text-white">
                 <span className="font-bold text-xs text-[#FFD978]">
                   Enlarged Preview — Page {previewModalPage.index + 1}
@@ -1525,7 +1525,7 @@ export default function LiveExamPage() {
                 <img
                   src={previewModalPage.previewUrl}
                   alt={`Page ${previewModalPage.index + 1}`}
-                  className="max-w-full max-h-[70vh] object-contain rounded-xl shadow-2xl"
+                  className="max-w-full max-h-[70vh] object-contain rounded-xl shadow-md"
                 />
               </div>
             </div>
@@ -1534,8 +1534,8 @@ export default function LiveExamPage() {
 
         {/* Staged Answer Protected PDF Viewer Modal */}
         {stagedPdfBlobUrl && (
-          <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex flex-col items-center justify-center p-4">
-            <div className="w-full max-w-4xl h-[85vh] bg-slate-900 rounded-3xl overflow-hidden border border-slate-800 flex flex-col">
+          <div className="fixed inset-0 z-50 bg-slate-950/90 flex flex-col items-center justify-center p-4">
+            <div className="w-full max-w-4xl h-[85vh] bg-slate-900 rounded-xl overflow-hidden border border-slate-800 flex flex-col">
               <div className="p-4 border-b border-slate-800 flex items-center justify-between text-white">
                 <div className="flex items-center gap-2">
                   <FileText className="w-4 h-4 text-[#FFD978]" />
@@ -1566,8 +1566,8 @@ export default function LiveExamPage() {
 
         {/* Final Submission Confirmation Modal */}
         {showSubmitConfirm && (
-          <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="bg-white w-full max-w-md rounded-3xl p-6 sm:p-8 shadow-2xl border border-slate-100 text-center animate-in fade-in zoom-in-95 duration-200">
+          <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/70 flex items-center justify-center p-4">
+            <div className="bg-white w-full max-w-md rounded-xl p-6 sm:p-8 shadow-md border border-slate-100 text-center animate-in fade-in zoom-in-95 duration-200">
               <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-600 border border-emerald-200 flex items-center justify-center mx-auto mb-4">
                 <CheckCircle2 className="w-7 h-7" />
               </div>
@@ -1630,7 +1630,7 @@ export default function LiveExamPage() {
       )}
 
       {/* Sticky Top Assessment Header */}
-      <header className="sticky top-0 z-40 w-full bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-2xs px-3 sm:px-8 py-3 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+      <header className="sticky top-0 z-40 w-full bg-white border-b border-slate-200 shadow-2xs px-3 sm:px-8 py-3 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
         <div className="flex items-center gap-3 min-w-0 flex-1">
           <div className="w-8 h-8 rounded-xl bg-slate-900 text-[#FFD978] flex items-center justify-center font-bold text-xs shrink-0">
             {examData?.exam?.institute?.logo ? (
@@ -1678,7 +1678,7 @@ export default function LiveExamPage() {
           )}
 
           {currentQ ? (
-            <div className="w-full max-w-full min-w-0 overflow-hidden bg-white rounded-3xl border border-slate-200/80 p-4 sm:p-8 shadow-xs space-y-6">
+            <div className="w-full max-w-full min-w-0 overflow-hidden bg-white rounded-xl border border-slate-200 p-4 sm:p-8 shadow-xs space-y-6">
               {/* Question Header & Meta */}
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
                 <div className="flex flex-wrap items-center gap-2 min-w-0">
@@ -1736,7 +1736,7 @@ export default function LiveExamPage() {
                       className={`w-full max-w-full min-w-0 flex items-start gap-3 p-3 sm:p-4 text-left rounded-2xl border-2 transition-all cursor-pointer select-none ${
                         isSelected
                           ? 'border-slate-900 bg-slate-900/5 shadow-xs'
-                          : 'border-slate-200/80 hover:border-slate-300 hover:bg-slate-50/60 bg-white'
+                          : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50/60 bg-white'
                       }`}
                     >
                       <input
@@ -1798,7 +1798,7 @@ export default function LiveExamPage() {
               </div>
             </div>
           ) : (
-            <div className="w-full bg-white rounded-3xl p-8 sm:p-12 text-center border border-slate-200">
+            <div className="w-full bg-white rounded-xl p-8 sm:p-12 text-center border border-slate-200">
               <p className="text-xs text-slate-400">No questions found in this assessment.</p>
             </div>
           )}
@@ -1806,7 +1806,7 @@ export default function LiveExamPage() {
 
         {/* Right Column: Question Palette Navigation */}
         <div className={`lg:col-span-1 min-w-0 w-full max-w-full ${paletteOpen ? 'block' : 'hidden lg:block'}`}>
-          <div className="w-full max-w-full bg-white rounded-3xl border border-slate-200/80 p-4 sm:p-5 shadow-xs space-y-5 lg:sticky lg:top-20">
+          <div className="w-full max-w-full bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-5 lg:sticky lg:top-20">
             <div>
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
                 Question Palette
@@ -1876,8 +1876,8 @@ export default function LiveExamPage() {
 
       {/* Submit Confirmation Modal */}
       {showSubmitConfirm && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-md min-w-0 rounded-3xl p-6 sm:p-8 shadow-2xl border border-slate-100 text-center animate-in fade-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/70 flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-md min-w-0 rounded-xl p-6 sm:p-8 shadow-md border border-slate-100 text-center animate-in fade-in zoom-in-95 duration-200">
             <div className={`w-14 h-14 rounded-2xl flex items-center justify-center mx-auto mb-4 ${
               unansweredCount > 0 ? 'bg-amber-50 text-amber-600 border border-amber-200' : 'bg-emerald-50 text-emerald-600 border border-emerald-200'
             }`}>

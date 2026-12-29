@@ -12,7 +12,7 @@ import {
 const CustomAreaTooltip = ({ active, payload, label, unit = '' }) => {
   if (active && payload && payload.length) {
     return (
-      <div className="bg-slate-900/90 backdrop-blur-md text-white text-xs px-3 py-2 rounded-xl shadow-lg border border-slate-800">
+      <div className="bg-slate-900/90 text-white text-xs px-3 py-2 rounded-xl shadow-sm border border-slate-800">
         <p className="font-semibold text-slate-300">{label}</p>
         {payload.map((p, idx) => (
           <p key={idx} className="text-[#FFD978] font-black text-sm mt-0.5">

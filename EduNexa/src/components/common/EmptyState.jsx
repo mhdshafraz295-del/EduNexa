@@ -8,16 +8,16 @@ export default function EmptyState({
   className = '',
 }) {
   return (
-    <div className={`p-8 md:p-12 text-center glass-card border border-dashed border-slate-200 flex flex-col items-center justify-center ${className}`}>
+    <div className={`p-8 md:p-12 text-center bg-white rounded-xl border border-dashed border-slate-200 flex flex-col items-center justify-center ${className}`}>
       {Icon && (
-        <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mb-3.5 shadow-xs">
-          <Icon className="w-6 h-6" />
+        <div className="w-11 h-11 rounded-lg bg-slate-50 border border-slate-200 text-slate-400 flex items-center justify-center mb-3.5">
+          <Icon className="w-5 h-5" />
         </div>
       )}
-      <h4 className="text-base font-bold text-slate-800 tracking-tight">
+      <h4 className="text-base font-semibold text-slate-900 tracking-tight">
         {title}
       </h4>
-      <p className="text-xs md:text-sm text-slate-500 max-w-md mt-1 leading-relaxed">
+      <p className="text-sm text-slate-500 max-w-md mt-1 leading-relaxed">
         {description}
       </p>
       {action && <div className="mt-5">{action}</div>}
