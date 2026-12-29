@@ -1178,6 +1178,83 @@ export const addExamQuestion = async (req, res) => {
 
 /**
  * -------------------------------------------------------------
+ * 8B. Question Builder: Bulk Import MCQ Questions
+ * -------------------------------------------------------------
+ */
+export const bulkAddExamQuestions = async (req, res) => {
+  try {
+    const instituteId = req.instituteId;
+    const examId = parseInt(req.params.id, 10);
+    const { questions } = req.body;
+
+    if (!Array.isArray(questions) || questions.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Provide a non-empty array of questions to import.',
+      });
+    }
+
+    const exam = await prisma.exam.findFirst({
+      where: { id: examId, instituteId },
+    });
+
+    if (!exam) {
+      return res.status(404).json({ success: false, message: 'Exam not found.' });
+    }
+
+    const existingCount = await prisma.examQuestion.count({ where: { examId } });
+    const rowsToCreate = [];
+
+    for (let i = 0; i < questions.length; i++) {
+      const q = questions[i];
+      const qText = String(q?.question || '').trim();
+      const rawOpts = Array.isArray(q?.options) ? q.options : [];
+      const validOpts = rawOpts
+        .map((o, idx) => ({
+          id: typeof o === 'object' ? String(o.id || o.key || String.fromCharCode(65 + idx)).toUpperCase() : String.fromCharCode(65 + idx),
+          text: String(typeof o === 'object' ? o.text || '' : o || '').trim(),
+        }))
+        .filter((o) => o.text.length > 0);
+
+      if (!qText || validOpts.length < 2) continue;
+
+      const correct = String(q?.correctAnswer || 'A').trim().toUpperCase();
+      const marks = parseFloat(q?.marks) > 0 ? parseFloat(q.marks) : 1;
+
+      rowsToCreate.push({
+        examId,
+        question: qText,
+        options: validOpts,
+        correctAnswer: correct,
+        marks,
+        explanation: q?.explanation ? String(q.explanation).trim() : null,
+        displayOrder: existingCount + rowsToCreate.length + 1,
+        questionType: 'MCQ_SINGLE',
+      });
+    }
+
+    if (rowsToCreate.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'No valid MCQ questions found in import payload (each needs question text and at least 2 options).',
+      });
+    }
+
+    await prisma.examQuestion.createMany({ data: rowsToCreate });
+
+    res.status(201).json({
+      success: true,
+      message: `${rowsToCreate.length} MCQ question${rowsToCreate.length === 1 ? '' : 's'} imported successfully.`,
+      data: { importedCount: rowsToCreate.length },
+    });
+  } catch (error) {
+    console.error('Error bulk importing exam questions:', error);
+    res.status(500).json({ success: false, message: 'Failed to bulk import questions.' });
+  }
+};
+
+/**
+ * -------------------------------------------------------------
  * 9. Question Builder: Update Question
  * -------------------------------------------------------------
  */
@@ -1880,7 +1957,9 @@ export const submitStudentExam = async (req, res) => {
 
     const now = new Date();
     const isTimeout = attempt.serverDeadline && now > new Date(attempt.serverDeadline);
-    const finalStatus = isTimeout ? 'AUTO_SUBMITTED' : 'SUBMITTED';
+    const tabSwitchCount = Math.max(0, parseInt(req.body?.tabSwitchCount, 10) || 0);
+    const isTabSwitchAuto = req.body?.autoSubmittedReason === 'TAB_SWITCH_LIMIT';
+    const finalStatus = isTimeout || isTabSwitchAuto ? 'AUTO_SUBMITTED' : 'SUBMITTED';
 
     // Grade all saved answers against server-side true correct answers
     const savedAnswers = await prisma.examAnswer.findMany({
@@ -1918,6 +1997,11 @@ export const submitStudentExam = async (req, res) => {
       isPassed = totalScore >= (exam.passingMarks || 0);
     }
 
+    const proctoringTag =
+      tabSwitchCount > 0 || isTabSwitchAuto
+        ? `[PROCTORING:TAB_SWITCHES=${tabSwitchCount}${isTabSwitchAuto ? ';AUTO_SUBMIT=1' : ''}]`
+        : null;
+
     const finalizedAttempt = await prisma.examAttempt.update({
       where: { id: attempt.id },
       data: {
@@ -1926,6 +2010,7 @@ export const submitStudentExam = async (req, res) => {
         score: totalScore,
         percentage: Math.round(percentage * 100) / 100,
         isPassed,
+        ...(proctoringTag ? { teacherFeedback: proctoringTag } : {}),
       },
     });
 
@@ -2090,7 +2175,16 @@ export const getExamAttempts = async (req, res) => {
       }
     }
 
-    res.json({ success: true, data: attempts });
+    const enrichedAttempts = attempts.map((att) => {
+      const match = att.teacherFeedback?.match(/\[PROCTORING:TAB_SWITCHES=(\d+)/);
+      const tabSwitches = match ? parseInt(match[1], 10) : 0;
+      return {
+        ...att,
+        tabSwitches,
+      };
+    });
+
+    res.json({ success: true, data: enrichedAttempts });
   } catch (error) {
     console.error('Error fetching exam attempts:', error);
     res.status(500).json({ success: false, message: 'Failed to fetch attempts.' });
@@ -2107,21 +2201,40 @@ export const getExamAnalytics = async (req, res) => {
     const instituteId = req.instituteId;
     const examId = parseInt(req.params.id);
 
-    const exam = await prisma.exam.findFirst({
-      where: { id: examId, instituteId },
-      include: {
-        class: {
-          include: {
-            studentEnrollments: {
-              where: { status: 'ACTIVE' },
-              include: { student: true },
+    const [exam, institute] = await Promise.all([
+      prisma.exam.findFirst({
+        where: { id: examId, instituteId },
+        include: {
+          class: {
+            include: {
+              studentEnrollments: {
+                where: { status: 'ACTIVE' },
+                include: { student: true },
+              },
             },
           },
+          subject: { select: { id: true, name: true, code: true } },
+          academicYear: { select: { id: true, name: true } },
+          attempts: {
+            include: {
+              student: {
+                select: {
+                  id: true,
+                  name: true,
+                  admissionNumber: true,
+                  rollNo: true,
+                },
+              },
+            },
+          },
+          results: true,
         },
-        attempts: true,
-        results: true,
-      },
-    });
+      }),
+      prisma.institute.findUnique({
+        where: { id: instituteId },
+        select: { id: true, name: true, logo: true, updatedAt: true },
+      }),
+    ]);
 
     if (!exam) {
       return res.status(404).json({ success: false, message: 'Exam not found.' });
@@ -2157,9 +2270,52 @@ export const getExamAnalytics = async (req, res) => {
       else distribution[3].count++;
     }
 
+    const leaderboard = [...exam.attempts]
+      .map((att) => {
+        const match = att.teacherFeedback?.match(/\[PROCTORING:TAB_SWITCHES=(\d+)/);
+        const tabSwitches = match ? parseInt(match[1], 10) : 0;
+        return {
+          id: att.id,
+          studentId: att.studentId,
+          studentName: att.student?.name || 'Student',
+          rollNo: att.student?.rollNo || att.student?.admissionNumber || 'N/A',
+          score: att.score,
+          percentage:
+            att.percentage !== null && att.percentage !== undefined
+              ? att.percentage
+              : att.score !== null && exam.totalMarks > 0
+              ? Math.round((att.score / exam.totalMarks) * 10000) / 100
+              : null,
+          isPassed: att.isPassed,
+          status: att.status,
+          startedAt: att.startedAt,
+          submittedAt: att.submittedAt,
+          tabSwitches,
+        };
+      })
+      .sort((a, b) => {
+        const scoreDiff = (b.score ?? -1) - (a.score ?? -1);
+        if (scoreDiff !== 0) return scoreDiff;
+        const aTime = a.submittedAt ? new Date(a.submittedAt).getTime() : Infinity;
+        const bTime = b.submittedAt ? new Date(b.submittedAt).getTime() : Infinity;
+        return aTime - bTime;
+      })
+      .map((entry, idx) => ({
+        rank: entry.score !== null ? idx + 1 : null,
+        ...entry,
+      }));
+
     res.json({
       success: true,
       data: {
+        institute: institute || null,
+        examTitle: exam.title,
+        className: exam.class
+          ? `${exam.class.name}${exam.class.section ? ` (${exam.class.section})` : ''}`
+          : '',
+        subjectName: exam.subject?.name || '',
+        academicYearName: exam.academicYear?.name || null,
+        totalMarks: exam.totalMarks,
         totalEligible,
         totalAttempted,
         notAttempted,
@@ -2170,6 +2326,7 @@ export const getExamAnalytics = async (req, res) => {
         failCount,
         passRate,
         distribution,
+        leaderboard,
       },
     });
   } catch (error) {

@@ -235,7 +235,7 @@ export default function InstituteLayout() {
       <main className="flex-1 min-w-0 h-full flex flex-col overflow-y-auto overflow-x-hidden bg-[#F8F7F4]">
         {/* Expiry Warning Banner (7 days or less remaining) */}
         {isExpiringSoon() && user?.role === 'ADMIN' && (
-          <div className="bg-amber-50 border-b border-amber-200 text-amber-950 px-6 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs font-medium">
+          <div className="shrink-0 bg-amber-50 border-b border-amber-200 text-amber-950 px-6 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs font-medium">
             <div className="flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
               <span>
@@ -253,7 +253,7 @@ export default function InstituteLayout() {
         )}
 
         {/* Sticky Desktop Header */}
-        <header className="hidden md:flex items-center justify-between px-8 h-16 bg-white border-b border-slate-200 sticky top-0 z-30">
+        <header className="hidden md:flex shrink-0 items-center justify-between px-8 h-16 bg-white border-b border-slate-200 sticky top-0 z-30">
           <div className="flex items-center gap-3 min-w-0">
             <div className="min-w-0">
               <h1 className="text-sm font-semibold text-slate-900 tracking-tight truncate">{institute?.name}</h1>

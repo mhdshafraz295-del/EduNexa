@@ -13,6 +13,7 @@ import {
   publishExam,
   closeExam,
   addExamQuestion,
+  bulkAddExamQuestions,
   updateExamQuestion,
   deleteExamQuestion,
   getStudentExams,
@@ -93,6 +94,7 @@ router.patch('/:id/close', requireAdminOrTeacher, closeExam);
 
 // Question Builder
 router.post('/:id/questions', requireAdminOrTeacher, addExamQuestion);
+router.post('/:id/questions/bulk', requireAdminOrTeacher, bulkAddExamQuestions);
 router.put('/:id/questions/:questionId', requireAdminOrTeacher, updateExamQuestion);
 router.delete('/:id/questions/:questionId', requireAdminOrTeacher, deleteExamQuestion);
 

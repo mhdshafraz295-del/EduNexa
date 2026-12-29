@@ -50,6 +50,9 @@ export default function LiveExamPage() {
   const [saveStatus, setSaveStatus] = useState({}); // { [qId]: 'saving' | 'saved' | 'error' }
   const [submitting, setSubmitting] = useState(false);
   const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
+  const [tabSwitchCount, setTabSwitchCount] = useState(0);
+  const [tabSwitchWarning, setTabSwitchWarning] = useState('');
+  const tabSwitchCountRef = useRef(0);
   const [resultData, setResultData] = useState(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
@@ -123,6 +126,13 @@ export default function LiveExamPage() {
     };
   }, [stopCameraStream]);
 
+  // Parse tab-switch warning limit from exam instructions tag: [TAB_SWITCH_LIMIT:N]
+  const tabSwitchLimit = (() => {
+    const raw = examData?.exam?.instructions || preExamData?.instructions || '';
+    const match = raw.match(/\[TAB_SWITCH_LIMIT:(\d+)\]/);
+    return match ? parseInt(match[1], 10) : 0;
+  })();
+
   // Anti-accident navigation protection during active examination
   useEffect(() => {
     const handleBeforeUnload = (e) => {
@@ -135,6 +145,39 @@ export default function LiveExamPage() {
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [examStarted, resultData, submitting]);
+
+  // Proctoring: track tab switches & auto-submit when configured limit is reached
+  useEffect(() => {
+    if (!examStarted || resultData || submitting) return;
+    const isWrittenExam = (examData?.exam?.examType || preExamData?.examType) === 'WRITTEN';
+    if (isWrittenExam) return;
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        const nextCount = tabSwitchCountRef.current + 1;
+        tabSwitchCountRef.current = nextCount;
+        setTabSwitchCount(nextCount);
+
+        if (tabSwitchLimit > 0 && nextCount >= tabSwitchLimit) {
+          setTabSwitchWarning(
+            `Tab-switch limit (${tabSwitchLimit}) reached. Auto-submitting your examination...`
+          );
+          handleSubmitExam(true, 'TAB_SWITCH_LIMIT', nextCount);
+        } else if (tabSwitchLimit > 0) {
+          setTabSwitchWarning(
+            `Warning: Tab switch detected (${nextCount} / ${tabSwitchLimit}). Reaching ${tabSwitchLimit} switches will auto-submit your exam.`
+          );
+        } else {
+          setTabSwitchWarning(
+            `Notice: Tab switch recorded (${nextCount}). Please remain on the examination screen.`
+          );
+        }
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, [examStarted, resultData, submitting, tabSwitchLimit, examData, preExamData]);
 
   // 1. Initial Load: Check for active attempt or load instructions
   const checkInitialExamState = useCallback(async () => {
@@ -232,14 +275,24 @@ export default function LiveExamPage() {
     }
   };
 
-  // Submit Exam (MCQ or Timeout)
-  const handleSubmitExam = async (isAuto = false) => {
+  // Submit Exam (MCQ or Timeout or Tab-Switch Limit)
+  const handleSubmitExam = async (
+    isAuto = false,
+    autoSubmittedReason = null,
+    overrideTabSwitches = null
+  ) => {
     try {
       setSubmitting(true);
       setError('');
       stopCameraStream();
+      const finalTabSwitches =
+        overrideTabSwitches !== null ? overrideTabSwitches : tabSwitchCountRef.current;
       const res = await apiRequest(`/exams/student/${id}/submit`, {
         method: 'POST',
+        body: JSON.stringify({
+          tabSwitchCount: finalTabSwitches,
+          ...(autoSubmittedReason ? { autoSubmittedReason } : {}),
+        }),
       });
 
       if (res.success) {
@@ -1626,6 +1679,14 @@ export default function LiveExamPage() {
         <div className="bg-rose-600 text-white px-4 py-2 text-xs font-bold text-center flex items-center justify-center gap-2 sticky top-0 z-50 animate-pulse">
           <WifiOff className="w-4 h-4 shrink-0" />
           <span className="break-words whitespace-normal">Connection lost. Your saved answers remain safe locally. Reconnecting...</span>
+        </div>
+      )}
+
+      {/* Proctoring Tab-Switch Warning Banner */}
+      {tabSwitchWarning && (
+        <div className="bg-amber-500 text-slate-950 px-4 py-2 text-xs font-bold text-center flex items-center justify-center gap-2 sticky top-0 z-50">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span className="break-words whitespace-normal">{tabSwitchWarning}</span>
         </div>
       )}
 
