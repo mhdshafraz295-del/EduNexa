@@ -287,7 +287,7 @@ export default function StudentPortal() {
  ].filter((t) => !t.feature || hasFeature(t.feature));
 
  return (
- <div className="min-h-screen flex flex-col bg-[#F8F7F4] overflow-x-hidden">
+ <div className="min-h-screen flex flex-col bg-[#F4F6FA] md:bg-[#F8F7F4] overflow-x-hidden">
  {/* Top Header */}
  <header className="bg-white border-b border-slate-200 px-4 sm:px-6 h-16 flex items-center justify-between sticky top-0 z-30">
  <div className="flex items-center gap-3 min-w-0">
@@ -318,41 +318,44 @@ export default function StudentPortal() {
 
  {/* Main Workspace */}
  <main className="max-w-6xl mx-auto p-3.5 sm:p-4 md:p-8 pb-24 md:pb-8 space-y-4 sm:space-y-6 flex-1 w-full min-w-0">
- {/* Compact Mobile / Full Desktop Welcome Card */}
- <GlassCard padding="p-4 sm:p-6" className="bg-gradient-to-r from-amber-50/90 via-orange-50/40 to-white border-amber-200/70 flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
+ {/* Compact Mobile Dark Navy / Desktop Warm Amber Welcome Card */}
+ <GlassCard
+ padding="p-4 sm:p-6"
+ className="bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 text-white border-slate-800 md:bg-gradient-to-r md:from-amber-50/90 md:via-orange-50/40 md:to-white md:text-slate-900 md:border-amber-200/70 flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4"
+ >
  <div className="min-w-0">
  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
- <span className="px-2 py-0.5 rounded-md text-[11px] sm:text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-200">
+ <span className="px-2 py-0.5 rounded-md text-[11px] sm:text-xs font-semibold bg-white/10 text-amber-300 border border-white/15 md:bg-amber-50 md:text-amber-900 md:border-amber-200">
  Student Workspace
  </span>
  {currentClass && (
- <span className="font-semibold text-[11px] sm:text-xs px-2 py-0.5 rounded-md bg-slate-900 text-[#FFD978]">
+ <span className="font-semibold text-[11px] sm:text-xs px-2 py-0.5 rounded-md bg-amber-400/20 text-amber-200 border border-amber-400/30 md:bg-slate-900 md:text-[#FFD978] md:border-slate-900">
  {currentClass.name} {currentClass.section ? `• ${currentClass.section}` : ''}
  </span>
  )}
  {student?.admissionNumber && (
- <span className="hidden sm:inline-block font-mono text-xs font-medium px-2 py-0.5 rounded-md bg-slate-50 text-slate-600 border border-slate-200">
+ <span className="hidden sm:inline-block font-mono text-xs font-medium px-2 py-0.5 rounded-md bg-white/10 text-slate-200 border border-white/15 md:bg-slate-50 md:text-slate-600 md:border-slate-200">
  Adm: {student.admissionNumber}
  </span>
  )}
  </div>
- <h2 className="text-lg sm:text-2xl font-semibold text-slate-900 tracking-tight mt-1.5 sm:mt-2 truncate">
+ <h2 className="text-lg sm:text-2xl font-semibold text-white md:text-slate-900 tracking-tight mt-1.5 sm:mt-2 truncate">
  Welcome, {student?.name || user?.name || 'Student'}
  </h2>
- <p className="text-xs sm:text-sm text-slate-600 mt-0.5 sm:mt-1 truncate">
- Enrolled at <strong className="text-slate-900 font-semibold">{institute?.name}</strong>
+ <p className="text-xs sm:text-sm text-slate-300 md:text-slate-600 mt-0.5 sm:mt-1 truncate">
+ Enrolled at <strong className="text-white md:text-slate-900 font-semibold">{institute?.name}</strong>
  <span className="hidden sm:inline"> ({institute?.code})</span>
  </p>
  </div>
 
  <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
- <div className="flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg bg-amber-50 text-[11px] sm:text-xs text-amber-900 font-semibold border border-amber-200">
- <Calendar className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-700" />
+ <div className="flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg bg-amber-400 text-slate-900 md:bg-amber-100 md:text-amber-800 text-[11px] sm:text-xs font-semibold border border-amber-300/60 md:border-amber-200">
+ <Calendar className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-900 md:text-amber-700" />
  <span>Today: {todaySessions.length} {todaySessions.length === 1 ? 'Class' : 'Classes'}</span>
  </div>
  <button
  onClick={fetchStudentData}
- className="p-1.5 sm:p-2 text-slate-500 hover:text-slate-900 bg-white hover:bg-slate-50 rounded-lg border border-slate-200 transition-all duration-150 ease-out active:scale-[0.98] cursor-pointer"
+ className="p-1.5 sm:p-2 bg-white/10 text-white border border-white/15 hover:bg-white/20 md:bg-white md:text-slate-700 md:border-slate-200 md:hover:bg-slate-50 rounded-lg transition-all duration-150 ease-out active:scale-[0.98] cursor-pointer"
  title="Refresh Workspace"
  >
  <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -398,25 +401,33 @@ export default function StudentPortal() {
  {/* 1. OVERVIEW & TODAY'S CLASSES */}
  {activeTab === 'overview' && (
  <div className="space-y-6">
- <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+ <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
  <StatCard
  title="Current Class"
+ mobileTitle="Class"
+ mobileVariant="indigo"
  value={currentClass ? currentClass.name : 'Unassigned'}
  subtitle={currentClass?.section ? `Section ${currentClass.section}` : 'Standard'}
  icon={School}
  />
  <StatCard
  title="Enrolled Subjects"
+ mobileTitle="Subjects"
+ mobileVariant="emerald"
  value={stats.enrolledSubjectsCount || 0}
  icon={BookOpen}
  />
  <StatCard
  title="Today's Classes"
+ mobileTitle="Today"
+ mobileVariant="amber"
  value={todaySessions.length}
  icon={Clock}
  />
  <StatCard
  title="Weekly Periods"
+ mobileTitle="Weekly"
+ mobileVariant="violet"
  value={stats.weeklySessionsCount || 0}
  icon={Calendar}
  />
@@ -779,27 +790,35 @@ export default function StudentPortal() {
  ) : (
  <div className="space-y-6">
  {/* Attendance Summary StatCards */}
- <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+ <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
  <StatCard
  title="Overall Attendance"
+ mobileTitle="Attendance"
+ mobileVariant="indigo"
  value={`${attendanceData?.attendanceRate || 0}%`}
  subtitle="Present + Late / Total"
  icon={UserCheck}
  />
  <StatCard
  title="Classes Held"
+ mobileTitle="Held"
+ mobileVariant="emerald"
  value={attendanceData?.totalClassesHeld || 0}
  subtitle="Recorded class sessions"
  icon={Calendar}
  />
  <StatCard
  title="Present / Late"
+ mobileTitle="Present"
+ mobileVariant="amber"
  value={(attendanceData?.counts?.present || 0) + (attendanceData?.counts?.late || 0)}
  subtitle={`${attendanceData?.counts?.present || 0} on-time, ${attendanceData?.counts?.late || 0} late`}
  icon={CheckCircle2}
  />
  <StatCard
  title="Absences"
+ mobileTitle="Absent"
+ mobileVariant="violet"
  value={attendanceData?.counts?.absent || 0}
  subtitle={`${attendanceData?.counts?.excused || 0} excused leaves`}
  icon={XCircle}

@@ -59,9 +59,9 @@ export default function MobileBottomNav({
                 key={tab.key}
                 type="button"
                 onClick={() => handleSelect(tab.key)}
-                className={`relative flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-lg transition-all duration-150 ease-out active:scale-[0.96] cursor-pointer ${
+                className={`relative flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 py-1.5 px-1.5 rounded-xl transition-all duration-150 ease-out active:scale-[0.96] cursor-pointer ${
                   isActive
-                    ? 'bg-amber-50 text-slate-900'
+                    ? 'bg-amber-100/90 text-slate-900'
                     : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
@@ -95,9 +95,9 @@ export default function MobileBottomNav({
             <button
               type="button"
               onClick={() => setMoreOpen(true)}
-              className={`relative flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-lg transition-all duration-150 ease-out active:scale-[0.96] cursor-pointer ${
+              className={`relative flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 py-1.5 px-1.5 rounded-xl transition-all duration-150 ease-out active:scale-[0.96] cursor-pointer ${
                 isOverflowActive || moreOpen
-                  ? 'bg-amber-50 text-slate-900'
+                  ? 'bg-amber-100/90 text-slate-900'
                   : 'text-slate-500 hover:text-slate-800'
               }`}
             >
