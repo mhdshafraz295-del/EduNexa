@@ -1,6 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { apiRequest, API_BASE } from '../../../services/api';
-import PageHeader from '../../../components/common/PageHeader';
+import React, { useState, useEffect, useMemo } from 'react';
+import { apiRequest } from '../../../services/api';
 import GlassCard from '../../../components/common/GlassCard';
 import LandingPage from '../../public/LandingPage';
 import {
@@ -8,7 +7,6 @@ import {
   Save,
   Send,
   Eye,
-  RotateCcw,
   Image as ImageIcon,
   Video,
   Plus,
@@ -17,27 +15,17 @@ import {
   ArrowDown,
   CheckCircle2,
   AlertCircle,
-  Clock,
-  Shield,
   HelpCircle,
-  ExternalLink,
   Upload,
-  Layers,
-  Compass,
   Target,
-  BookMarked,
   Mail,
-  FileText,
   X,
   Users,
-  Edit3,
   Globe,
   Tag,
-  Check,
   CreditCard,
   Rocket,
   Copy,
-  Calendar,
   LayoutGrid,
 } from 'lucide-react';
 
@@ -103,7 +91,7 @@ export default function LandingCmsPage() {
   const fetchDraftData = async () => {
     try {
       setLoading(true);
-      setError('');
+      setErrorMessage('');
       const res = await apiRequest('/landing-cms/admin/draft');
       if (res.success && res.data) {
         setDraft(res.data.draft);
@@ -147,7 +135,12 @@ export default function LandingCmsPage() {
   // -------------------------------------------------------------
   // SAVE DRAFT ACTION
   // -------------------------------------------------------------
-  const handleSaveDraft = async () => {
+  const handleSaveDraft = async ({ silent = false } = {}) => {
+    if (!draft) {
+      showError('Draft data is not loaded yet.');
+      return false;
+    }
+
     try {
       setSaving(true);
       setErrorMessage('');
@@ -167,12 +160,19 @@ export default function LandingCmsPage() {
       });
 
       if (res.success) {
-        showSuccess('Draft saved successfully. Live public site is untouched until published.');
-        fetchDraftData();
+        if (!silent) {
+          showSuccess('Draft saved successfully. Live public site is untouched until published.');
+          await fetchDraftData();
+        }
+        return true;
       }
+
+      showError(res.message || 'Failed to save draft.');
+      return false;
     } catch (err) {
       console.error('Failed to save draft:', err);
       showError(err.message || 'Failed to save draft.');
+      return false;
     } finally {
       setSaving(false);
     }
@@ -182,17 +182,20 @@ export default function LandingCmsPage() {
   // PUBLISH ACTION
   // -------------------------------------------------------------
   const handlePublish = async () => {
-    const confirm = window.confirm(
+    const confirmed = window.confirm(
       'Are you sure you want to publish the current draft? This will immediately make all changes live to the public landing page.'
     );
-    if (!confirm) return;
+    if (!confirmed) return;
 
     try {
       setPublishing(true);
       setErrorMessage('');
 
       // First save draft to ensure pending form edits are captured
-      await handleSaveDraft();
+      const saved = await handleSaveDraft({ silent: true });
+      if (!saved) {
+        return;
+      }
 
       const res = await apiRequest('/landing-cms/admin/publish', {
         method: 'POST',
@@ -200,7 +203,9 @@ export default function LandingCmsPage() {
 
       if (res.success) {
         showSuccess(`Landing Page v${res.version} is now live to all public visitors!`);
-        fetchDraftData();
+        await fetchDraftData();
+      } else {
+        showError(res.message || 'Failed to publish landing page.');
       }
     } catch (err) {
       console.error('Failed to publish:', err);
@@ -449,7 +454,9 @@ export default function LandingCmsPage() {
   const handleDeleteStep = (index) => {
     updateRootField(
       'steps',
-      steps.filter((_, i) => i !== index)
+      steps
+        .filter((_, i) => i !== index)
+        .map((st, idx) => ({ ...st, stepNumber: idx + 1, displayOrder: idx }))
     );
   };
 
@@ -547,6 +554,66 @@ export default function LandingCmsPage() {
     );
   };
 
+  // Build structured preview payload matching LandingPage's public API contract
+  const previewPayload = useMemo(() => {
+    if (!draft) return null;
+    const now = new Date();
+    return {
+      version: draft.version || 1,
+      brandTagline: draft.brandTagline,
+      sectionsConfig: draft.sectionsConfig || [],
+      seo: {
+        title: draft.seoTitle,
+        description: draft.seoDescription,
+        keywords: draft.seoKeywords,
+        canonicalUrl: draft.canonicalUrl,
+        ogTitle: draft.ogTitle,
+        ogDescription: draft.ogDescription,
+        ogImage: draft.ogImage,
+      },
+      heroSlides: (draft.heroSlides || []).filter((s) => s.isActive !== false),
+      features: (draft.features || []).filter((f) => f.isActive !== false),
+      showcases: (draft.showcases || []).filter((sc) => sc.isActive !== false),
+      roles: (draft.roles || []).filter((r) => r.isActive !== false),
+      steps: (draft.steps || []).filter((st) => st.isActive !== false),
+      promotions: (draft.promotions || []).filter((p) => {
+        if (p.isActive === false) return false;
+        if (p.startDate && new Date(p.startDate) > now) return false;
+        if (p.endDate && new Date(p.endDate) < now) return false;
+        return true;
+      }),
+      pricing: (plans || [])
+        .filter((p) => p.isActive !== false && p.showOnLandingPage !== false)
+        .map((p) => ({
+          ...p,
+          limits: p.limits || {},
+          features: p.features || [],
+        })),
+      testimonials: (draft.testimonials || []).filter(
+        (t) => t.isActive !== false && t.name?.trim() && t.quote?.trim()
+      ),
+      faqs: (draft.faqs || []).filter((q) => q.isActive !== false),
+      cta: {
+        headline: draft.ctaHeadline,
+        description: draft.ctaDescription,
+        primaryText: draft.ctaPrimaryText,
+        primaryUrl: draft.ctaPrimaryUrl,
+        secondaryText: draft.ctaSecondaryText,
+        secondaryUrl: draft.ctaSecondaryUrl,
+      },
+      footer: {
+        description: draft.footerDescription,
+        email: draft.footerEmail,
+        phone: draft.footerPhone,
+        whatsapp: draft.footerWhatsapp,
+        address: draft.footerAddress,
+        termsUrl: draft.termsUrl,
+        privacyUrl: draft.privacyUrl,
+        copyrightText: draft.copyrightText,
+      },
+    };
+  }, [draft, plans]);
+
   if (loading) {
     return (
       <div className="p-8 flex items-center justify-center min-h-[400px]">
@@ -563,15 +630,15 @@ export default function LandingCmsPage() {
       {/* Top Header & Publishing Controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-semibold text-slate-900 tracking-tight">
               Landing Page CMS
             </h1>
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-amber-100 text-amber-900 border border-amber-300">
+            <span className="px-2.5 py-0.5 rounded-md text-[11px] font-semibold uppercase tracking-wider bg-amber-50 text-amber-900 border border-amber-200">
               Draft Version {draft?.version || 1}
             </span>
             {liveMetadata && (
-              <span className="hidden sm:inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-900 border border-emerald-300">
+              <span className="inline-flex px-2.5 py-0.5 rounded-md text-[11px] font-semibold uppercase tracking-wider bg-emerald-50 text-emerald-800 border border-emerald-200">
                 Live v{liveMetadata.version}
               </span>
             )}
@@ -584,26 +651,30 @@ export default function LandingCmsPage() {
         {/* Global Action Buttons */}
         <div className="flex flex-wrap items-center gap-2.5">
           <button
+            type="button"
             onClick={() => setShowPreviewModal(true)}
-            className="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 shadow-2xs transition-all flex items-center gap-1.5"
+            disabled={!draft}
+            className="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 transition-all duration-150 ease-out active:scale-[0.98] flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
           >
             <Eye className="w-4 h-4 text-slate-500" />
             <span>Preview Draft</span>
           </button>
 
           <button
-            onClick={handleSaveDraft}
-            disabled={saving || publishing}
-            className="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-900 hover:bg-slate-800 text-white shadow-xs transition-all flex items-center gap-1.5 disabled:opacity-50"
+            type="button"
+            onClick={() => handleSaveDraft()}
+            disabled={saving || publishing || !draft}
+            className="px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-slate-900 hover:bg-slate-800 text-white transition-all duration-150 ease-out active:scale-[0.98] flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
           >
             <Save className="w-4 h-4 text-[#FFD978]" />
             <span>{saving ? 'Saving...' : 'Save Draft'}</span>
           </button>
 
           <button
+            type="button"
             onClick={handlePublish}
-            disabled={saving || publishing}
-            className="px-5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-[#FFD978] hover:bg-[#F5CC64] text-slate-950 shadow-xs border border-amber-300 transition-all flex items-center gap-1.5 disabled:opacity-50"
+            disabled={saving || publishing || !draft}
+            className="px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-[#FFD978] hover:bg-[#F5CC64] text-slate-900 border border-amber-300/80 transition-all duration-150 ease-out active:scale-[0.98] flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
           >
             <Send className="w-4 h-4" />
             <span>{publishing ? 'Publishing...' : 'Publish to Live'}</span>
@@ -613,35 +684,45 @@ export default function LandingCmsPage() {
 
       {/* Feedback Banners */}
       {successMessage && (
-        <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium flex items-center gap-2">
-          <CheckCircle2 className="w-5 h-5 shrink-0 text-emerald-600" />
+        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
           <span>{successMessage}</span>
         </div>
       )}
 
       {errorMessage && (
-        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-sm font-medium flex items-center gap-2">
-          <AlertCircle className="w-5 h-5 shrink-0 text-rose-600" />
-          <span>{errorMessage}</span>
+        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm font-medium flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+            <span>{errorMessage}</span>
+          </div>
+          <button
+            type="button"
+            onClick={fetchDraftData}
+            className="px-2.5 py-1 rounded-md bg-white border border-rose-200 text-xs font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer shrink-0"
+          >
+            Retry
+          </button>
         </div>
       )}
 
-      {/* Tabbed Navigation Strip */}
-      <div className="flex items-center gap-1 overflow-x-auto pb-2 border-b border-slate-200 text-sm font-bold">
+      {/* Tabbed Navigation Strip (Clean wrapping on all viewports) */}
+      <div className="flex flex-wrap items-center gap-1.5 pb-3 border-b border-slate-200 text-xs sm:text-sm">
         {CMS_TABS.map((tab) => {
           const IconComp = tab.icon;
           const isActive = activeTab === tab.id;
           return (
             <button
               key={tab.id}
+              type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`px-3.5 py-2 rounded-xl whitespace-nowrap flex items-center gap-2 transition-all ${
+              className={`px-3 py-1.5 rounded-lg whitespace-nowrap flex items-center gap-1.5 font-semibold transition-all duration-150 ease-out border cursor-pointer ${
                 isActive
-                  ? 'bg-slate-900 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                  ? 'bg-slate-900 text-white border-slate-900'
+                  : 'bg-white text-slate-600 border-slate-200 hover:text-slate-900 hover:bg-slate-50'
               }`}
             >
-              <IconComp className={`w-4 h-4 ${isActive ? 'text-[#FFD978]' : 'text-slate-400'}`} />
+              <IconComp className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-[#FFD978]' : 'text-slate-400'}`} />
               <span>{tab.label}</span>
             </button>
           );
@@ -1585,7 +1666,7 @@ export default function LandingCmsPage() {
                     type="text"
                     value={draft?.ctaPrimaryText || ''}
                     onChange={(e) => updateRootField('ctaPrimaryText', e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-sm"
+                    className="w-full px-3 py-2 rounded-lg bg-white border border-slate-300 text-sm focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                   />
                 </div>
                 <div>
@@ -1594,7 +1675,25 @@ export default function LandingCmsPage() {
                     type="text"
                     value={draft?.ctaPrimaryUrl || ''}
                     onChange={(e) => updateRootField('ctaPrimaryUrl', e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-sm"
+                    className="w-full px-3 py-2 rounded-lg bg-white border border-slate-300 text-sm focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">Secondary Button Text</label>
+                  <input
+                    type="text"
+                    value={draft?.ctaSecondaryText || ''}
+                    onChange={(e) => updateRootField('ctaSecondaryText', e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg bg-white border border-slate-300 text-sm focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">Secondary Button URL</label>
+                  <input
+                    type="text"
+                    value={draft?.ctaSecondaryUrl || ''}
+                    onChange={(e) => updateRootField('ctaSecondaryUrl', e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg bg-white border border-slate-300 text-sm focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
                   />
                 </div>
               </div>
@@ -1807,28 +1906,29 @@ export default function LandingCmsPage() {
       </div>
 
       {/* DRAFT PREVIEW MODAL */}
-      {showPreviewModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/80 flex flex-col">
+      {showPreviewModal && previewPayload && (
+        <div className="fixed inset-0 z-50 bg-slate-900/80 flex flex-col overflow-hidden">
           {/* Top Bar for Preview Exit */}
           <div className="px-6 py-3 bg-slate-950 text-white flex items-center justify-between border-b border-slate-800 shrink-0">
             <div className="flex items-center gap-2">
-              <Eye className="w-4 h-4 text-amber-400" />
-              <span className="text-xs sm:text-sm font-bold">
+              <Eye className="w-4 h-4 text-[#FFD978]" />
+              <span className="text-xs sm:text-sm font-semibold">
                 Live Draft Preview (Visitors do not see these changes until published)
               </span>
             </div>
             <button
+              type="button"
               onClick={() => setShowPreviewModal(false)}
-              className="px-4 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-colors flex items-center gap-1.5"
+              className="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold border border-slate-700 transition-colors flex items-center gap-1.5 cursor-pointer"
             >
               <X className="w-4 h-4" />
               <span>Exit Preview</span>
             </button>
           </div>
 
-          {/* Render Landing Page with Draft Data */}
-          <div className="flex-1 overflow-y-auto">
-            <LandingPage previewData={draft} />
+          {/* Render Landing Page with Structured Draft Preview Data */}
+          <div className="flex-1 min-h-0 overflow-y-auto bg-white">
+            <LandingPage previewData={previewPayload} />
           </div>
         </div>
       )}

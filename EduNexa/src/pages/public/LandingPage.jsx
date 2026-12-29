@@ -1237,7 +1237,9 @@ export default function LandingPage({ previewData = null }) {
             }
 
             case 'testimonials': {
-              const testimonials = landingData?.testimonials || [];
+              const testimonials = (landingData?.testimonials || []).filter(
+                (t) => t && t.isActive !== false && t.name?.trim() && t.quote?.trim()
+              );
               if (testimonials.length === 0) return null;
 
               return (
