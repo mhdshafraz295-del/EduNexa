@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { apiRequest } from '../../services/api';
+import { apiRequest, resolveMediaUrl } from '../../services/api';
 import EduNexaLogo from '../../components/common/EduNexaLogo';
 import {
   Sparkles,
@@ -149,6 +149,7 @@ export default function LandingPage({ previewData = null }) {
   // Product Showcase lightbox
   const [activeShowcaseIndex, setActiveShowcaseIndex] = useState(0);
   const [lightboxImage, setLightboxImage] = useState(null);
+  const [failedHeroMedia, setFailedHeroMedia] = useState({});
 
   // Fetch live published landing data
   useEffect(() => {
@@ -559,11 +560,11 @@ export default function LandingPage({ previewData = null }) {
                             <div className="relative mx-auto max-w-md lg:max-w-none">
                               <div className="p-2 sm:p-3 rounded-xl bg-slate-50 border border-slate-200 shadow-sm">
                                 <div className="rounded-lg overflow-hidden bg-slate-900 aspect-4/3 flex items-center justify-center relative">
-                                  {activeHeroSlide.mediaUrl ? (
+                                  {activeHeroSlide.mediaUrl && !failedHeroMedia[activeHeroSlide.mediaUrl] ? (
                                     activeHeroSlide.mediaType === 'video' ? (
                                       <video
-                                        src={activeHeroSlide.mediaUrl}
-                                        poster={activeHeroSlide.posterUrl || undefined}
+                                        src={resolveMediaUrl(activeHeroSlide.mediaUrl)}
+                                        poster={resolveMediaUrl(activeHeroSlide.posterUrl) || undefined}
                                         autoPlay
                                         muted
                                         loop
@@ -572,13 +573,16 @@ export default function LandingPage({ previewData = null }) {
                                       />
                                     ) : (
                                       <img
-                                        src={activeHeroSlide.mediaUrl}
+                                        src={resolveMediaUrl(activeHeroSlide.mediaUrl)}
                                         alt={activeHeroSlide.mediaAlt || activeHeroSlide.headline}
                                         className="w-full h-full object-cover"
                                         loading="eager"
-                                        onError={(e) => {
-                                          e.target.style.display = 'none';
-                                        }}
+                                        onError={() =>
+                                          setFailedHeroMedia((prev) => ({
+                                            ...prev,
+                                            [activeHeroSlide.mediaUrl]: true,
+                                          }))
+                                        }
                                       />
                                     )
                                   ) : (
@@ -841,7 +845,7 @@ export default function LandingPage({ previewData = null }) {
                                 EduNexa Workspace
                               </span>
                               <button
-                                onClick={() => setLightboxImage(activeShowcase.imageUrl)}
+                                onClick={() => setLightboxImage(resolveMediaUrl(activeShowcase.imageUrl))}
                                 className="p-1 rounded-md hover:bg-slate-200 text-slate-600 transition-colors cursor-pointer"
                                 title="Expand Screenshot"
                               >
@@ -851,11 +855,11 @@ export default function LandingPage({ previewData = null }) {
 
                             {/* Screenshot Container */}
                             <div
-                              onClick={() => setLightboxImage(activeShowcase.imageUrl)}
-                              className="rounded-lg overflow-hidden bg-slate-900 aspect-16/10 cursor-pointer group relative border border-slate-200"
+                              onClick={() => setLightboxImage(resolveMediaUrl(activeShowcase.imageUrl))}
+                              className="rounded-lg overflow-hidden bg-slate-100 aspect-16/10 cursor-pointer group relative border border-slate-200"
                             >
                               <img
-                                src={activeShowcase.imageUrl}
+                                src={resolveMediaUrl(activeShowcase.imageUrl)}
                                 alt={activeShowcase.title}
                                 className="w-full h-full object-cover"
                                 loading="lazy"
@@ -1278,9 +1282,9 @@ export default function LandingPage({ previewData = null }) {
                             <div className="flex items-center gap-3 pt-3 border-t border-slate-100">
                               {t.photoUrl ? (
                                 <img
-                                  src={t.photoUrl}
+                                  src={resolveMediaUrl(t.photoUrl)}
                                   alt={t.name}
-                                  className="w-9 h-9 rounded-lg object-cover border border-slate-200"
+                                  className="w-9 h-9 rounded-lg object-cover border border-slate-200 bg-slate-100"
                                 />
                               ) : (
                                 <div className="w-9 h-9 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 font-semibold flex items-center justify-center text-sm">

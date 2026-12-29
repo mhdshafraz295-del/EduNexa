@@ -1,5 +1,49 @@
 export const API_BASE = import.meta.env.VITE_API_URL || '/api';
 
+/**
+ * Resolves a landing CMS / backend media URL so it loads reliably in both
+ * same-origin dev (Vite proxy) and cross-origin production deployments.
+ */
+export function resolveMediaUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return '';
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '';
+
+  // Already a blob/data URL
+  if (trimmed.startsWith('blob:') || trimmed.startsWith('data:')) {
+    return trimmed;
+  }
+
+  // Normalize API_BASE without trailing slash
+  const base = API_BASE.replace(/\/+$/, '');
+
+  // If URL points to /api/landing-cms/media/... (even if previously saved with wrong frontend origin), rebase to API_BASE
+  const mediaMarker = '/api/landing-cms/media/';
+  const markerIdx = trimmed.indexOf(mediaMarker);
+  if (markerIdx !== -1) {
+    const mediaPath = trimmed.slice(markerIdx + 4); // "/landing-cms/media/..."
+    return `${base}${mediaPath}`;
+  }
+
+  // External / R2 absolute URL
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    return trimmed;
+  }
+
+  // Relative /api/... path
+  if (trimmed.startsWith('/api/')) {
+    return `${base}${trimmed.slice(4)}`;
+  }
+
+  // Raw storageKey like "landing-cms/media/filename.png"
+  if (trimmed.startsWith('landing-cms/media/')) {
+    return `${base}/${trimmed}`;
+  }
+
+  // Frontend public asset like "/logo.png"
+  return trimmed;
+}
+
 export async function apiRequest(endpoint, options = {}) {
   const token = localStorage.getItem('edunexa_token');
   const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;

@@ -139,15 +139,16 @@ export default function InstituteLayout() {
       {/* Mobile Backdrop Overlay */}
       {mobileMenuOpen && (
         <div
-          className="fixed inset-0 bg-slate-900/40 z-40 md:hidden transition-opacity"
+          className="fixed inset-0 z-40 bg-slate-900/50 md:hidden transition-opacity"
           onClick={() => setMobileMenuOpen(false)}
         />
       )}
 
       {/* Sidebar (Desktop + Mobile Drawer) */}
       <aside
-        className={`fixed inset-y-0 left-0 md:static h-full z-50 w-68 bg-white border-r border-slate-200 flex flex-col shrink-0 transition-transform duration-200 ease-out ${
-          mobileMenuOpen ? 'translate-x-0 shadow-md md:shadow-none' : '-translate-x-full md:translate-x-0'
+        style={{ backgroundColor: '#ffffff' }}
+        className={`fixed inset-y-0 left-0 md:static h-full z-50 w-72 max-w-[85vw] md:w-68 bg-white opacity-100 border-r border-slate-200 flex flex-col shrink-0 transition-transform duration-200 ease-out ${
+          mobileMenuOpen ? 'translate-x-0 shadow-lg md:shadow-none' : '-translate-x-full md:translate-x-0'
         }`}
       >
         <div className="p-4 md:p-5 flex-1 min-h-0 overflow-y-auto space-y-5">
