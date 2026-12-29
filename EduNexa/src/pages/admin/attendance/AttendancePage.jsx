@@ -1212,32 +1212,32 @@ export default function AttendancePage() {
             <>
               {/* Stat Cards */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="p-6 bg-white rounded-2xl border border-slate-200 shadow-xs">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Total Sessions Conducted</span>
+                <div className="p-5 rounded-xl bg-gradient-to-br from-indigo-100/80 via-indigo-50/60 to-white border border-indigo-200/90 hover:border-indigo-300 hover:shadow-md transition-all shadow-xs">
+                  <span className="text-xs font-bold uppercase tracking-wider text-indigo-700">Total Sessions Conducted</span>
                   <p className="text-3xl font-black text-slate-900 mt-2">{analyticsData.totalSessions}</p>
-                  <p className="text-xs text-slate-400 mt-1 font-medium">{analyticsData.totalRecords} total student entries</p>
+                  <p className="text-xs text-slate-600 mt-1 font-medium">{analyticsData.totalRecords} total student entries</p>
                 </div>
 
-                <div className="p-6 bg-white rounded-2xl border border-slate-200 shadow-xs">
-                  <span className="text-xs font-bold uppercase tracking-wider text-emerald-600">Overall Attendance Rate</span>
-                  <p className="text-3xl font-black text-emerald-600 mt-2">{analyticsData.overallRate}%</p>
-                  <p className="text-xs text-slate-400 mt-1 font-medium">Real-time aggregate</p>
+                <div className="p-5 rounded-xl bg-gradient-to-br from-emerald-100/80 via-emerald-50/60 to-white border border-emerald-200/90 hover:border-emerald-300 hover:shadow-md transition-all shadow-xs">
+                  <span className="text-xs font-bold uppercase tracking-wider text-emerald-700">Overall Attendance Rate</span>
+                  <p className="text-3xl font-black text-slate-900 mt-2">{analyticsData.overallRate}%</p>
+                  <p className="text-xs text-slate-600 mt-1 font-medium">Real-time aggregate</p>
                 </div>
 
-                <div className="p-6 bg-white rounded-2xl border border-slate-200 shadow-xs">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Present / Late Count</span>
+                <div className="p-5 rounded-xl bg-gradient-to-br from-amber-100/80 via-amber-50/60 to-white border border-amber-200/90 hover:border-amber-300 hover:shadow-md transition-all shadow-xs">
+                  <span className="text-xs font-bold uppercase tracking-wider text-amber-700">Present / Late Count</span>
                   <p className="text-3xl font-black text-slate-900 mt-2">
                     {analyticsData.counts.present + analyticsData.counts.late}
                   </p>
-                  <p className="text-xs text-slate-400 mt-1 font-medium">
+                  <p className="text-xs text-slate-600 mt-1 font-medium">
                     {analyticsData.counts.present} on-time, {analyticsData.counts.late} late
                   </p>
                 </div>
 
-                <div className="p-6 bg-white rounded-2xl border border-slate-200 shadow-xs">
-                  <span className="text-xs font-bold uppercase tracking-wider text-rose-600">Unexcused Absences</span>
-                  <p className="text-3xl font-black text-rose-600 mt-2">{analyticsData.counts.absent}</p>
-                  <p className="text-xs text-slate-400 mt-1 font-medium">{analyticsData.counts.excused} excused leaves</p>
+                <div className="p-5 rounded-xl bg-gradient-to-br from-rose-100/80 via-rose-50/60 to-white border border-rose-200/90 hover:border-rose-300 hover:shadow-md transition-all shadow-xs">
+                  <span className="text-xs font-bold uppercase tracking-wider text-rose-700">Unexcused Absences</span>
+                  <p className="text-3xl font-black text-slate-900 mt-2">{analyticsData.counts.absent}</p>
+                  <p className="text-xs text-slate-600 mt-1 font-medium">{analyticsData.counts.excused} excused leaves</p>
                 </div>
               </div>
 

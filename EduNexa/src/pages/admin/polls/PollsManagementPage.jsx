@@ -373,42 +373,52 @@ export default function PollsManagementPage() {
 
  {/* Summary KPIs */}
  <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
- <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
- <div className="flex items-center justify-between text-slate-500 text-xs font-semibold uppercase tracking-wider">
+ <div className="p-4 rounded-xl bg-gradient-to-br from-indigo-100/80 via-indigo-50/60 to-white border border-indigo-200/90 hover:border-indigo-300 hover:shadow-md transition-all shadow-xs">
+ <div className="flex items-center justify-between text-indigo-700 text-xs font-semibold uppercase tracking-wider">
  <span>Total Polls</span>
- <Layers className="w-4 h-4 text-slate-400" />
+ <div className="w-8 h-8 rounded-lg bg-indigo-100 text-indigo-700 ring-1 ring-indigo-200/70 flex items-center justify-center shrink-0">
+ <Layers className="w-4 h-4" />
+ </div>
  </div>
  <p className="text-2xl font-black text-slate-900 mt-2">{kpis.totalPolls || 0}</p>
  </div>
 
- <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
- <div className="flex items-center justify-between text-emerald-600 text-xs font-semibold uppercase tracking-wider">
+ <div className="p-4 rounded-xl bg-gradient-to-br from-emerald-100/80 via-emerald-50/60 to-white border border-emerald-200/90 hover:border-emerald-300 hover:shadow-md transition-all shadow-xs">
+ <div className="flex items-center justify-between text-emerald-700 text-xs font-semibold uppercase tracking-wider">
  <span>Active Polls</span>
- <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+ <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 ring-1 ring-emerald-200/70 flex items-center justify-center shrink-0">
+ <CheckCircle2 className="w-4 h-4" />
  </div>
- <p className="text-2xl font-black text-emerald-600 mt-2">{kpis.activePolls || 0}</p>
+ </div>
+ <p className="text-2xl font-black text-slate-900 mt-2">{kpis.activePolls || 0}</p>
  </div>
 
- <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
- <div className="flex items-center justify-between text-blue-600 text-xs font-semibold uppercase tracking-wider">
+ <div className="p-4 rounded-xl bg-gradient-to-br from-blue-100/80 via-blue-50/60 to-white border border-blue-200/90 hover:border-blue-300 hover:shadow-md transition-all shadow-xs">
+ <div className="flex items-center justify-between text-blue-700 text-xs font-semibold uppercase tracking-wider">
  <span>Scheduled</span>
- <Clock className="w-4 h-4 text-blue-500" />
+ <div className="w-8 h-8 rounded-lg bg-blue-100 text-blue-700 ring-1 ring-blue-200/70 flex items-center justify-center shrink-0">
+ <Clock className="w-4 h-4" />
  </div>
- <p className="text-2xl font-black text-blue-600 mt-2">{kpis.scheduledPolls || 0}</p>
+ </div>
+ <p className="text-2xl font-black text-slate-900 mt-2">{kpis.scheduledPolls || 0}</p>
  </div>
 
- <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
- <div className="flex items-center justify-between text-purple-600 text-xs font-semibold uppercase tracking-wider">
+ <div className="p-4 rounded-xl bg-gradient-to-br from-violet-100/80 via-violet-50/60 to-white border border-violet-200/90 hover:border-violet-300 hover:shadow-md transition-all shadow-xs">
+ <div className="flex items-center justify-between text-violet-700 text-xs font-semibold uppercase tracking-wider">
  <span>Total Votes</span>
- <Vote className="w-4 h-4 text-purple-500" />
+ <div className="w-8 h-8 rounded-lg bg-violet-100 text-violet-700 ring-1 ring-violet-200/70 flex items-center justify-center shrink-0">
+ <Vote className="w-4 h-4" />
  </div>
- <p className="text-2xl font-black text-purple-600 mt-2">{kpis.totalVotes || 0}</p>
+ </div>
+ <p className="text-2xl font-black text-slate-900 mt-2">{kpis.totalVotes || 0}</p>
  </div>
 
- <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs col-span-2 md:col-span-1">
- <div className="flex items-center justify-between text-amber-600 text-xs font-semibold uppercase tracking-wider">
+ <div className="p-4 rounded-xl bg-gradient-to-br from-amber-100/80 via-amber-50/60 to-white border border-amber-200/90 hover:border-amber-300 hover:shadow-md transition-all shadow-xs col-span-2 md:col-span-1">
+ <div className="flex items-center justify-between text-amber-700 text-xs font-semibold uppercase tracking-wider">
  <span>Closed / Past</span>
- <Archive className="w-4 h-4 text-amber-500" />
+ <div className="w-8 h-8 rounded-lg bg-amber-100 text-amber-700 ring-1 ring-amber-200/70 flex items-center justify-center shrink-0">
+ <Archive className="w-4 h-4" />
+ </div>
  </div>
  <p className="text-2xl font-black text-slate-900 mt-2">{kpis.closedPolls || 0}</p>
  </div>

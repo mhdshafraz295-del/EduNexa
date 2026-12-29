@@ -560,33 +560,33 @@ export default function StudyMaterialsPage() {
 
  {/* Real DB Summary KPI Cards */}
  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
- <GlassCard className="p-4 bg-white">
- <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Total Notes</span>
+ <div className="p-4 rounded-xl bg-gradient-to-br from-indigo-100/80 via-indigo-50/60 to-white border border-indigo-200/90 hover:border-indigo-300 hover:shadow-md transition-all shadow-xs min-w-0">
+ <span className="text-[11px] font-bold text-indigo-700 uppercase tracking-wider block">Total Notes</span>
  <span className="text-2xl font-black text-slate-900 mt-1 block">{kpis.totalNotes ?? 0}</span>
- <span className="text-[10px] text-slate-400 mt-0.5 block">{kpis.publishedNotes ?? 0} published</span>
- </GlassCard>
+ <span className="text-[10px] text-slate-600 mt-0.5 block">{kpis.publishedNotes ?? 0} published</span>
+ </div>
 
- <GlassCard className="p-4 bg-emerald-50/50 border-emerald-200/60">
- <span className="text-[11px] font-bold text-emerald-800 uppercase tracking-wider block">தமிழ் (Tamil)</span>
- <span className="text-2xl font-black text-emerald-900 mt-1 block">{kpis.tamilNotes ?? 0}</span>
- <span className="text-[10px] text-emerald-600 mt-0.5 block">Tamil section</span>
- </GlassCard>
+ <div className="p-4 rounded-xl bg-gradient-to-br from-emerald-100/80 via-emerald-50/60 to-white border border-emerald-200/90 hover:border-emerald-300 hover:shadow-md transition-all shadow-xs min-w-0">
+ <span className="text-[11px] font-bold text-emerald-700 uppercase tracking-wider block">தமிழ் (Tamil)</span>
+ <span className="text-2xl font-black text-slate-900 mt-1 block">{kpis.tamilNotes ?? 0}</span>
+ <span className="text-[10px] text-emerald-700 mt-0.5 block">Tamil section</span>
+ </div>
 
- <GlassCard className="p-4 bg-blue-50/50 border-blue-200/60">
- <span className="text-[11px] font-bold text-blue-800 uppercase tracking-wider block">English</span>
- <span className="text-2xl font-black text-blue-900 mt-1 block">{kpis.englishNotes ?? 0}</span>
- <span className="text-[10px] text-blue-600 mt-0.5 block">English section</span>
- </GlassCard>
+ <div className="p-4 rounded-xl bg-gradient-to-br from-blue-100/80 via-blue-50/60 to-white border border-blue-200/90 hover:border-blue-300 hover:shadow-md transition-all shadow-xs min-w-0">
+ <span className="text-[11px] font-bold text-blue-700 uppercase tracking-wider block">English</span>
+ <span className="text-2xl font-black text-slate-900 mt-1 block">{kpis.englishNotes ?? 0}</span>
+ <span className="text-[10px] text-blue-700 mt-0.5 block">English section</span>
+ </div>
 
- <GlassCard className="p-4 bg-purple-50/50 border-purple-200/60">
- <span className="text-[11px] font-bold text-purple-800 uppercase tracking-wider block">සිංහල (Sinhala)</span>
- <span className="text-2xl font-black text-purple-900 mt-1 block">{kpis.sinhalaNotes ?? 0}</span>
- <span className="text-[10px] text-purple-600 mt-0.5 block">Sinhala section</span>
- </GlassCard>
+ <div className="p-4 rounded-xl bg-gradient-to-br from-violet-100/80 via-violet-50/60 to-white border border-violet-200/90 hover:border-violet-300 hover:shadow-md transition-all shadow-xs min-w-0">
+ <span className="text-[11px] font-bold text-violet-700 uppercase tracking-wider block">සිංහල (Sinhala)</span>
+ <span className="text-2xl font-black text-slate-900 mt-1 block">{kpis.sinhalaNotes ?? 0}</span>
+ <span className="text-[10px] text-violet-700 mt-0.5 block">Sinhala section</span>
+ </div>
 
- <GlassCard className="p-4 bg-amber-50/50 border-amber-200/60">
- <span className="text-[11px] font-bold text-amber-800 uppercase tracking-wider block">Pending Receipts</span>
- <span className="text-2xl font-black text-amber-900 mt-1 block">{kpis.pendingPayments ?? 0}</span>
+ <div className="p-4 rounded-xl bg-gradient-to-br from-amber-100/80 via-amber-50/60 to-white border border-amber-200/90 hover:border-amber-300 hover:shadow-md transition-all shadow-xs min-w-0">
+ <span className="text-[11px] font-bold text-amber-700 uppercase tracking-wider block">Pending Receipts</span>
+ <span className="text-2xl font-black text-slate-900 mt-1 block">{kpis.pendingPayments ?? 0}</span>
  <button
  onClick={() => {
  setActiveTab('payments');
@@ -597,15 +597,15 @@ export default function StudyMaterialsPage() {
  <span>Review now</span>
  <ChevronRight className="w-3 h-3" />
  </button>
- </GlassCard>
+ </div>
 
- <GlassCard className="p-4 bg-slate-900 text-white border-slate-800">
- <span className="text-[11px] font-bold text-amber-400 uppercase tracking-wider block">Notes Revenue</span>
- <span className="text-xl font-black text-white mt-1 block truncate">
+ <div className="p-4 rounded-xl bg-gradient-to-br from-rose-100/80 via-rose-50/60 to-white border border-rose-200/90 hover:border-rose-300 hover:shadow-md transition-all shadow-xs min-w-0">
+ <span className="text-[11px] font-bold text-rose-700 uppercase tracking-wider block">Notes Revenue</span>
+ <span className="text-xl font-black text-slate-900 mt-1 block truncate">
  LKR {parseFloat(kpis.totalRevenue || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
  </span>
- <span className="text-[10px] text-slate-300 mt-0.5 block">{kpis.approvedPurchases ?? 0} approved sales</span>
- </GlassCard>
+ <span className="text-[10px] text-rose-700 mt-0.5 block">{kpis.approvedPurchases ?? 0} approved sales</span>
+ </div>
  </div>
 
  {/* Main Tabs Navigation */}
