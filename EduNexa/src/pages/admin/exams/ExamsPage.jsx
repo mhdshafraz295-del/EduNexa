@@ -1307,28 +1307,28 @@ export default function ExamsPage() {
           value={counts.all}
           icon={Award}
           trend="Real Institute Tenant Data"
-          color="slate"
+          variant="indigo"
         />
         <StatCard
           title="Live & Upcoming"
           value={counts.live + counts.upcoming}
           icon={CheckCircle2}
           trend={`${counts.live} Active • ${counts.upcoming} Scheduled`}
-          color="emerald"
+          variant="emerald"
         />
         <StatCard
           title="Draft In Preparation"
           value={counts.draft}
           icon={FileQuestion}
           trend="Unpublished"
-          color="amber"
+          variant="amber"
         />
         <StatCard
           title="Total Submissions"
           value={exams.reduce((acc, curr) => acc + (curr._count?.attempts || 0), 0)}
           icon={Users}
           trend="Student Attempts Logged"
-          color="blue"
+          variant="violet"
         />
       </div>
 

@@ -1002,24 +1002,28 @@ export default function TermReportCardPage() {
  value={`${analyticsData.classAverage}%`}
  subtitle="Average percentage across class"
  icon={TrendingUp}
+ variant="indigo"
  />
  <StatCard
  title="Overall Pass Rate"
  value={`${analyticsData.overallPassRate}%`}
  subtitle={`${analyticsData.passedCount} Passed, ${analyticsData.failedCount} Failed`}
  icon={CheckCircle2}
+ variant="emerald"
  />
  <StatCard
  title="Highest Average"
  value={`${analyticsData.highestAverage}%`}
  subtitle="Top scoring student"
  icon={Award}
+ variant="amber"
  />
  <StatCard
  title="Fully Completed"
  value={`${analyticsData.fullyCompletedCount} / ${analyticsData.totalStudents}`}
  subtitle="All subjects marked"
  icon={Users}
+ variant="violet"
  />
  </div>
 

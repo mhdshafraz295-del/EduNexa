@@ -222,24 +222,28 @@ export default function ReferralProgramPage() {
       {/* Referral Stats Summary */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
         <StatCard
-          label="Total Referred Campuses"
+          title="Total Referred Campuses"
           value={progress.totalSent ?? 0}
           icon={Building}
+          variant="indigo"
         />
         <StatCard
-          label="Qualified Active"
+          title="Qualified Active"
           value={progress.qualifiedCount ?? 0}
           icon={CheckCircle2}
+          variant="emerald"
         />
         <StatCard
-          label="Pending Activation"
+          title="Pending Activation"
           value={progress.pendingCount ?? 0}
           icon={Clock}
+          variant="amber"
         />
         <StatCard
-          label="Rewards Earned"
+          title="Rewards Earned"
           value={rewards.length ?? 0}
           icon={Award}
+          variant="violet"
         />
       </div>
 

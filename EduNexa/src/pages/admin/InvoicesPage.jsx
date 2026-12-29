@@ -846,67 +846,67 @@ export default function InvoicesPage() {
       {/* 10 AUTHORITATIVE KPI CARDS */}
       <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 sm:gap-4">
         {/* 1. Total Invoiced */}
-        <div className="glass-card p-4 sm:p-5 flex flex-col justify-between relative overflow-hidden">
+        <div className="rounded-xl border border-indigo-200/90 hover:border-indigo-300 hover:shadow-md transition-all bg-gradient-to-br from-indigo-100/80 via-indigo-50/60 to-white p-4 sm:p-5 flex flex-col justify-between relative overflow-hidden">
           <div className="flex items-start justify-between">
             <div>
-              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Invoiced</p>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">Total Invoiced</p>
               <h3 className="text-xl sm:text-2xl font-black text-slate-900 mt-1">
                 {analyticsLoading ? '...' : formatMoney(summary.totalInvoiced)}
               </h3>
             </div>
-            <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-800 flex items-center justify-center font-bold">
+            <div className="w-9 h-9 rounded-xl bg-indigo-100 text-indigo-700 ring-1 ring-indigo-200/70 flex items-center justify-center font-bold">
               <FileText className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-[11px] text-slate-400 mt-2 font-medium">Billed in selected period</p>
+          <p className="text-[11px] text-slate-600 mt-2 font-medium">Billed in selected period</p>
         </div>
 
         {/* 2. Total Collected */}
-        <div className="glass-card p-4 sm:p-5 flex flex-col justify-between relative overflow-hidden border-emerald-200/60 bg-emerald-50/20">
+        <div className="rounded-xl border border-emerald-200/90 hover:border-emerald-300 hover:shadow-md transition-all bg-gradient-to-br from-emerald-100/80 via-emerald-50/60 to-white p-4 sm:p-5 flex flex-col justify-between relative overflow-hidden">
           <div className="flex items-start justify-between">
             <div>
               <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Total Collected</p>
-              <h3 className="text-xl sm:text-2xl font-black text-emerald-950 mt-1">
+              <h3 className="text-xl sm:text-2xl font-black text-slate-900 mt-1">
                 {analyticsLoading ? '...' : formatMoney(summary.totalCollected)}
               </h3>
             </div>
-            <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold">
+            <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 ring-1 ring-emerald-200/70 flex items-center justify-center font-bold">
               <CheckCircle2 className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-[11px] text-emerald-600/90 mt-2 font-medium">Verified payments in period</p>
+          <p className="text-[11px] text-slate-600 mt-2 font-medium">Verified payments in period</p>
         </div>
 
         {/* 3. Outstanding / Unpaid */}
-        <div className="glass-card p-4 sm:p-5 flex flex-col justify-between relative overflow-hidden border-amber-200/60 bg-amber-50/20">
+        <div className="rounded-xl border border-amber-200/90 hover:border-amber-300 hover:shadow-md transition-all bg-gradient-to-br from-amber-100/80 via-amber-50/60 to-white p-4 sm:p-5 flex flex-col justify-between relative overflow-hidden">
           <div className="flex items-start justify-between">
             <div>
-              <p className="text-[11px] font-bold uppercase tracking-wider text-amber-800">Outstanding</p>
-              <h3 className="text-xl sm:text-2xl font-black text-amber-950 mt-1">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-amber-700">Outstanding</p>
+              <h3 className="text-xl sm:text-2xl font-black text-slate-900 mt-1">
                 {analyticsLoading ? '...' : formatMoney(summary.outstanding)}
               </h3>
             </div>
-            <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center font-bold">
+            <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 ring-1 ring-amber-200/70 flex items-center justify-center font-bold">
               <Clock className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-[11px] text-amber-700/90 mt-2 font-medium">Remaining period balance</p>
+          <p className="text-[11px] text-slate-600 mt-2 font-medium">Remaining period balance</p>
         </div>
 
         {/* 4. Overdue Amount */}
-        <div className="glass-card p-4 sm:p-5 flex flex-col justify-between relative overflow-hidden border-rose-200/60 bg-rose-50/20">
+        <div className="rounded-xl border border-rose-200/90 hover:border-rose-300 hover:shadow-md transition-all bg-gradient-to-br from-rose-100/80 via-rose-50/60 to-white p-4 sm:p-5 flex flex-col justify-between relative overflow-hidden">
           <div className="flex items-start justify-between">
             <div>
               <p className="text-[11px] font-bold uppercase tracking-wider text-rose-700">Overdue Amount</p>
-              <h3 className="text-xl sm:text-2xl font-black text-rose-950 mt-1">
+              <h3 className="text-xl sm:text-2xl font-black text-slate-900 mt-1">
                 {analyticsLoading ? '...' : formatMoney(summary.overdue)}
               </h3>
             </div>
-            <div className="w-9 h-9 rounded-xl bg-rose-100 text-rose-800 flex items-center justify-center font-bold">
+            <div className="w-9 h-9 rounded-xl bg-rose-100 text-rose-700 ring-1 ring-rose-200/70 flex items-center justify-center font-bold">
               <AlertTriangle className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-[11px] text-rose-600/90 mt-2 font-medium">Past invoice due date</p>
+          <p className="text-[11px] text-slate-600 mt-2 font-medium">Past invoice due date</p>
         </div>
 
         {/* 5. Collection Rate */}

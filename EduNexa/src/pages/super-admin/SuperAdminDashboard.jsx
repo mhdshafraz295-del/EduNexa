@@ -142,6 +142,7 @@ export default function SuperAdminDashboard() {
           subtitle="Tenant Workspaces"
           linkTo="/super-admin/institutes"
           linkLabel="Directory"
+          variant="indigo"
         />
         <StatCard
           title="Active Institutes"
@@ -150,6 +151,7 @@ export default function SuperAdminDashboard() {
           subtitle="Operational Tenants"
           linkTo="/super-admin/institutes"
           linkLabel="Manage Active"
+          variant="emerald"
         />
         <StatCard
           title="Inactive Institutes"
@@ -158,6 +160,7 @@ export default function SuperAdminDashboard() {
           subtitle="Access Suspended"
           linkTo="/super-admin/institutes"
           linkLabel="Review Inactive"
+          variant="rose"
         />
         <StatCard
           title="Platform Users"
@@ -166,6 +169,7 @@ export default function SuperAdminDashboard() {
           subtitle="Across all institutes"
           linkTo="/super-admin/users"
           linkLabel="Users Directory"
+          variant="violet"
         />
       </div>
 
