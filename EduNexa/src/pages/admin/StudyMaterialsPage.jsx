@@ -484,7 +484,7 @@ export default function StudyMaterialsPage() {
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-16 px-3 sm:px-6">
       {/* Top Header Banner */}
-      <GlassCard className="p-6 md:p-8 bg-gradient-to-r from-amber-500/10 via-white/80 to-amber-200/20 border-amber-200/60">
+      <GlassCard className="p-6 md:p-8 bg-gradient-to-r from-amber-50/90 via-orange-50/40 to-white border-amber-200/70">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-amber-800 mb-1">

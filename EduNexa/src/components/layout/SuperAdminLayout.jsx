@@ -64,7 +64,7 @@ export default function SuperAdminLayout() {
   ];
 
   return (
-    <div className="h-screen w-full flex flex-col md:flex-row overflow-hidden bg-white">
+    <div className="h-screen w-full flex flex-col md:flex-row overflow-hidden bg-[#F8F7F4]">
       {/* Mobile Top Bar */}
       <div className="md:hidden shrink-0 flex items-center justify-between px-4 py-3 bg-white border-b border-slate-200 z-40">
         <EduNexaLogo size="sm" />
@@ -87,7 +87,7 @@ export default function SuperAdminLayout() {
 
       {/* Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 md:static h-full z-50 w-68 bg-slate-50/70 border-r border-slate-200 flex flex-col shrink-0 transition-transform duration-200 ease-out ${
+        className={`fixed inset-y-0 left-0 md:static h-full z-50 w-68 bg-white border-r border-slate-200 flex flex-col shrink-0 transition-transform duration-200 ease-out ${
           mobileMenuOpen ? 'translate-x-0 shadow-md md:shadow-none' : '-translate-x-full md:translate-x-0'
         }`}
       >
@@ -162,7 +162,7 @@ export default function SuperAdminLayout() {
       </aside>
 
       {/* Main Content Area */}
-      <main className="flex-1 min-w-0 h-full flex flex-col overflow-y-auto overflow-x-hidden bg-white">
+      <main className="flex-1 min-w-0 h-full flex flex-col overflow-y-auto overflow-x-hidden bg-[#F8F7F4]">
         {/* Top Header */}
         <header className="hidden md:flex items-center justify-between px-8 h-16 bg-white border-b border-slate-200 sticky top-0 z-30">
           <div className="min-w-0">

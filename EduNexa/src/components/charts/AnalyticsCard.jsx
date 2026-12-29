@@ -19,7 +19,7 @@ export default function AnalyticsCard({
 }) {
   return (
     <div
-      className={`bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between transition-all duration-150 ease-out hover:border-slate-300 min-w-0 ${className}`}
+      className={`bg-white border border-slate-200/90 rounded-xl p-5 flex flex-col justify-between transition-all duration-150 ease-out hover:border-slate-300 min-w-0 ${className}`}
     >
       {/* Header */}
       <div className="flex items-start justify-between gap-3 pb-3.5 mb-2 border-b border-slate-100">

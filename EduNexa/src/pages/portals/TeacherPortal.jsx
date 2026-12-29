@@ -222,7 +222,7 @@ export default function TeacherPortal() {
   const currentDaySessions = sessionsByDay[selectedDay] || [];
 
   return (
-    <div className="min-h-screen flex flex-col bg-white overflow-x-hidden">
+    <div className="min-h-screen flex flex-col bg-[#F8F7F4] overflow-x-hidden">
       {/* Top Header */}
       <header className="bg-white border-b border-slate-200 px-4 sm:px-6 h-16 flex items-center justify-between sticky top-0 z-30">
         <div className="flex items-center gap-3 min-w-0">
@@ -252,7 +252,7 @@ export default function TeacherPortal() {
       {/* Main Workspace */}
       <main className="max-w-6xl mx-auto p-4 md:p-8 space-y-6 flex-1 w-full min-w-0">
         {/* Welcome Header */}
-        <GlassCard padding="p-6" className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <GlassCard padding="p-6" className="bg-gradient-to-r from-amber-50/90 via-orange-50/40 to-white border-amber-200/70 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-200">

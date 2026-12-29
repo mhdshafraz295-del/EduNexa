@@ -13,7 +13,7 @@ export default function StatCard({
 }) {
   return (
     <div
-      className={`bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between transition-all duration-150 ease-out hover:border-slate-300 min-w-0 ${className}`}
+      className={`bg-gradient-to-br from-amber-50/90 via-orange-50/30 to-white border border-amber-200/80 shadow-xs rounded-xl p-5 flex flex-col justify-between transition-all duration-150 ease-out hover:border-amber-300 min-w-0 ${className}`}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex-1 min-w-0">
