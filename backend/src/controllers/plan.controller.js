@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import prisma from '../config/prisma.js';
 
-// Validation Schema for creating/updating a subscription plan
-const planSchema = z.object({
+// Base Plan Fields for creation
+const basePlanFields = {
   name: z.string().min(2, 'Plan name must be at least 2 characters'),
   description: z.string().optional().nullable(),
   price: z.preprocess((val) => parseFloat(val), z.number().min(0, 'Price cannot be negative')),
@@ -23,6 +23,36 @@ const planSchema = z.object({
   branchLimit: z.preprocess((val) => (val === '' || val === null || val === undefined ? null : parseInt(val, 10)), z.number().int().min(0, 'Branch limit cannot be negative').nullable()),
 
   // Array of feature IDs enabled for this plan
+  featureIds: z.array(z.number().int()).optional(),
+};
+
+// Validation Schema for creating a subscription plan (showOnLandingPage defaults to false)
+const createPlanSchema = z.object({
+  ...basePlanFields,
+  showOnLandingPage: z.boolean().optional().default(false),
+});
+
+// Validation Schema for updating an existing subscription plan (showOnLandingPage is strictly optional WITHOUT default)
+const updatePlanSchema = z.object({
+  name: z.string().min(2, 'Plan name must be at least 2 characters').optional(),
+  description: z.string().optional().nullable(),
+  price: z.preprocess((val) => (val !== undefined && val !== null ? parseFloat(val) : undefined), z.number().min(0, 'Price cannot be negative').optional()),
+  currency: z.string().optional(),
+  duration: z.preprocess((val) => (val !== undefined && val !== null ? parseInt(val, 10) : undefined), z.number().int().min(1, 'Duration must be at least 1').optional()),
+  durationType: z.enum(['DAYS', 'MONTHS', 'YEARS']).optional(),
+  isActive: z.boolean().optional(),
+  isPopular: z.boolean().optional(),
+  displayOrder: z.preprocess((val) => (val !== undefined && val !== null ? parseInt(val, 10) : undefined), z.number().int().optional()),
+  showOnLandingPage: z.boolean().optional(),
+
+  studentLimit: z.preprocess((val) => (val === '' || val === null ? null : (val !== undefined ? parseInt(val, 10) : undefined)), z.number().int().min(0, 'Student limit cannot be negative').nullable().optional()),
+  teacherLimit: z.preprocess((val) => (val === '' || val === null ? null : (val !== undefined ? parseInt(val, 10) : undefined)), z.number().int().min(0, 'Teacher limit cannot be negative').nullable().optional()),
+  adminLimit: z.preprocess((val) => (val === '' || val === null ? null : (val !== undefined ? parseInt(val, 10) : undefined)), z.number().int().min(0, 'Admin limit cannot be negative').nullable().optional()),
+  classLimit: z.preprocess((val) => (val === '' || val === null ? null : (val !== undefined ? parseInt(val, 10) : undefined)), z.number().int().min(0, 'Class limit cannot be negative').nullable().optional()),
+  courseLimit: z.preprocess((val) => (val === '' || val === null ? null : (val !== undefined ? parseInt(val, 10) : undefined)), z.number().int().min(0, 'Course limit cannot be negative').nullable().optional()),
+  storageLimitGb: z.preprocess((val) => (val === '' || val === null ? null : (val !== undefined ? parseInt(val, 10) : undefined)), z.number().int().min(0, 'Storage limit cannot be negative').nullable().optional()),
+  branchLimit: z.preprocess((val) => (val === '' || val === null ? null : (val !== undefined ? parseInt(val, 10) : undefined)), z.number().int().min(0, 'Branch limit cannot be negative').nullable().optional()),
+
   featureIds: z.array(z.number().int()).optional(),
 });
 
@@ -114,7 +144,7 @@ export const getPlanById = async (req, res, next) => {
 // POST /api/super-admin/plans - Create a new dynamic plan
 export const createPlan = async (req, res, next) => {
   try {
-    const parsed = planSchema.safeParse(req.body);
+    const parsed = createPlanSchema.safeParse(req.body);
     if (!parsed.success) {
       return res.status(400).json({
         success: false,
@@ -178,7 +208,7 @@ export const updatePlan = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Subscription plan not found.' });
     }
 
-    const parsed = planSchema.safeParse(req.body);
+    const parsed = updatePlanSchema.safeParse(req.body);
     if (!parsed.success) {
       return res.status(400).json({
         success: false,
@@ -187,14 +217,20 @@ export const updatePlan = async (req, res, next) => {
       });
     }
 
-    const { featureIds, ...planData } = parsed.data;
+    const { featureIds, ...rawPlanData } = parsed.data;
+    // Strip out undefined keys so omitted fields NEVER overwrite existing database values
+    const planData = Object.fromEntries(
+      Object.entries(rawPlanData).filter(([_, v]) => v !== undefined)
+    );
     const allFeatures = await prisma.feature.findMany();
 
     await prisma.$transaction(async (tx) => {
-      await tx.subscriptionPlan.update({
-        where: { id: planId },
-        data: planData,
-      });
+      if (Object.keys(planData).length > 0) {
+        await tx.subscriptionPlan.update({
+          where: { id: planId },
+          data: planData,
+        });
+      }
 
       if (featureIds !== undefined) {
         for (const feat of allFeatures) {
@@ -362,6 +398,7 @@ export const getPublicPlans = async (req, res, next) => {
       durationType: p.durationType,
       isPopular: p.isPopular,
       displayOrder: p.displayOrder,
+      showOnLandingPage: p.showOnLandingPage,
       limits: {
         students: p.studentLimit,
         teachers: p.teacherLimit,

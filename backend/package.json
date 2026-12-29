@@ -8,6 +8,7 @@
     "free-port": "node scripts/free-port.js",
     "dev": "npm run free-port && nodemon src/server.js",
     "start": "node src/server.js",
+    "postinstall": "prisma generate",
     "prisma:generate": "prisma generate",
     "prisma:push": "prisma db push",
     "prisma:seed": "node prisma/seed.js"
@@ -23,10 +24,10 @@
     "multer": "^2.2.0",
     "mysql2": "^3.23.3",
     "pdfkit": "^0.19.1",
+    "prisma": "^5.22.0",
     "zod": "^3.23.8"
   },
   "devDependencies": {
-    "nodemon": "^3.1.7",
-    "prisma": "^5.22.0"
+    "nodemon": "^3.1.7"
   }
 }

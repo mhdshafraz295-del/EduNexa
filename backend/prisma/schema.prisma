@@ -234,6 +234,7 @@ model SubscriptionPlan {
   isActive       Boolean       @default(true)
   isPopular      Boolean       @default(false)
   displayOrder   Int           @default(0)
+  showOnLandingPage Boolean       @default(false)
 
   // Configurable usage limits (null represents unlimited)
   studentLimit   Int?
@@ -474,6 +475,10 @@ model User {
   reviewedPurchases            StudyMaterialPurchase[]       @relation("PurchaseReviewer")
   createdPolls                 Poll[]                        @relation("PollCreator")
   pollVotes                    PollVote[]                    @relation("UserPollVotes")
+  createdLandingContents       LandingPageContent[]          @relation("LandingContentCreator")
+  updatedLandingContents       LandingPageContent[]          @relation("LandingContentUpdater")
+  publishedLandingContents     LandingPageContent[]          @relation("LandingContentPublisher")
+  uploadedLandingMedia         LandingMedia[]                @relation("LandingMediaUploader")
 
   @@index([role])
   @@index([instituteId])
@@ -2253,6 +2258,270 @@ model PollVote {
   @@index([instituteId])
   @@map("pollvote")
 }
+
+// ==========================================
+// DYNAMIC PUBLIC LANDING PAGE CMS
+// ==========================================
+
+model LandingPageContent {
+  id             Int               @id @default(autoincrement())
+  status         PlatformCmsStatus @default(DRAFT)
+  version        Int               @default(1)
+
+  // Navigation & Branding
+  brandTagline   String?           @default("Next-Gen Education Management")
+  
+  // Section Ordering & Enabled States (JSON array of { id, enabled, order })
+  sectionsConfig Json?
+
+  // SEO & OpenGraph Meta
+  seoTitle       String?
+  seoDescription String?           @db.Text
+  seoKeywords    String?
+  canonicalUrl   String?
+  ogTitle        String?
+  ogDescription  String?           @db.Text
+  ogImage        String?
+
+  // Call to Action (CTA) Section
+  ctaHeadline      String?
+  ctaDescription   String?         @db.Text
+  ctaPrimaryText   String?
+  ctaPrimaryUrl    String?
+  ctaSecondaryText String?
+  ctaSecondaryUrl  String?
+
+  // Footer & Contact
+  footerDescription String?        @db.Text
+  footerEmail       String?
+  footerPhone       String?
+  footerWhatsapp    String?
+  footerAddress     String?        @db.Text
+  socialFacebook    String?
+  socialInstagram   String?
+  socialLinkedin    String?
+  socialYoutube     String?
+  socialTwitter     String?
+  termsUrl          String?
+  privacyUrl        String?
+  copyrightText     String?
+
+  // Publishing & Audit Metadata
+  publishedAt    DateTime?
+  publishedById  Int?
+  publishedBy    User?             @relation("LandingContentPublisher", fields: [publishedById], references: [id], onDelete: SetNull)
+  createdById    Int?
+  createdBy      User?             @relation("LandingContentCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedById    Int?
+  updatedBy      User?             @relation("LandingContentUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  heroSlides     LandingHeroSlide[]
+  features       LandingFeature[]
+  showcases      LandingShowcase[]
+  roles          LandingRole[]
+  steps          LandingStep[]
+  promotions     LandingPromotion[]
+  faqs           LandingFaq[]
+  testimonials   LandingTestimonial[]
+
+  @@index([status])
+  @@index([publishedAt])
+  @@map("landingpagecontent")
+}
+
+model LandingHeroSlide {
+  id            Int                @id @default(autoincrement())
+  contentId     Int
+  content       LandingPageContent @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  headline      String
+  highlightText String?
+  subtitle      String?            @db.Text
+  description   String?            @db.Text
+  badge         String?
+  cta1Text      String?
+  cta1Url       String?
+  cta2Text      String?
+  cta2Url       String?
+  mediaType     String             @default("image") // "image" | "video"
+  mediaUrl      String?
+  mediaAlt      String?
+  posterUrl     String?
+  displayOrder  Int                @default(0)
+  isActive      Boolean            @default(true)
+  startDate     DateTime?
+  endDate       DateTime?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  @@index([contentId])
+  @@index([isActive])
+  @@index([displayOrder])
+  @@map("landingheroslide")
+}
+
+model LandingFeature {
+  id           Int                @id @default(autoincrement())
+  contentId    Int
+  content      LandingPageContent @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  title        String
+  description  String             @db.Text
+  iconKey      String?
+  category     String?
+  badge        String?
+  displayOrder Int                @default(0)
+  isActive     Boolean            @default(true)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  @@index([contentId])
+  @@index([isActive])
+  @@index([displayOrder])
+  @@map("landingfeature")
+}
+
+model LandingShowcase {
+  id           Int                @id @default(autoincrement())
+  contentId    Int
+  content      LandingPageContent @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  title        String
+  description  String?            @db.Text
+  category     String?
+  imageUrl     String
+  displayOrder Int                @default(0)
+  isActive     Boolean            @default(true)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  @@index([contentId])
+  @@index([isActive])
+  @@index([displayOrder])
+  @@map("landingshowcase")
+}
+
+model LandingRole {
+  id           Int                @id @default(autoincrement())
+  contentId    Int
+  content      LandingPageContent @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  roleKey      String
+  title        String
+  description  String             @db.Text
+  iconKey      String?
+  benefits     Json
+  displayOrder Int                @default(0)
+  isActive     Boolean            @default(true)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  @@index([contentId])
+  @@index([isActive])
+  @@index([displayOrder])
+  @@map("landingrole")
+}
+
+model LandingStep {
+  id           Int                @id @default(autoincrement())
+  contentId    Int
+  content      LandingPageContent @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  stepNumber   Int
+  title        String
+  description  String             @db.Text
+  iconKey      String?
+  displayOrder Int                @default(0)
+  isActive     Boolean            @default(true)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  @@index([contentId])
+  @@index([isActive])
+  @@index([displayOrder])
+  @@map("landingstep")
+}
+
+model LandingPromotion {
+  id           Int                @id @default(autoincrement())
+  contentId    Int
+  content      LandingPageContent @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  title        String
+  subtitle     String?
+  description  String?            @db.Text
+  badge        String?
+  ctaText      String?
+  ctaUrl       String?
+  mediaUrl     String?
+  startDate    DateTime?
+  endDate      DateTime?
+  displayOrder Int                @default(0)
+  isActive     Boolean            @default(true)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  @@index([contentId])
+  @@index([isActive])
+  @@index([displayOrder])
+  @@map("landingpromotion")
+}
+
+model LandingFaq {
+  id           Int                @id @default(autoincrement())
+  contentId    Int
+  content      LandingPageContent @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  question     String
+  answer       String             @db.Text
+  category     String?
+  displayOrder Int                @default(0)
+  isActive     Boolean            @default(true)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  @@index([contentId])
+  @@index([isActive])
+  @@index([displayOrder])
+  @@map("landingfaq")
+}
+
+model LandingTestimonial {
+  id           Int                @id @default(autoincrement())
+  contentId    Int
+  content      LandingPageContent @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  name         String
+  institute    String
+  role         String
+  quote        String             @db.Text
+  photoUrl     String?
+  rating       Int?               @default(5)
+  displayOrder Int                @default(0)
+  isActive     Boolean            @default(true)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  @@index([contentId])
+  @@index([isActive])
+  @@index([displayOrder])
+  @@map("landingtestimonial")
+}
+
+model LandingMedia {
+  id           Int      @id @default(autoincrement())
+  originalName String
+  storageKey   String   @unique
+  url          String
+  mimeType     String
+  sizeBytes    Int
+  mediaType    String   // "IMAGE" | "VIDEO"
+  isPublic     Boolean  @default(true)
+  uploadedById Int?
+  uploadedBy   User?    @relation("LandingMediaUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime @default(now())
+
+  @@index([storageKey])
+  @@index([mediaType])
+  @@index([uploadedById])
+  @@map("landingmedia")
+}
+
 
 
 

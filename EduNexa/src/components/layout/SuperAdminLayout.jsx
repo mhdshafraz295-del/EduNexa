@@ -16,6 +16,7 @@ import {
   Megaphone,
   Gift,
   Layers,
+  Globe,
 } from 'lucide-react';
 
 export default function SuperAdminLayout() {
@@ -54,7 +55,8 @@ export default function SuperAdminLayout() {
   const navItems = [
     { label: 'Dashboard', path: '/super-admin', icon: LayoutDashboard, end: true },
     { label: 'Institutes Directory', path: '/super-admin/institutes', icon: Building2 },
-    { label: 'Platform CMS', path: '/super-admin/platform-cms', icon: Layers },
+    { label: 'Landing Page CMS', path: '/super-admin/landing-cms', icon: Globe },
+    { label: 'About Page CMS', path: '/super-admin/platform-cms', icon: Layers },
     { label: 'Platform Announcements', path: '/super-admin/announcements', icon: Megaphone },
     { label: 'Referral Campaigns', path: '/super-admin/referral-campaigns', icon: Gift },
     { label: 'Subscription Plans', path: '/super-admin/plans', icon: CreditCard },

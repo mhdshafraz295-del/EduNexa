@@ -1,10 +1,22 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { SubscriptionProvider } from './context/SubscriptionContext';
 import ProtectedRoute from './components/guards/ProtectedRoute';
 import SubscriptionGuard from './components/guards/SubscriptionGuard';
 import FeatureGuard from './components/guards/FeatureGuard';
+
+// Dynamic Public Landing Page & Super Admin Landing CMS (Lazy Loaded)
+const LandingPage = lazy(() => import('./pages/public/LandingPage'));
+const LandingCmsPage = lazy(() => import('./pages/super-admin/landing/LandingCmsPage'));
+
+function PageLoader() {
+  return (
+    <div className="min-h-[50vh] flex items-center justify-center">
+      <div className="w-8 h-8 border-3 border-amber-400 border-t-transparent rounded-full animate-spin" />
+    </div>
+  );
+}
 
 // Layouts
 import SuperAdminLayout from './components/layout/SuperAdminLayout';
@@ -49,28 +61,6 @@ import TeacherPortal from './pages/portals/TeacherPortal';
 import StudentPortal from './pages/portals/StudentPortal';
 import ParentPortal from './pages/portals/ParentPortal';
 
-function RootRedirect() {
-  const { user, loading } = useAuth();
-
-  if (loading) return null;
-  if (!user) return <Navigate to="/login" replace />;
-
-  switch (user.role) {
-    case 'SUPER_ADMIN':
-      return <Navigate to="/super-admin" replace />;
-    case 'ADMIN':
-      return <Navigate to="/admin" replace />;
-    case 'TEACHER':
-      return <Navigate to="/teacher" replace />;
-    case 'STUDENT':
-      return <Navigate to="/student" replace />;
-    case 'PARENT':
-      return <Navigate to="/parent" replace />;
-    default:
-      return <Navigate to="/login" replace />;
-  }
-}
-
 export default function App() {
   return (
     <AuthProvider>
@@ -78,6 +68,14 @@ export default function App() {
         <Router>
           <Routes>
             {/* Public Routes */}
+            <Route
+              path="/"
+              element={
+                <Suspense fallback={<PageLoader />}>
+                  <LandingPage />
+                </Suspense>
+              }
+            />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterInstitutePage />} />
             <Route path="/register-institute" element={<RegisterInstitutePage />} />
@@ -95,6 +93,14 @@ export default function App() {
               <Route index element={<SuperAdminDashboard />} />
               <Route path="institutes" element={<InstitutesList />} />
               <Route path="institutes/:id" element={<InstituteDetail />} />
+              <Route
+                path="landing-cms"
+                element={
+                  <Suspense fallback={<PageLoader />}>
+                    <LandingCmsPage />
+                  </Suspense>
+                }
+              />
               <Route path="platform-cms" element={<PlatformCmsPage />} />
               <Route path="announcements" element={<SuperAdminAnnouncementsPage />} />
               <Route path="referral-campaigns" element={<ReferralCampaignsPage />} />
@@ -317,8 +323,6 @@ export default function App() {
               }
             />
 
-            {/* Root Redirect */}
-            <Route path="/" element={<RootRedirect />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Router>

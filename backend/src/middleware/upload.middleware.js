@@ -15,8 +15,9 @@ export const PUBLIC_CMS_DIR = path.join(process.cwd(), 'uploads', 'platform-cms'
 export const PROTECTED_CMS_DRAFT_DIR = path.join(process.cwd(), 'uploads', 'platform-cms', 'draft');
 export const PROTECTED_STUDY_MATERIAL_DIR = path.join(process.cwd(), 'uploads', 'study-materials', 'protected');
 export const PROTECTED_NOTE_RECEIPT_DIR = path.join(process.cwd(), 'uploads', 'study-materials', 'receipts', 'protected');
+export const PUBLIC_LANDING_MEDIA_DIR = path.join(process.cwd(), 'uploads', 'landing-cms', 'media');
 
-[receiptUploadDir, PUBLIC_LOGO_DIR, PROTECTED_SIGNATURE_DIR, PROTECTED_STAMP_DIR, PROTECTED_WRITTEN_ANSWER_DIR, PROTECTED_GALLERY_DIR, PROTECTED_MESSAGE_DIR, PUBLIC_CMS_DIR, PROTECTED_CMS_DRAFT_DIR, PROTECTED_STUDY_MATERIAL_DIR, PROTECTED_NOTE_RECEIPT_DIR].forEach((dir) => {
+[receiptUploadDir, PUBLIC_LOGO_DIR, PROTECTED_SIGNATURE_DIR, PROTECTED_STAMP_DIR, PROTECTED_WRITTEN_ANSWER_DIR, PROTECTED_GALLERY_DIR, PROTECTED_MESSAGE_DIR, PUBLIC_CMS_DIR, PROTECTED_CMS_DRAFT_DIR, PROTECTED_STUDY_MATERIAL_DIR, PROTECTED_NOTE_RECEIPT_DIR, PUBLIC_LANDING_MEDIA_DIR].forEach((dir) => {
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
   }
@@ -574,6 +575,90 @@ export function validateReceiptMagicBytes(filePath) {
     return isPdf || isJpeg || isPng || isWebp;
   } catch (err) {
     console.error('Error validating receipt magic bytes:', err);
+    return false;
+  }
+}
+
+// -------------------------------------------------------------
+// Storage Configuration for Public Landing Page CMS Media Assets
+// -------------------------------------------------------------
+const landingMediaStorage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, PUBLIC_LANDING_MEDIA_DIR);
+  },
+  filename: (req, file, cb) => {
+    const uniqueSuffix = `${Date.now()}_${Math.round(Math.random() * 1e9)}`;
+    const ext = path.extname(file.originalname).toLowerCase();
+    cb(null, `media_${uniqueSuffix}${ext}`);
+  },
+});
+
+const landingMediaFilter = (req, file, cb) => {
+  const allowedMimeTypes = [
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+    'video/mp4',
+    'video/webm',
+  ];
+  const ext = path.extname(file.originalname).toLowerCase();
+  const allowedExtensions = ['.jpg', '.jpeg', '.png', '.webp', '.mp4', '.webm'];
+
+  if (allowedMimeTypes.includes(file.mimetype) && allowedExtensions.includes(ext)) {
+    cb(null, true);
+  } else {
+    cb(new Error('Unsupported media format. Only JPG, JPEG, PNG, WebP, MP4, and WebM files are accepted.'), false);
+  }
+};
+
+export const uploadLandingMedia = multer({
+  storage: landingMediaStorage,
+  fileFilter: landingMediaFilter,
+  limits: {
+    fileSize: 50 * 1024 * 1024, // 50MB max (supports video)
+    files: 1,
+  },
+});
+
+/**
+ * Validates magic bytes for landing media (JPEG, PNG, WebP, MP4, WebM).
+ * Strictly rejects any SVG/XML/HTML content or spoofed files.
+ */
+export function validateLandingMediaMagicBytes(filePath) {
+  if (!fs.existsSync(filePath)) return false;
+  try {
+    const buffer = fs.readFileSync(filePath);
+    if (buffer.length < 4) return false;
+
+    // Explicitly reject any text-based SVG, XML, or script content disguised with image extensions
+    const headerSlice = buffer.toString('utf8', 0, Math.min(buffer.length, 2048)).toLowerCase();
+    if (
+      headerSlice.includes('<svg') ||
+      headerSlice.includes('<?xml') ||
+      headerSlice.includes('<!doctype') ||
+      headerSlice.includes('<html') ||
+      headerSlice.includes('<script')
+    ) {
+      return false;
+    }
+
+    // JPEG: FF D8 FF
+    const isJpeg = buffer[0] === 0xFF && buffer[1] === 0xD8 && buffer[2] === 0xFF;
+    // PNG: 89 50 4E 47
+    const isPng = buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4E && buffer[3] === 0x47;
+    // WEBP: RIFF...WEBP
+    const isWebp = buffer.length >= 12 && buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP';
+    // MP4: contains 'ftyp' at offset 4 to 16
+    const isMp4 = buffer.length >= 12 && (
+      buffer.toString('ascii', 4, 8) === 'ftyp' ||
+      (buffer.indexOf('ftyp') >= 4 && buffer.indexOf('ftyp') <= 16)
+    );
+    // WEBM: 1A 45 DF A3
+    const isWebm = buffer.length >= 4 && buffer[0] === 0x1A && buffer[1] === 0x45 && buffer[2] === 0xDF && buffer[3] === 0xA3;
+
+    return isJpeg || isPng || isWebp || isMp4 || isWebm;
+  } catch (err) {
+    console.error('Error validating landing media magic bytes:', err);
     return false;
   }
 }

@@ -4,6 +4,7 @@ import path from 'path';
 const testFiles = [
   'test-tenant-isolation.js',
   'test-platform-cms.js',
+  'test-landing-cms.js',
   'test-platform-announcements.js',
   'test-referral-campaign-system.js',
   'test-referral-link-and-registration.js',

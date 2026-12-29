@@ -21,6 +21,7 @@ import messageRoutes from './routes/message.routes.js';
 import platformAnnouncementRoutes from './routes/platformAnnouncement.routes.js';
 import referralRoutes from './routes/referral.routes.js';
 import platformCmsRoutes from './routes/platformCms.routes.js';
+import landingCmsRoutes from './routes/landingCms.routes.js';
 import studyMaterialRoutes from './routes/studyMaterial.routes.js';
 import pollRoutes from './routes/poll.routes.js';
 import parentRoutes from './routes/parent.routes.js';
@@ -47,6 +48,9 @@ app.use('/uploads/branding/logos/public', express.static(path.join(process.cwd()
 
 // Strictly expose ONLY published Platform CMS assets (draft assets remain protected)
 app.use('/uploads/platform-cms/public', express.static(path.join(process.cwd(), 'uploads', 'platform-cms', 'public')));
+
+// Strictly expose ONLY public landing media assets
+app.use('/uploads/landing-cms/media', express.static(path.join(process.cwd(), 'uploads', 'landing-cms', 'media')));
 
 // Health Check
 app.get('/api/health', (req, res) => {
@@ -80,6 +84,11 @@ app.use('/api/messages', messageRoutes);
 app.use('/api/platform-announcements', platformAnnouncementRoutes);
 app.use('/api/referrals', referralRoutes);
 app.use('/api/platform-cms', platformCmsRoutes);
+app.use('/api/landing-cms', landingCmsRoutes);
+app.use('/api/public/landing-page', (req, res, next) => {
+  req.url = '/public';
+  landingCmsRoutes(req, res, next);
+});
 app.use('/api/study-materials', studyMaterialRoutes);
 app.use('/api/polls', pollRoutes);
 app.use('/api/parents', parentRoutes);
