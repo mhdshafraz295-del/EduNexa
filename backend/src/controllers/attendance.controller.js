@@ -388,10 +388,78 @@ export const getStudentsForMarking = async (req, res) => {
       }
     }
 
-    // Map student records with either existing status or default PRESENT
+    // 2b. Compute historical attendance insights per student (low attendance < 75% or 3+ consecutive absences)
+    const studentIds = enrollments.map((enr) => enr.student.id);
+    const historyByStudent = new Map();
+
+    if (studentIds.length > 0) {
+      const historicalRecords = await prisma.attendanceRecord.findMany({
+        where: {
+          studentId: { in: studentIds },
+          attendanceSession: {
+            instituteId,
+            classId: parsedClassId,
+          },
+        },
+        select: {
+          studentId: true,
+          status: true,
+          remark: true,
+          markedAt: true,
+          attendanceSession: {
+            select: { date: true },
+          },
+        },
+        orderBy: {
+          attendanceSession: { date: 'desc' },
+        },
+      });
+
+      for (const rec of historicalRecords) {
+        if (!historyByStudent.has(rec.studentId)) {
+          historyByStudent.set(rec.studentId, []);
+        }
+        historyByStudent.get(rec.studentId).push(rec);
+      }
+    }
+
+    // Map student records with either existing status or default PRESENT + insights
     const studentRecords = enrollments.map((enr) => {
       const st = enr.student;
       const existingRec = existingSession?.records?.find((r) => r.studentId === st.id);
+      const hist = historyByStudent.get(st.id) || [];
+
+      let presentCount = 0;
+      let absentCount = 0;
+      let lateCount = 0;
+      let excusedCount = 0;
+      let consecutiveAbsences = 0;
+      let streakBroken = false;
+
+      for (const h of hist) {
+        if (h.status === 'PRESENT') presentCount++;
+        else if (h.status === 'ABSENT') absentCount++;
+        else if (h.status === 'LATE') lateCount++;
+        else if (h.status === 'EXCUSED') excusedCount++;
+
+        if (!streakBroken) {
+          if (h.status === 'ABSENT') consecutiveAbsences++;
+          else streakBroken = true;
+        }
+      }
+
+      const totalSessions = hist.length;
+      const attendanceRate =
+        totalSessions > 0 ? Math.round(((presentCount + lateCount) / totalSessions) * 100) : null;
+      const isLowAttendance =
+        (totalSessions >= 1 && attendanceRate !== null && attendanceRate < 75) ||
+        consecutiveAbsences >= 3;
+
+      const markedVia = existingRec
+        ? existingRec.remark?.toLowerCase().includes('zoom')
+          ? 'zoom_link'
+          : 'manual'
+        : null;
 
       return {
         studentId: st.id,
@@ -402,6 +470,18 @@ export const getStudentsForMarking = async (req, res) => {
         phone: st.phone || null,
         status: existingRec ? existingRec.status : 'PRESENT',
         remark: existingRec ? existingRec.remark || '' : '',
+        markedVia,
+        joinedAt: existingRec?.markedAt || null,
+        insights: {
+          totalSessions,
+          presentCount,
+          absentCount,
+          lateCount,
+          excusedCount,
+          attendanceRate,
+          consecutiveAbsences,
+          isLowAttendance,
+        },
       };
     });
 
@@ -1004,6 +1084,344 @@ export const getParentChildAttendance = async (req, res) => {
       },
     });
   } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// =========================================================================
+// 10. ZOOM / LIVE CLASS AUTO-ATTENDANCE (POST /api/attendance/join-live-class)
+// =========================================================================
+export const joinLiveClassAttendance = async (req, res) => {
+  try {
+    const instituteId = req.instituteId;
+    const userId = req.user.id;
+
+    if (req.user.role !== 'STUDENT') {
+      return res.status(403).json({
+        success: false,
+        message: 'Only authenticated students can auto-mark live class attendance.',
+      });
+    }
+
+    const student = await prisma.student.findFirst({
+      where: { userId, instituteId },
+    });
+
+    if (!student) {
+      return res.status(404).json({ success: false, message: 'Student profile not found.' });
+    }
+
+    const rawClassId = req.body.classId ?? req.body.class_id;
+    const rawSubjectId = req.body.subjectId ?? req.body.subject_id;
+    const rawSessionId = req.body.timetableSessionId ?? req.body.session_id;
+    const rawMeetingUrl = req.body.meetingUrl ?? req.body.meeting_url;
+
+    let timetableSession = null;
+    if (rawSessionId) {
+      const parsedTtId = parseInt(rawSessionId, 10);
+      if (!isNaN(parsedTtId)) {
+        timetableSession = await prisma.timetableSession.findFirst({
+          where: { id: parsedTtId, instituteId },
+        });
+      }
+    }
+
+    const resolvedClassId =
+      timetableSession?.classId ||
+      (rawClassId ? parseInt(rawClassId, 10) : null) ||
+      student.classId;
+    const resolvedSubjectId =
+      timetableSession?.subjectId ||
+      (rawSubjectId ? parseInt(rawSubjectId, 10) : null) ||
+      null;
+    const resolvedTeacherId = timetableSession?.teacherId || null;
+
+    if (!resolvedClassId) {
+      return res.status(400).json({
+        success: false,
+        message: 'Class ID is required to mark live class attendance.',
+      });
+    }
+
+    // Verify meeting URL (prefer DB timetableSession URL if available)
+    const verifiedMeetingUrl = (timetableSession?.meetingUrl || rawMeetingUrl || '').trim();
+    if (!verifiedMeetingUrl || !verifiedMeetingUrl.startsWith('https://')) {
+      return res.status(400).json({
+        success: false,
+        message: 'A valid HTTPS live class meeting link is required.',
+      });
+    }
+
+    // Determine Present vs Late (15-minute grace period after scheduled startTime)
+    const now = new Date();
+    let computedStatus = 'PRESENT';
+    if (timetableSession?.startTime) {
+      const parts = String(timetableSession.startTime).split(':');
+      const startHour = parseInt(parts[0], 10);
+      const startMin = parseInt(parts[1] || '0', 10);
+      if (!isNaN(startHour) && !isNaN(startMin)) {
+        const scheduledStart = new Date(now);
+        scheduledStart.setHours(startHour, startMin, 0, 0);
+        const graceCutoff = new Date(scheduledStart.getTime() + 15 * 60 * 1000);
+        if (now > graceCutoff) {
+          computedStatus = 'LATE';
+        }
+      }
+    }
+
+    // Normalize today's date
+    const today = normalizeDate(now);
+    const tomorrow = new Date(today);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+
+    // Find or create today's AttendanceSession for this class / subject / timetable session
+    let attendanceSession = await prisma.attendanceSession.findFirst({
+      where: {
+        instituteId,
+        classId: resolvedClassId,
+        ...(timetableSession?.id
+          ? { timetableSessionId: timetableSession.id }
+          : resolvedSubjectId
+          ? { subjectId: resolvedSubjectId }
+          : {}),
+        date: {
+          gte: today,
+          lt: tomorrow,
+        },
+      },
+    });
+
+    if (!attendanceSession) {
+      const currentYear = await prisma.academicYear.findFirst({
+        where: { instituteId, isCurrent: true },
+        select: { id: true },
+      });
+
+      attendanceSession = await prisma.attendanceSession.create({
+        data: {
+          instituteId,
+          academicYearId: currentYear?.id || null,
+          classId: resolvedClassId,
+          subjectId: resolvedSubjectId,
+          teacherId: resolvedTeacherId,
+          timetableSessionId: timetableSession?.id || null,
+          date: today,
+          notes: 'Auto-created from Zoom Live Class join',
+          createdBy: userId,
+        },
+      });
+    }
+
+    // Prevent duplicates: preserve earliest joinedAt (markedAt) if student clicks again
+    const existingRecord = await prisma.attendanceRecord.findUnique({
+      where: {
+        attendanceSessionId_studentId: {
+          attendanceSessionId: attendanceSession.id,
+          studentId: student.id,
+        },
+      },
+    });
+
+    if (existingRecord) {
+      return res.status(200).json({
+        success: true,
+        message: 'Attendance already marked for this live session.',
+        data: {
+          attendanceSessionId: attendanceSession.id,
+          status: existingRecord.status,
+          markedVia: existingRecord.remark?.toLowerCase().includes('zoom') ? 'zoom_link' : 'manual',
+          joinedAt: existingRecord.markedAt,
+          alreadyMarked: true,
+          meetingUrl: verifiedMeetingUrl,
+        },
+      });
+    }
+
+    const timeLabel = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const createdRecord = await prisma.attendanceRecord.create({
+      data: {
+        attendanceSessionId: attendanceSession.id,
+        studentId: student.id,
+        status: computedStatus,
+        remark: `Joined via Zoom Live Class at ${timeLabel}`,
+        markedAt: now,
+      },
+    });
+
+    return res.status(200).json({
+      success: true,
+      message:
+        computedStatus === 'LATE'
+          ? 'Attendance marked as Late (Zoom Live Class).'
+          : 'Attendance marked as Present (Zoom Live Class).',
+      data: {
+        attendanceSessionId: attendanceSession.id,
+        status: createdRecord.status,
+        markedVia: 'zoom_link',
+        joinedAt: createdRecord.markedAt,
+        alreadyMarked: false,
+        meetingUrl: verifiedMeetingUrl,
+      },
+    });
+  } catch (error) {
+    console.error('Error in joinLiveClassAttendance:', error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// =========================================================================
+// 11. EXPORT ATTENDANCE REGISTER (GET /api/attendance/export-register)
+// =========================================================================
+export const exportAttendanceRegister = async (req, res) => {
+  try {
+    const instituteId = req.instituteId;
+    const { classId, scope = 'monthly', date, month, subjectId } = req.query;
+
+    if (!classId) {
+      return res.status(400).json({ success: false, message: 'Class ID is required for export.' });
+    }
+
+    const parsedClassId = parseInt(classId, 10);
+    const parsedSubjectId = subjectId ? parseInt(subjectId, 10) : null;
+
+    const targetClass = await prisma.class.findFirst({
+      where: { id: parsedClassId, instituteId },
+      select: { id: true, name: true, section: true },
+    });
+
+    if (!targetClass) {
+      return res.status(404).json({ success: false, message: 'Class not found.' });
+    }
+
+    // Determine date range
+    let startDate;
+    let endDate;
+    let periodLabel = '';
+
+    if (scope === 'daily') {
+      const target = normalizeDate(date || new Date());
+      startDate = target;
+      endDate = new Date(target);
+      endDate.setUTCHours(23, 59, 59, 999);
+      periodLabel = target.toISOString().split('T')[0];
+    } else {
+      // Monthly scope (YYYY-MM)
+      const now = new Date();
+      const [yStr, mStr] = (month || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`).split('-');
+      const year = parseInt(yStr, 10) || now.getFullYear();
+      const mon = (parseInt(mStr, 10) || now.getMonth() + 1) - 1;
+      startDate = new Date(Date.UTC(year, mon, 1, 0, 0, 0, 0));
+      endDate = new Date(Date.UTC(year, mon + 1, 0, 23, 59, 59, 999));
+      periodLabel = `${year}-${String(mon + 1).padStart(2, '0')}`;
+    }
+
+    // Enrolled students
+    let enrollments = await prisma.studentEnrollment.findMany({
+      where: { instituteId, classId: parsedClassId, status: 'ACTIVE' },
+      include: {
+        student: {
+          select: { id: true, name: true, firstName: true, lastName: true, rollNo: true, admissionNumber: true },
+        },
+      },
+      orderBy: { student: { name: 'asc' } },
+    });
+
+    if (enrollments.length === 0) {
+      const directStudents = await prisma.student.findMany({
+        where: { instituteId, classId: parsedClassId },
+        select: { id: true, name: true, firstName: true, lastName: true, rollNo: true, admissionNumber: true },
+        orderBy: { name: 'asc' },
+      });
+      enrollments = directStudents.map((st) => ({
+        studentId: st.id,
+        rollNo: st.rollNo || st.admissionNumber,
+        student: st,
+      }));
+    }
+
+    // Fetch sessions & records in range
+    const sessions = await prisma.attendanceSession.findMany({
+      where: {
+        instituteId,
+        classId: parsedClassId,
+        ...(parsedSubjectId ? { subjectId: parsedSubjectId } : {}),
+        date: { gte: startDate, lte: endDate },
+      },
+      include: {
+        records: true,
+      },
+      orderBy: { date: 'desc' },
+    });
+
+    const rows = enrollments.map((enr) => {
+      const st = enr.student;
+      let present = 0;
+      let absent = 0;
+      let late = 0;
+      let excused = 0;
+      let zoomCount = 0;
+      let manualCount = 0;
+      let consecutiveAbsences = 0;
+      let streakBroken = false;
+
+      for (const sess of sessions) {
+        const rec = sess.records.find((r) => r.studentId === st.id);
+        if (!rec) continue;
+
+        if (rec.status === 'PRESENT') present++;
+        else if (rec.status === 'ABSENT') absent++;
+        else if (rec.status === 'LATE') late++;
+        else if (rec.status === 'EXCUSED') excused++;
+
+        if (rec.remark?.toLowerCase().includes('zoom')) zoomCount++;
+        else manualCount++;
+
+        if (!streakBroken) {
+          if (rec.status === 'ABSENT') consecutiveAbsences++;
+          else streakBroken = true;
+        }
+      }
+
+      const totalRecorded = present + absent + late + excused;
+      const attendanceRate =
+        totalRecorded > 0 ? Math.round(((present + late) / totalRecorded) * 100) : 0;
+      const joinedVia =
+        zoomCount > 0 && manualCount > 0
+          ? 'Manual / Zoom'
+          : zoomCount > 0
+          ? 'Zoom'
+          : manualCount > 0
+          ? 'Manual'
+          : 'N/A';
+
+      return {
+        studentId: st.id,
+        rollNo: enr.rollNo || st.rollNo || st.admissionNumber || 'N/A',
+        name: st.name || `${st.firstName || ''} ${st.lastName || ''}`.trim() || 'Student',
+        presentCount: present,
+        absentCount: absent,
+        lateCount: late,
+        excusedCount: excused,
+        totalSessions: totalRecorded,
+        attendanceRate,
+        consecutiveAbsences,
+        isLowAttendance: (totalRecorded > 0 && attendanceRate < 75) || consecutiveAbsences >= 3,
+        joinedVia,
+      };
+    });
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        className: `${targetClass.name}${targetClass.section ? ` (${targetClass.section})` : ''}`,
+        scope,
+        periodLabel,
+        totalClassSessions: sessions.length,
+        rows,
+      },
+    });
+  } catch (error) {
+    console.error('Error in exportAttendanceRegister:', error);
     return res.status(500).json({ success: false, message: error.message });
   }
 };

@@ -78,6 +78,8 @@ export default function StudentPortal() {
  const [error, setError] = useState('');
  const [analyticsError, setAnalyticsError] = useState('');
  const [unreadMessages, setUnreadMessages] = useState(0);
+ const [joiningSessionId, setJoiningSessionId] = useState(null);
+ const [liveClassToast, setLiveClassToast] = useState('');
 
  // Fetch unread messages count periodically if feature enabled
  useEffect(() => {
@@ -248,6 +250,51 @@ export default function StudentPortal() {
  acc[day].push(sess);
  return acc;
  }, {});
+
+ const handleJoinLiveClass = async (sess) => {
+ if (!sess?.meetingUrl) return;
+ const fallbackUrl = sess.meetingUrl;
+ setJoiningSessionId(sess.id);
+
+ // Open tab synchronously on click to avoid mobile popup blockers
+ const popup = window.open('about:blank', '_blank', 'noopener,noreferrer');
+
+ try {
+ const res = await apiRequest('/attendance/join-live-class', {
+ method: 'POST',
+ body: JSON.stringify({
+ classId: sess.classId || currentClass?.id,
+ subjectId: sess.subjectId || sess.subject?.id,
+ timetableSessionId: sess.id,
+ meetingUrl: fallbackUrl,
+ }),
+ });
+
+ const targetUrl = res?.data?.meetingUrl || fallbackUrl;
+ const statusLabel =
+ res?.data?.status === 'LATE'
+ ? 'Attendance Marked (Late) ✓'
+ : 'Attendance Marked ✓';
+
+ setLiveClassToast(statusLabel);
+ setTimeout(() => setLiveClassToast(''), 4000);
+
+ if (popup) {
+ popup.location.href = targetUrl;
+ } else {
+ window.open(targetUrl, '_blank', 'noopener,noreferrer');
+ }
+ } catch (err) {
+ console.warn('Live class auto-attendance warning:', err.message);
+ if (popup) {
+ popup.location.href = fallbackUrl;
+ } else {
+ window.open(fallbackUrl, '_blank', 'noopener,noreferrer');
+ }
+ } finally {
+ setJoiningSessionId(null);
+ }
+ };
 
  const currentDaySessions = sessionsByDay[selectedDay] || [];
 
@@ -639,20 +686,20 @@ export default function StudentPortal() {
  </div>
 
  {(sess.classType === 'ONLINE' || sess.classType === 'HYBRID') && sess.meetingUrl && sess.meetingUrl.startsWith('https://') && (
- <div className="pt-2 border-t border-slate-200 flex items-center justify-between">
- <span className="text-[10px] text-slate-400 font-mono">
+ <div className="pt-2 border-t border-slate-200 flex items-center justify-between gap-2 flex-wrap">
+ <span className="text-[10px] text-slate-500 font-mono">
  {sess.meetingPassword ? `Passcode: ${sess.meetingPassword}` : 'Online Class Ready'}
  </span>
- <a
- href={sess.meetingUrl}
- target="_blank"
- rel="noopener noreferrer"
- className="btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold shadow-xs"
+ <button
+ type="button"
+ disabled={joiningSessionId === sess.id}
+ onClick={() => handleJoinLiveClass(sess)}
+ className="btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold active:scale-[0.98] disabled:opacity-60 cursor-pointer"
  >
  <Video className="w-3.5 h-3.5" />
- <span>Join Online Class</span>
+ <span>{joiningSessionId === sess.id ? 'Joining...' : 'Join Live Class'}</span>
  <ExternalLink className="w-3 h-3 opacity-70" />
- </a>
+ </button>
  </div>
  )}
  </div>
@@ -764,15 +811,15 @@ export default function StudentPortal() {
  <div className="flex items-center gap-2">
  <StatusBadge status={sess.classType} />
  {(sess.classType === 'ONLINE' || sess.classType === 'HYBRID') && sess.meetingUrl && sess.meetingUrl.startsWith('https://') && (
- <a
- href={sess.meetingUrl}
- target="_blank"
- rel="noopener noreferrer"
- className="btn-primary inline-flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-bold shadow-xs"
+ <button
+ type="button"
+ disabled={joiningSessionId === sess.id}
+ onClick={() => handleJoinLiveClass(sess)}
+ className="btn-primary inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold active:scale-[0.98] disabled:opacity-60 cursor-pointer"
  >
  <Video className="w-3 h-3" />
- <span>Join Online Class</span>
- </a>
+ <span>{joiningSessionId === sess.id ? 'Joining...' : 'Join Live Class'}</span>
+ </button>
  )}
  </div>
  </div>
@@ -1528,6 +1575,13 @@ export default function StudentPortal() {
  </div>
  )}
  </main>
+
+ {liveClassToast && (
+ <div className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold shadow-lg flex items-center gap-2 border border-emerald-700">
+ <CheckCircle2 className="w-4 h-4 shrink-0" />
+ <span>{liveClassToast}</span>
+ </div>
+ )}
 
  <MobileBottomNav
  tabs={visibleStudentTabs}

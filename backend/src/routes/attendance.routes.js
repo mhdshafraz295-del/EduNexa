@@ -9,6 +9,8 @@ import {
   getAttendanceAnalytics,
   getStudentAttendanceHistory,
   getParentChildAttendance,
+  joinLiveClassAttendance,
+  exportAttendanceRegister,
 } from '../controllers/attendance.controller.js';
 import { authenticate } from '../middleware/auth.middleware.js';
 import { tenantMiddleware } from '../middleware/tenant.middleware.js';
@@ -28,10 +30,12 @@ router.post('/sessions', requireAdminOrTeacher, requireFeature('ATTENDANCE'), sa
 router.put('/sessions/:id', requireAdminOrTeacher, requireFeature('ATTENDANCE'), updateAttendanceSession);
 router.delete('/sessions/:id', requireAdminOrTeacher, requireFeature('ATTENDANCE'), deleteAttendanceSession);
 
-// 2. Real Analytics
+// 2. Real Analytics & Register Export
 router.get('/analytics', requireFeature('ATTENDANCE'), getAttendanceAnalytics);
+router.get('/export-register', requireAdminOrTeacher, requireFeature('ATTENDANCE'), exportAttendanceRegister);
 
-// 3. Role Portals
+// 3. Role Portals & Zoom Live Class Auto-Attendance
+router.post('/join-live-class', requireFeature('ATTENDANCE'), joinLiveClassAttendance);
 router.get('/student', requireFeature('ATTENDANCE'), getStudentAttendanceHistory);
 router.get('/parent', requireFeature('ATTENDANCE'), getParentChildAttendance);
 

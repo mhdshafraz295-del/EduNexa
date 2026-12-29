@@ -76,6 +76,157 @@ export default function AttendancePage() {
   const [analyticsData, setAnalyticsData] = useState(null);
   const [loadingAnalytics, setLoadingAnalytics] = useState(false);
 
+  // Export Register State
+  const [exportScope, setExportScope] = useState('monthly'); // 'daily' | 'monthly'
+  const [exportMonth, setExportMonth] = useState(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  });
+  const [exportingFormat, setExportingFormat] = useState(null); // 'csv' | 'pdf' | null
+
+  const lowAttendanceCount = students.filter((s) => s.insights?.isLowAttendance).length;
+
+  const handleExportRegister = async (format) => {
+    if (!selectedClassId) {
+      setSaveErrorMessage('Please select a class before exporting the attendance register.');
+      return;
+    }
+    setExportingFormat(format);
+    setSaveErrorMessage('');
+    try {
+      let url = `/attendance/export-register?classId=${selectedClassId}&scope=${exportScope}`;
+      if (exportScope === 'daily') url += `&date=${attendanceDate}`;
+      else url += `&month=${exportMonth}`;
+      if (selectedSubjectId) url += `&subjectId=${selectedSubjectId}`;
+
+      const res = await apiRequest(url);
+      if (!res.success || !res.data) {
+        throw new Error(res.message || 'Failed to generate attendance register.');
+      }
+
+      const { className, periodLabel, totalClassSessions, rows } = res.data;
+
+      if (format === 'csv') {
+        const headers = [
+          'Roll No',
+          'Student Name',
+          'Present',
+          'Absent',
+          'Late',
+          'Excused',
+          'Total Sessions',
+          'Attendance %',
+          'Alert',
+          'Joined Via',
+        ];
+        const escapeCsv = (val) => {
+          const str = String(val ?? '');
+          return str.includes(',') || str.includes('"') || str.includes('\n')
+            ? `"${str.replace(/"/g, '""')}"`
+            : str;
+        };
+        const csvLines = [
+          headers.join(','),
+          ...rows.map((r) =>
+            [
+              r.rollNo,
+              r.name,
+              r.presentCount,
+              r.absentCount,
+              r.lateCount,
+              r.excusedCount,
+              r.totalSessions,
+              `${r.attendanceRate}%`,
+              r.isLowAttendance ? 'Low Attendance' : 'OK',
+              r.joinedVia,
+            ]
+              .map(escapeCsv)
+              .join(',')
+          ),
+        ];
+        const blob = new Blob(['\uFEFF' + csvLines.join('\n')], {
+          type: 'text/csv;charset=utf-8;',
+        });
+        const downloadUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = downloadUrl;
+        a.download = `attendance_${className.replace(/[^a-zA-Z0-9]+/g, '_')}_${periodLabel}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(downloadUrl);
+        setSaveSuccessMessage(`CSV attendance register (${periodLabel}) downloaded.`);
+      } else {
+        const printWin = window.open('', '_blank', 'width=960,height=720');
+        if (!printWin) {
+          throw new Error('Please allow pop-ups to print/save the PDF report.');
+        }
+        const tableRowsHtml = rows
+          .map(
+            (r) => `
+            <tr>
+              <td>${r.rollNo}</td>
+              <td><strong>${r.name}</strong>${
+              r.isLowAttendance
+                ? ' <span style="display:inline-block;margin-left:6px;padding:1px 6px;border-radius:4px;background:#fee2e2;color:#b91c1c;font-size:10px;font-weight:700;">Low Attendance</span>'
+                : ''
+            }</td>
+              <td style="text-align:center;">${r.presentCount}</td>
+              <td style="text-align:center;">${r.absentCount}</td>
+              <td style="text-align:center;">${r.lateCount}</td>
+              <td style="text-align:center;">${r.excusedCount}</td>
+              <td style="text-align:center;"><strong>${r.attendanceRate}%</strong></td>
+              <td style="text-align:center;">${r.joinedVia}</td>
+            </tr>`
+          )
+          .join('');
+
+        printWin.document.write(`
+          <!doctype html>
+          <html>
+            <head>
+              <title>Attendance Register - ${className} (${periodLabel})</title>
+              <style>
+                body { font-family: system-ui, -apple-system, sans-serif; color: #0f172a; padding: 28px; }
+                h1 { font-size: 20px; margin: 0 0 4px; }
+                p { font-size: 12px; color: #475569; margin: 0 0 18px; }
+                table { width: 100%; border-collapse: collapse; font-size: 12px; }
+                th, td { border: 1px solid #e2e8f0; padding: 8px 10px; text-align: left; }
+                th { background: #f8fafc; font-weight: 700; text-transform: uppercase; font-size: 10px; color: #475569; }
+                @media print { body { padding: 12px; } }
+              </style>
+            </head>
+            <body>
+              <h1>Attendance Register — ${className}</h1>
+              <p>Period: <strong>${exportScope.toUpperCase()} (${periodLabel})</strong> &bull; Total Recorded Sessions: <strong>${totalClassSessions}</strong> &bull; Generated: ${new Date().toLocaleString()}</p>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Roll No</th>
+                    <th>Student Name</th>
+                    <th style="text-align:center;">Present</th>
+                    <th style="text-align:center;">Absent</th>
+                    <th style="text-align:center;">Late</th>
+                    <th style="text-align:center;">Excused</th>
+                    <th style="text-align:center;">Attendance %</th>
+                    <th style="text-align:center;">Joined Via</th>
+                  </tr>
+                </thead>
+                <tbody>${tableRowsHtml}</tbody>
+              </table>
+              <script>window.onload = function() { window.print(); };</script>
+            </body>
+          </html>
+        `);
+        printWin.document.close();
+      }
+    } catch (err) {
+      setSaveErrorMessage(err.message || 'Failed to export attendance register.');
+    } finally {
+      setExportingFormat(null);
+    }
+  };
+
   // 1. Fetch metadata on load
   useEffect(() => {
     fetchAcademicMetadata();
@@ -351,11 +502,53 @@ export default function AttendancePage() {
       {activeTab === 'MARK' && (
         <div className="space-y-6">
           {/* Controls Bar */}
-          <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-            <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-4 flex items-center gap-2">
-              <Filter className="w-4 h-4 text-slate-400" />
-              Roster Selection & Filters
-            </h2>
+          <div className="bg-white p-4 sm:p-6 rounded-xl border border-slate-200 shadow-xs space-y-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <h2 className="text-sm font-semibold text-slate-900 uppercase tracking-wider flex items-center gap-2">
+                <Filter className="w-4 h-4 text-slate-400" />
+                Roster Selection & Export
+              </h2>
+
+              {/* Export Attendance Register Controls */}
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={exportScope}
+                  onChange={(e) => setExportScope(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700"
+                  aria-label="Export Scope"
+                >
+                  <option value="monthly">Monthly Report</option>
+                  <option value="daily">Daily Report</option>
+                </select>
+                {exportScope === 'monthly' && (
+                  <input
+                    type="month"
+                    value={exportMonth}
+                    onChange={(e) => setExportMonth(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700"
+                    aria-label="Export Month"
+                  />
+                )}
+                <button
+                  type="button"
+                  disabled={!selectedClassId || exportingFormat !== null}
+                  onClick={() => handleExportRegister('csv')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-xs font-semibold transition-all active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>{exportingFormat === 'csv' ? 'Exporting...' : 'Download CSV'}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={!selectedClassId || exportingFormat !== null}
+                  onClick={() => handleExportRegister('pdf')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-all active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5 text-[#FFD978]" />
+                  <span>{exportingFormat === 'pdf' ? 'Preparing...' : 'PDF Report'}</span>
+                </button>
+              </div>
+            </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {/* Date */}
@@ -516,6 +709,19 @@ export default function AttendancePage() {
               </div>
             </div>
 
+            {/* Low Attendance Quick Insight Banner */}
+            {lowAttendanceCount > 0 && (
+              <div className="mx-4 mt-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <span>
+                    <strong>Quick Insight:</strong> {lowAttendanceCount}{' '}
+                    {lowAttendanceCount === 1 ? 'student has' : 'students have'} Low Attendance (&lt;75% rate or 3+ consecutive absences).
+                  </span>
+                </div>
+              </div>
+            )}
+
             {/* Notification messages */}
             {saveSuccessMessage && (
               <div className="m-4 p-3 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center gap-2 text-xs font-semibold text-emerald-800">
@@ -565,11 +771,34 @@ export default function AttendancePage() {
                             <div className="w-8 h-8 rounded-full bg-slate-100 text-slate-700 flex items-center justify-center font-bold text-xs uppercase shrink-0 border border-slate-200">
                               {st.name.slice(0, 2)}
                             </div>
-                            <div>
-                              <p className="font-bold text-slate-900 text-xs leading-snug">{st.name}</p>
-                              {st.admissionNumber && st.admissionNumber !== st.rollNo && (
-                                <p className="text-[10px] text-slate-400">Adm: {st.admissionNumber}</p>
-                              )}
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <p className="font-bold text-slate-900 text-xs leading-snug">{st.name}</p>
+                                {st.insights?.isLowAttendance && (
+                                  <span
+                                    title={`Attendance: ${st.insights.attendanceRate ?? 0}% • Consecutive Absences: ${st.insights.consecutiveAbsences || 0}`}
+                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-semibold"
+                                  >
+                                    <AlertCircle className="w-3 h-3 shrink-0" />
+                                    Low Attendance
+                                  </span>
+                                )}
+                                {st.markedVia === 'zoom_link' && (
+                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-semibold">
+                                    Zoom
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex flex-wrap items-center gap-2 text-[10px] text-slate-400 mt-0.5">
+                                {st.admissionNumber && st.admissionNumber !== st.rollNo && (
+                                  <span>Adm: {st.admissionNumber}</span>
+                                )}
+                                {st.insights?.totalSessions > 0 && (
+                                  <span>
+                                    Rate: <strong className={st.insights.attendanceRate < 75 ? 'text-rose-600' : 'text-slate-600'}>{st.insights.attendanceRate}%</strong>
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           </div>
                         </td>
