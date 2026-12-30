@@ -37,6 +37,17 @@ import {
   Globe,
   Star,
   LayoutDashboard,
+  FileSpreadsheet,
+  Timer,
+  BarChart3,
+  UserCheck,
+  Reply,
+  Image as ImageIcon,
+  Bell,
+  Camera,
+  Receipt,
+  Smartphone,
+  Cloud,
 } from 'lucide-react';
 
 // Official Contact Constants
@@ -74,6 +85,187 @@ function resolveIcon(iconKey, fallback = Sparkles) {
   if (!iconKey) return fallback;
   return ICON_MAP[iconKey] || fallback;
 }
+
+// Structured Platform Capabilities for "Explore Every Capability"
+const CAPABILITY_CATEGORIES = [
+  'All',
+  'Academics & Exams',
+  'Community & Media',
+  'Operations & Finance',
+  'Security & PWA',
+];
+
+const PLATFORM_CAPABILITIES = [
+  {
+    id: 'bulk-mcq-import',
+    category: 'Academics & Exams',
+    title: 'Bulk CSV & Quick-Paste MCQ Import',
+    description: 'Upload structured CSV banks or quick-paste formatted questions in seconds.',
+    icon: FileSpreadsheet,
+  },
+  {
+    id: 'live-exams',
+    category: 'Academics & Exams',
+    title: 'Live Timed MCQ & Written Exams',
+    description: 'Run countdown-enforced exams with question review flags and auto-submit.',
+    icon: Timer,
+  },
+  {
+    id: 'auto-grading',
+    category: 'Academics & Exams',
+    title: 'Instant Auto-Grading & Analytics',
+    description: 'Generate immediate results, accuracy breakdowns, and batch score insights.',
+    icon: BarChart3,
+  },
+  {
+    id: 'live-enrollment',
+    category: 'Academics & Exams',
+    title: 'Live Enrollment Checks',
+    description: 'Verify active student batch and subject enrollment in real time.',
+    icon: UserCheck,
+  },
+  {
+    id: 'stories-48h',
+    category: 'Community & Media',
+    title: '48h Expiring Stories & Media',
+    description: 'Post ephemeral class updates and study clips that auto-expire in 48 hours.',
+    icon: Clock,
+  },
+  {
+    id: 'quoted-replies',
+    category: 'Community & Media',
+    title: 'WhatsApp-Style Quoted Replies',
+    description: 'Keep batch conversations focused with threaded, inline quoted responses.',
+    icon: Reply,
+  },
+  {
+    id: 'fullscreen-lightbox',
+    category: 'Community & Media',
+    title: 'Fullscreen Media Lightbox',
+    description: 'Inspect shared diagrams, notes, and lab photos in a crisp zoom viewer.',
+    icon: ImageIcon,
+  },
+  {
+    id: 'unread-badges',
+    category: 'Community & Media',
+    title: 'Real-Time Unread Badges',
+    description: 'Track unread message counts instantaneously across every subject group.',
+    icon: Bell,
+  },
+  {
+    id: 'group-dps',
+    category: 'Community & Media',
+    title: 'Custom Group Display Pictures',
+    description: 'Personalize batch and subject channels with custom group DPs.',
+    icon: Camera,
+  },
+  {
+    id: 'attendance-tracking',
+    category: 'Operations & Finance',
+    title: 'Smart Attendance Tracking',
+    description: 'Record daily attendance with monthly calendars and average summaries.',
+    icon: CalendarCheck,
+  },
+  {
+    id: 'fee-tracking',
+    category: 'Operations & Finance',
+    title: 'Fee Tracking & Paid Receipts',
+    description: 'Manage tuition invoices, payment methods, and instant paid receipts.',
+    icon: Receipt,
+  },
+  {
+    id: 'multi-role-portals',
+    category: 'Operations & Finance',
+    title: 'Multi-Role Portals',
+    description: 'Dedicated workspaces tailored for Admins, Teachers, Students, and Parents.',
+    icon: LayoutDashboard,
+  },
+  {
+    id: 'institute-isolation',
+    category: 'Security & PWA',
+    title: 'Strict instituteId Isolation',
+    description: 'Hard multi-tenant boundaries keep every institute workspace fully isolated.',
+    icon: Lock,
+  },
+  {
+    id: 'mobile-pwa',
+    category: 'Security & PWA',
+    title: 'Installable Mobile PWA',
+    description: 'Install directly to mobile home screens for fast, app-like daily access.',
+    icon: Smartphone,
+  },
+  {
+    id: 'cloud-vault',
+    category: 'Security & PWA',
+    title: 'Role Access & Private R2 Vault',
+    description: 'Granular role permissions paired with secure Cloudflare R2 document storage.',
+    icon: Cloud,
+  },
+];
+
+// Flagship 4-Pillar Showcase & Interactive Preview Data
+const FLAGSHIP_SHOWCASES = [
+  {
+    id: 'portals',
+    tabLabel: 'Admin Portal',
+    badge: 'Smart Multi-Tenant Portals',
+    workspaceUrl: 'edunexa.app / admin-portal',
+    title: 'Unified Dashboards for Every Role',
+    description:
+      'Empower Admins, Teachers, Students, and Parents with dedicated workspaces—backed by strict instituteId isolation and live enrollment verification.',
+    image: '/images/showcase/portals.png',
+    highlights: [
+      'Role-tailored Admin, Teacher, Student & Parent views',
+      'Strict multi-tenant instituteId data isolation',
+      'Live batch enrollment & access control checks',
+    ],
+  },
+  {
+    id: 'exams',
+    tabLabel: 'Live Exams',
+    badge: 'Live MCQ Exams & Analytics',
+    workspaceUrl: 'edunexa.app / exam-center',
+    title: 'Effortless Exam Creation & Instant Auto-Grading',
+    description:
+      'Import entire question banks via bulk CSV or quick-paste, run timed live MCQ assessments, and deliver instant auto-graded performance analytics.',
+    image: '/images/showcase/exams.png',
+    highlights: [
+      'Bulk CSV & quick-paste MCQ question import',
+      'Live countdown timer with mark-for-review navigation',
+      'Instant auto-graded results & accuracy breakdown',
+    ],
+  },
+  {
+    id: 'community',
+    tabLabel: 'Community Chat',
+    badge: 'Real-Time Community & 48h Stories',
+    workspaceUrl: 'edunexa.app / community-groups',
+    title: 'Focused Batch Discussions & 48h Study Stories',
+    description:
+      'Keep students connected in isolated subject groups with 48-hour expiring stories, WhatsApp-style quoted replies, fullscreen media lightbox, and unread badges.',
+    image: '/images/showcase/community.png',
+    highlights: [
+      '48-hour expiring stories & auto-cleaned study media',
+      'WhatsApp-style quoted replies & fullscreen lightbox',
+      'Custom group DPs & live unread message badges',
+    ],
+  },
+  {
+    id: 'operations-pwa',
+    tabLabel: 'Mobile PWA',
+    badge: 'Attendance, Fee Tracking & Mobile PWA',
+    workspaceUrl: 'edunexa.app / operations-pwa',
+    title: 'Daily Operations & Installable Mobile Experience',
+    description:
+      'Track monthly attendance calendars, issue clear paid fee receipts, and give every member one-tap access through an installable Mobile PWA.',
+    image: '/images/showcase/operations-pwa.png',
+    highlights: [
+      'Monthly attendance tracker & student summaries',
+      'Automated fee invoices & instant paid receipts',
+      'Fast, offline-ready installable Mobile PWA',
+    ],
+  },
+];
 
 // Understated, reduced-motion-safe scroll reveal wrapper
 function Reveal({ children, className = '', delayMs = 0 }) {
@@ -143,10 +335,13 @@ export default function LandingPage({ previewData = null }) {
   // Active Role tab state
   const [activeRoleKey, setActiveRoleKey] = useState('ADMIN');
 
+  // Interactive Capability Category Filter
+  const [activeCapabilityCategory, setActiveCapabilityCategory] = useState('All');
+
   // FAQ accordion state
   const [openFaqIndices, setOpenFaqIndices] = useState([0]);
 
-  // Product Showcase lightbox
+  // Product Showcase & Action Preview state
   const [activeShowcaseIndex, setActiveShowcaseIndex] = useState(0);
   const [lightboxImage, setLightboxImage] = useState(null);
   const [failedHeroMedia, setFailedHeroMedia] = useState({});
@@ -726,72 +921,154 @@ export default function LandingPage({ previewData = null }) {
 
             case 'features': {
               const featureList = landingData?.features || [];
-              if (featureList.length === 0) return null;
+              const filteredCapabilities =
+                activeCapabilityCategory === 'All'
+                  ? PLATFORM_CAPABILITIES
+                  : PLATFORM_CAPABILITIES.filter(
+                      (cap) => cap.category === activeCapabilityCategory
+                    );
 
               return (
                 <section key="features" id="features" className="py-16 md:py-24 bg-white">
                   <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                    <Reveal>
-                      <div className="text-center max-w-3xl mx-auto space-y-3 mb-14">
-                        <span className="inline-block text-xs font-semibold uppercase tracking-wider text-amber-800 bg-amber-50 px-2.5 py-1 rounded-md border border-amber-200">
-                          Platform Capabilities
-                        </span>
-                        <h2 className="text-3xl sm:text-4xl font-semibold text-slate-900 tracking-tight">
-                          Everything Required to Run an Academic Powerhouse
-                        </h2>
-                        <p className="text-base text-slate-600 leading-relaxed">
-                          Modular tools designed specifically to modernize classroom management,
-                          faculty operations, and student engagement.
-                        </p>
-                      </div>
-                    </Reveal>
+                    {featureList.length > 0 && (
+                      <>
+                        <Reveal>
+                          <div className="text-center max-w-3xl mx-auto space-y-3 mb-14">
+                            <span className="inline-block text-xs font-semibold uppercase tracking-wider text-amber-800 bg-amber-50 px-2.5 py-1 rounded-md border border-amber-200">
+                              Platform Capabilities
+                            </span>
+                            <h2 className="text-3xl sm:text-4xl font-semibold text-[#0B1120] tracking-tight">
+                              Everything Required to Run an Academic Powerhouse
+                            </h2>
+                            <p className="text-base text-slate-600 leading-relaxed">
+                              Modular tools designed specifically to modernize classroom management,
+                              faculty operations, and student engagement.
+                            </p>
+                          </div>
+                        </Reveal>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                      {featureList.map((feat, idx) => {
-                        const IconComp = resolveIcon(feat.iconKey, Sparkles);
-                        return (
-                          <Reveal key={feat.id} delayMs={Math.min(idx * 40, 200)}>
-                            <div className="h-full bg-white border border-slate-200 rounded-xl p-6 flex flex-col justify-between space-y-4 transition-all duration-150 ease-out hover:border-slate-300 hover:shadow-sm">
-                              <div className="space-y-3">
-                                <div className="flex items-center justify-between gap-2">
-                                  <div className="p-2.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200/80">
-                                    <IconComp className="w-5 h-5" />
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-16">
+                          {featureList.map((feat, idx) => {
+                            const IconComp = resolveIcon(feat.iconKey, Sparkles);
+                            return (
+                              <Reveal key={feat.id} delayMs={Math.min(idx * 40, 200)}>
+                                <div className="h-full bg-white border border-slate-200 rounded-xl p-6 flex flex-col justify-between space-y-4 transition-all duration-150 ease-out hover:border-slate-300 hover:shadow-sm">
+                                  <div className="space-y-3">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <div className="p-2.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200/80">
+                                        <IconComp className="w-5 h-5" />
+                                      </div>
+                                      {feat.badge && (
+                                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-600 bg-slate-50 px-2 py-0.5 rounded-md border border-slate-200">
+                                          {feat.badge}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <h3 className="text-base font-semibold text-[#0B1120] tracking-tight">
+                                      {feat.title}
+                                    </h3>
+                                    <p className="text-sm text-slate-600 leading-relaxed">
+                                      {feat.description}
+                                    </p>
                                   </div>
-                                  {feat.badge && (
-                                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-600 bg-slate-50 px-2 py-0.5 rounded-md border border-slate-200">
-                                      {feat.badge}
-                                    </span>
+                                  {feat.category && (
+                                    <div className="pt-3 border-t border-slate-100">
+                                      <span className="text-xs font-medium text-slate-500">
+                                        {feat.category}
+                                      </span>
+                                    </div>
                                   )}
                                 </div>
-                                <h3 className="text-base font-semibold text-slate-900 tracking-tight">
-                                  {feat.title}
-                                </h3>
-                                <p className="text-sm text-slate-600 leading-relaxed">
-                                  {feat.description}
-                                </p>
-                              </div>
-                              {feat.category && (
-                                <div className="pt-3 border-t border-slate-100">
-                                  <span className="text-xs font-medium text-slate-500">
-                                    {feat.category}
-                                  </span>
+                              </Reveal>
+                            );
+                          })}
+                        </div>
+                      </>
+                    )}
+
+                    {/* INTERACTIVE CATEGORY TABS — EXPLORE EVERY CAPABILITY */}
+                    <Reveal>
+                      <div
+                        className={
+                          featureList.length > 0
+                            ? 'pt-14 border-t border-slate-200/80'
+                            : ''
+                        }
+                      >
+                        <div className="text-center max-w-2xl mx-auto space-y-2.5 mb-8">
+                          <span className="inline-block text-xs font-semibold uppercase tracking-wider text-amber-800 bg-amber-50 px-2.5 py-1 rounded-md border border-amber-200">
+                            Complete Feature Suite
+                          </span>
+                          <h3 className="text-2xl sm:text-3xl font-semibold text-[#0B1120] tracking-tight">
+                            Explore Every Capability
+                          </h3>
+                          <p className="text-sm sm:text-base text-slate-600">
+                            Filter by workflow to inspect every academic, community, financial, and
+                            security feature built into EduNexa.
+                          </p>
+                        </div>
+
+                        {/* Category Pill Tabs */}
+                        <div
+                          role="tablist"
+                          aria-label="Filter platform capabilities by category"
+                          className="flex flex-wrap items-center justify-center gap-2 mb-8"
+                        >
+                          {CAPABILITY_CATEGORIES.map((category) => {
+                            const isActive = activeCapabilityCategory === category;
+                            return (
+                              <button
+                                key={category}
+                                role="tab"
+                                aria-selected={isActive}
+                                onClick={() => setActiveCapabilityCategory(category)}
+                                className={`px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-all duration-150 ease-out cursor-pointer border ${
+                                  isActive
+                                    ? 'bg-[#0B1120] text-white border-[#0B1120] shadow-xs'
+                                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:text-[#0B1120] hover:border-slate-300'
+                                }`}
+                              >
+                                {category}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {/* Compact 3-Column Capability Grid */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                          {filteredCapabilities.map((cap) => {
+                            const CapIcon = cap.icon;
+                            return (
+                              <div
+                                key={cap.id}
+                                className="group bg-white border border-slate-200/90 rounded-xl p-4 flex items-start gap-3.5 transition-all duration-150 ease-out hover:border-slate-300 hover:shadow-xs"
+                              >
+                                <div className="w-9 h-9 rounded-lg bg-amber-50 border border-amber-200/80 text-amber-700 flex items-center justify-center shrink-0 transition-colors duration-150 group-hover:bg-[#F5B841]/20 group-hover:text-[#0B1120]">
+                                  <CapIcon className="w-4 h-4" />
                                 </div>
-                              )}
-                            </div>
-                          </Reveal>
-                        );
-                      })}
-                    </div>
+                                <div className="min-w-0">
+                                  <h4 className="text-sm font-semibold text-[#0B1120] tracking-tight leading-snug">
+                                    {cap.title}
+                                  </h4>
+                                  <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                                    {cap.description}
+                                  </p>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </Reveal>
                   </div>
                 </section>
               );
             }
 
             case 'showcase': {
-              const showcases = landingData?.showcases || [];
-              if (showcases.length === 0) return null;
-
-              const activeShowcase = showcases[activeShowcaseIndex] || showcases[0];
+              const activePreview =
+                FLAGSHIP_SHOWCASES[activeShowcaseIndex] || FLAGSHIP_SHOWCASES[0];
 
               return (
                 <section
@@ -800,99 +1077,205 @@ export default function LandingPage({ previewData = null }) {
                   className="py-16 md:py-24 bg-slate-50 border-y border-slate-200"
                 >
                   <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                    {/* FLAGSHIP ZIG-ZAG SHOWCASE */}
                     <Reveal>
-                      <div className="text-center max-w-3xl mx-auto space-y-3 mb-10">
+                      <div className="text-center max-w-3xl mx-auto space-y-3 mb-14 md:mb-16">
                         <span className="inline-block text-xs font-semibold uppercase tracking-wider text-amber-800 bg-amber-50 px-2.5 py-1 rounded-md border border-amber-200">
-                          Interface Experience
+                          Flagship Showcase
                         </span>
-                        <h2 className="text-3xl sm:text-4xl font-semibold text-slate-900 tracking-tight">
-                          Designed for Clarity, Speed, and Focus
+                        <h2 className="text-3xl sm:text-4xl font-semibold text-[#0B1120] tracking-tight">
+                          Four Pillars Engineered for Academic Excellence
                         </h2>
                         <p className="text-base text-slate-600 leading-relaxed">
-                          Explore actual EduNexa management screens tailored for intuitive daily usage.
+                          From isolated multi-tenant portals and live exams to real-time batch
+                          communities and installable mobile access.
                         </p>
                       </div>
+                    </Reveal>
 
-                      {/* Showcase Navigation Tabs */}
-                      <div className="flex flex-wrap items-center justify-center gap-2 mb-8">
-                        {showcases.map((sc, idx) => (
-                          <button
-                            key={sc.id}
-                            onClick={() => setActiveShowcaseIndex(idx)}
-                            className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all duration-150 ease-out cursor-pointer ${
-                              idx === activeShowcaseIndex
-                                ? 'bg-slate-900 text-white border border-slate-900'
-                                : 'bg-white hover:bg-slate-100 text-slate-600 border border-slate-200'
-                            }`}
-                          >
-                            {sc.title}
-                          </button>
-                        ))}
-                      </div>
-
-                      {/* Active Screenshot Display with Lightbox Trigger */}
-                      {activeShowcase && (
-                        <div className="max-w-5xl mx-auto">
-                          <div className="p-3 sm:p-4 rounded-xl bg-white border border-slate-200 shadow-sm space-y-3">
-                            {/* Browser Mockup Top Bar */}
-                            <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-500">
-                              <div className="flex items-center gap-1.5">
-                                <span className="w-2.5 h-2.5 rounded-full bg-slate-300" />
-                                <span className="w-2.5 h-2.5 rounded-full bg-slate-300" />
-                                <span className="w-2.5 h-2.5 rounded-full bg-slate-300" />
+                    <div className="space-y-14 md:space-y-20">
+                      {FLAGSHIP_SHOWCASES.map((item, idx) => {
+                        const isReversed = idx % 2 === 1;
+                        return (
+                          <Reveal key={item.id} delayMs={Math.min(idx * 50, 150)}>
+                            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+                              {/* Showcase Image Card — Top on mobile, Alternating Left/Right on desktop */}
+                              <div
+                                className={`lg:col-span-7 ${
+                                  isReversed ? 'lg:order-2' : 'lg:order-1'
+                                }`}
+                              >
+                                <div
+                                  onClick={() => setLightboxImage(item.image)}
+                                  className="rounded-2xl bg-[#0B1120] p-2 sm:p-2.5 border border-slate-800 shadow-lg hover:shadow-xl transition-all duration-200 cursor-pointer group"
+                                >
+                                  <div className="rounded-xl overflow-hidden bg-[#0B1120] aspect-16/9 relative border border-slate-800/80">
+                                    <img
+                                      src={item.image}
+                                      alt={item.title}
+                                      loading="lazy"
+                                      className="w-full h-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.015]"
+                                    />
+                                    <div className="absolute inset-0 bg-[#0B1120]/25 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex items-center justify-center">
+                                      <span className="px-3.5 py-2 rounded-lg bg-white/95 text-[#0B1120] font-semibold text-xs border border-slate-200 shadow-sm flex items-center gap-1.5">
+                                        <Maximize2 className="w-3.5 h-3.5" />
+                                        Click to Zoom
+                                      </span>
+                                    </div>
+                                  </div>
+                                </div>
                               </div>
-                              <span className="font-mono text-[11px] truncate max-w-xs text-slate-600">
-                                EduNexa Workspace
+
+                              {/* Showcase Copy Column — Bottom on mobile, Alternating Right/Left on desktop */}
+                              <div
+                                className={`lg:col-span-5 space-y-5 ${
+                                  isReversed ? 'lg:order-1' : 'lg:order-2'
+                                }`}
+                              >
+                                <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-800 bg-amber-50 px-2.5 py-1 rounded-md border border-amber-200">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-[#F5B841]" />
+                                  {item.badge}
+                                </span>
+
+                                <h3 className="text-2xl sm:text-3xl font-semibold text-[#0B1120] tracking-tight leading-snug">
+                                  {item.title}
+                                </h3>
+
+                                <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+                                  {item.description}
+                                </p>
+
+                                <ul className="space-y-2.5 pt-1">
+                                  {item.highlights.map((bullet) => (
+                                    <li
+                                      key={bullet}
+                                      className="flex items-start gap-2.5 text-sm text-slate-700"
+                                    >
+                                      <CheckCircle2 className="w-4 h-4 text-[#F5B841] shrink-0 mt-0.5" />
+                                      <span>{bullet}</span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            </div>
+                          </Reveal>
+                        );
+                      })}
+                    </div>
+
+                    {/* TABBED SCREENSHOT PREVIEW — SEE EDUNEXA IN ACTION */}
+                    <Reveal>
+                      <div className="mt-20 pt-16 border-t border-slate-200">
+                        <div className="text-center max-w-3xl mx-auto space-y-3 mb-8">
+                          <span className="inline-block text-xs font-semibold uppercase tracking-wider text-amber-800 bg-amber-50 px-2.5 py-1 rounded-md border border-amber-200">
+                            Interface Preview
+                          </span>
+                          <h2 className="text-3xl sm:text-4xl font-semibold text-[#0B1120] tracking-tight">
+                            See EduNexa in Action
+                          </h2>
+                          <p className="text-base text-slate-600 leading-relaxed">
+                            Switch between live workspaces to preview how EduNexa unifies portals,
+                            exams, community chat, and mobile PWA access.
+                          </p>
+                        </div>
+
+                        {/* Interactive Preview Tabs */}
+                        <div
+                          role="tablist"
+                          aria-label="Preview EduNexa workspaces"
+                          className="flex flex-wrap items-center justify-center gap-2 mb-8"
+                        >
+                          {FLAGSHIP_SHOWCASES.map((sc, idx) => {
+                            const isActive = idx === activeShowcaseIndex;
+                            return (
+                              <button
+                                key={sc.id}
+                                role="tab"
+                                aria-selected={isActive}
+                                onClick={() => setActiveShowcaseIndex(idx)}
+                                className={`px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-all duration-150 ease-out cursor-pointer inline-flex items-center gap-2 border ${
+                                  isActive
+                                    ? 'bg-[#0B1120] text-white border-[#0B1120] shadow-xs'
+                                    : 'bg-white hover:bg-slate-100 text-slate-600 hover:text-[#0B1120] border-slate-200'
+                                }`}
+                              >
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full transition-colors ${
+                                    isActive ? 'bg-[#F5B841]' : 'bg-slate-300'
+                                  }`}
+                                />
+                                {sc.tabLabel}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {/* Single Sleek Dark Preview Frame */}
+                        <div className="max-w-5xl mx-auto">
+                          <div className="rounded-2xl bg-[#0B1120] border border-slate-800 shadow-xl p-3 sm:p-4 space-y-3">
+                            {/* Dark Browser Top Bar */}
+                            <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-900/90 border border-slate-800 text-xs text-slate-400">
+                              <div className="flex items-center gap-1.5">
+                                <span className="w-2.5 h-2.5 rounded-full bg-slate-700" />
+                                <span className="w-2.5 h-2.5 rounded-full bg-slate-700" />
+                                <span className="w-2.5 h-2.5 rounded-full bg-slate-700" />
+                              </div>
+                              <span className="font-mono text-[11px] truncate max-w-xs text-slate-300">
+                                {activePreview.workspaceUrl}
                               </span>
                               <button
-                                onClick={() => setLightboxImage(resolveMediaUrl(activeShowcase.imageUrl))}
-                                className="p-1 rounded-md hover:bg-slate-200 text-slate-600 transition-colors cursor-pointer"
-                                title="Expand Screenshot"
+                                onClick={() => setLightboxImage(activePreview.image)}
+                                className="p-1.5 rounded-md hover:bg-slate-800 text-slate-300 hover:text-[#F5B841] transition-colors cursor-pointer"
+                                title="Expand Preview"
+                                aria-label="Expand Preview"
                               >
                                 <Maximize2 className="w-3.5 h-3.5" />
                               </button>
                             </div>
 
-                            {/* Screenshot Container */}
+                            {/* Smooth Crossfade Image Viewport */}
                             <div
-                              onClick={() => setLightboxImage(resolveMediaUrl(activeShowcase.imageUrl))}
-                              className="rounded-lg overflow-hidden bg-slate-100 aspect-16/10 cursor-pointer group relative border border-slate-200"
+                              onClick={() => setLightboxImage(activePreview.image)}
+                              className="relative rounded-xl overflow-hidden bg-[#0B1120] aspect-16/9 cursor-pointer group border border-slate-800/80"
                             >
-                              <img
-                                src={resolveMediaUrl(activeShowcase.imageUrl)}
-                                alt={activeShowcase.title}
-                                className="w-full h-full object-cover"
-                                loading="lazy"
-                              />
-                              <div className="absolute inset-0 bg-slate-900/20 opacity-0 group-hover:opacity-100 transition-opacity duration-150 flex items-center justify-center">
-                                <span className="px-3.5 py-2 rounded-lg bg-white text-slate-900 font-semibold text-xs border border-slate-200 shadow-sm flex items-center gap-1.5">
+                              {FLAGSHIP_SHOWCASES.map((sc, idx) => (
+                                <img
+                                  key={sc.id}
+                                  src={sc.image}
+                                  alt={sc.title}
+                                  loading={idx === 0 ? 'eager' : 'lazy'}
+                                  className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-300 ease-out ${
+                                    idx === activeShowcaseIndex
+                                      ? 'opacity-100 z-10'
+                                      : 'opacity-0 z-0 pointer-events-none'
+                                  }`}
+                                />
+                              ))}
+                              <div className="absolute inset-0 z-20 bg-[#0B1120]/25 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex items-center justify-center">
+                                <span className="px-3.5 py-2 rounded-lg bg-white/95 text-[#0B1120] font-semibold text-xs border border-slate-200 shadow-sm flex items-center gap-1.5">
                                   <Maximize2 className="w-3.5 h-3.5" />
                                   Click to Zoom
                                 </span>
                               </div>
                             </div>
 
-                            {/* Showcase Caption */}
-                            <div className="px-1 pt-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            {/* Dark Caption Footer */}
+                            <div className="px-1.5 pt-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                               <div>
-                                <h3 className="font-semibold text-slate-900 text-sm">
-                                  {activeShowcase.title}
+                                <h3 className="font-semibold text-white text-sm">
+                                  {activePreview.title}
                                 </h3>
-                                {activeShowcase.description && (
-                                  <p className="text-xs text-slate-500 mt-0.5">
-                                    {activeShowcase.description}
-                                  </p>
-                                )}
+                                <p className="text-xs text-slate-400 mt-0.5">
+                                  {activePreview.description}
+                                </p>
                               </div>
-                              {activeShowcase.category && (
-                                <span className="text-xs font-semibold text-amber-800 bg-amber-50 px-2.5 py-1 rounded-md border border-amber-200 self-start sm:self-auto">
-                                  {activeShowcase.category}
-                                </span>
-                              )}
+                              <span className="text-xs font-semibold text-[#F5B841] bg-[#F5B841]/10 px-2.5 py-1 rounded-md border border-[#F5B841]/25 self-start sm:self-auto shrink-0">
+                                {activePreview.tabLabel}
+                              </span>
                             </div>
                           </div>
                         </div>
-                      )}
+                      </div>
                     </Reveal>
                   </div>
                 </section>
