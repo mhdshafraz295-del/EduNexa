@@ -2617,6 +2617,7 @@ model Group {
   subject         Subject?           @relation(fields: [subjectId], references: [id], onDelete: SetNull)
   requireApproval Boolean            @default(false)
   allowReplies    Boolean            @default(true)
+  pinnedMessageId Int?
   createdById     Int
   createdBy       User               @relation("CommunityGroupCreator", fields: [createdById], references: [id], onDelete: Cascade)
   createdAt       DateTime           @default(now())

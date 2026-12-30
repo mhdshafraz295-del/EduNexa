@@ -775,6 +775,15 @@ export async function getGroupMessages(req, res) {
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 40, 10), 100);
     const cursorId = req.query.cursor ? parseInt(req.query.cursor, 10) : null;
 
+    // Capture previous lastReadAt BEFORE updating so initial open can compute unread divider accurately
+    const existingMember = !cursorId
+      ? await prisma.groupMember.findUnique({
+          where: { groupId_userId: { groupId, userId } },
+          select: { lastReadAt: true },
+        })
+      : null;
+    const previousLastReadAt = existingMember?.lastReadAt || null;
+
     // Update lastReadAt cleanly on open
     await prisma.groupMember.upsert({
       where: { groupId_userId: { groupId, userId } },
@@ -848,6 +857,38 @@ export async function getGroupMessages(req, res) {
       };
     });
 
+    // Compute unread divider metadata (only on initial page fetch, excluding own messages)
+    let unreadCount = 0;
+    let firstUnreadMessageId = null;
+    if (!cursorId && existingMember) {
+      const unreadMsgs = messages.filter(
+        (m) =>
+          !m.isMine &&
+          (!previousLastReadAt || new Date(m.createdAt).getTime() > new Date(previousLastReadAt).getTime())
+      );
+      unreadCount = unreadMsgs.length;
+      firstUnreadMessageId = unreadMsgs[0]?.id || null;
+    }
+
+    // Load pinned announcement message if set (strictly tenant-isolated)
+    let pinnedMessage = null;
+    if (group.pinnedMessageId) {
+      const pinnedRow = await prisma.groupMessage.findFirst({
+        where: { id: group.pinnedMessageId, groupId, instituteId },
+        include: { sender: { select: USER_PROFILE_SELECT } },
+      });
+      if (pinnedRow) {
+        pinnedMessage = {
+          id: pinnedRow.id,
+          content: pinnedRow.content,
+          mediaType: pinnedRow.mediaType,
+          mediaName: pinnedRow.mediaName,
+          senderName: formatSender(pinnedRow.sender).name,
+          createdAt: pinnedRow.createdAt,
+        };
+      }
+    }
+
     res.json({
       success: true,
       data: {
@@ -861,8 +902,12 @@ export async function getGroupMessages(req, res) {
           subjectId: group.subjectId || null,
           requireApproval: group.requireApproval,
           allowReplies: group.allowReplies,
+          pinnedMessageId: pinnedMessage ? pinnedMessage.id : null,
+          pinnedMessage,
         },
         messages,
+        unreadCount,
+        firstUnreadMessageId,
         nextCursor,
         hasMore,
       },
@@ -1017,10 +1062,76 @@ export async function deleteGroupMessage(req, res) {
 
     if (msg.mediaUrl) safeUnlinkCommunityMedia(msg.mediaUrl);
     await prisma.groupMessage.delete({ where: { id: msg.id } });
+    // Clear pinnedMessageId on the group if the deleted message was pinned
+    await prisma.group.updateMany({
+      where: { id: groupId, instituteId, pinnedMessageId: msg.id },
+      data: { pinnedMessageId: null },
+    });
     res.json({ success: true, message: 'Message deleted.' });
   } catch (error) {
     console.error('[Community] deleteGroupMessage error:', error.message);
     res.status(500).json({ success: false, message: 'Failed to delete message.' });
+  }
+}
+
+export async function togglePinGroupMessage(req, res) {
+  try {
+    const instituteId = getStrictInstituteId(req);
+    if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
+
+    if (!isInstituteAdminOrTeacher(req.user)) {
+      return res.status(403).json({ success: false, message: 'Only Admins & Teachers can pin group messages.' });
+    }
+
+    const groupId = parseInt(req.params.id, 10);
+    const access = await assertGroupAccess(instituteId, groupId, req.user);
+    if (access.errorStatus) {
+      return res.status(access.errorStatus).json({ success: false, message: access.errorMessage });
+    }
+
+    const rawMsgId = req.body?.messageId;
+    const messageId = rawMsgId === null || rawMsgId === undefined || rawMsgId === ''
+      ? null
+      : parseInt(rawMsgId, 10);
+
+    let pinnedMessage = null;
+    if (messageId !== null) {
+      if (isNaN(messageId)) {
+        return res.status(400).json({ success: false, message: 'Invalid messageId.' });
+      }
+      const targetMsg = await prisma.groupMessage.findFirst({
+        where: { id: messageId, groupId, instituteId },
+        include: { sender: { select: USER_PROFILE_SELECT } },
+      });
+      if (!targetMsg) {
+        return res.status(404).json({ success: false, message: 'Message not found in this group.' });
+      }
+      pinnedMessage = {
+        id: targetMsg.id,
+        content: targetMsg.content,
+        mediaType: targetMsg.mediaType,
+        mediaName: targetMsg.mediaName,
+        senderName: formatSender(targetMsg.sender).name,
+        createdAt: targetMsg.createdAt,
+      };
+    }
+
+    await prisma.group.update({
+      where: { id: groupId },
+      data: { pinnedMessageId: messageId },
+    });
+
+    res.json({
+      success: true,
+      data: {
+        groupId,
+        pinnedMessageId: messageId,
+        pinnedMessage,
+      },
+    });
+  } catch (error) {
+    console.error('[Community] togglePinGroupMessage error:', error.message);
+    res.status(500).json({ success: false, message: 'Failed to update pinned message.' });
   }
 }
 

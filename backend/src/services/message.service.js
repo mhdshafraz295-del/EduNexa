@@ -630,6 +630,9 @@ export async function getConversationThread(instituteId, userId, conversationId,
     throw error;
   }
 
+  // Capture previous lastReadAt BEFORE marking read so frontend can render the unread divider accurately
+  const previousLastReadAt = participant.lastReadAt || null;
+
   // Mark conversation as read
   const now = new Date();
   await prisma.conversationParticipant.update({
@@ -667,6 +670,13 @@ export async function getConversationThread(instituteId, userId, conversationId,
   const otherPart = conv.participants.find((cp) => cp.userId !== userId);
   const otherUser = otherPart?.user ? formatRecipientInfo(otherPart.user) : null;
 
+  const formattedMessages = messages.map((m) => formatMessageRecord(m, userId, otherPart?.lastReadAt));
+  const unreadMessages = formattedMessages.filter(
+    (m) =>
+      !m.isMine &&
+      (!previousLastReadAt || new Date(m.createdAt).getTime() > new Date(previousLastReadAt).getTime())
+  );
+
   return {
     conversation: {
       id: conv.id,
@@ -683,7 +693,9 @@ export async function getConversationThread(instituteId, userId, conversationId,
         user: cp.user ? formatRecipientInfo(cp.user) : null,
       })),
     },
-    messages: messages.map((m) => formatMessageRecord(m, userId, otherPart?.lastReadAt)),
+    messages: formattedMessages,
+    unreadCount: unreadMessages.length,
+    firstUnreadMessageId: unreadMessages[0]?.id || null,
     pagination: {
       page: p,
       limit: l,

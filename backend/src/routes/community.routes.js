@@ -18,6 +18,7 @@ import {
   getGroupMessages,
   postGroupMessage,
   deleteGroupMessage,
+  togglePinGroupMessage,
   toggleMessageReaction,
   listStories,
   createStory,
@@ -47,6 +48,7 @@ groupRouter.get('/:id/messages', getGroupMessages);
 groupRouter.post('/:id/messages', uploadGroupMedia.single('media'), postGroupMessage);
 groupRouter.delete('/:id/messages/:msgId', deleteGroupMessage);
 groupRouter.post('/:id/messages/:msgId/react', toggleMessageReaction);
+groupRouter.patch('/:id/pin', togglePinGroupMessage);
 
 // 2. /api/stories
 export const storyRouter = Router();
