@@ -1119,21 +1119,6 @@ export const exportUnpaidStudentsPdf = async (req, res) => {
             },
             orderBy: { dueDate: 'asc' },
           },
-          transactions: {
-            where: {
-              instituteId,
-              invoiceId: null,
-              ...(rangeStart || rangeEnd
-                ? {
-                    createdAt: {
-                      ...(rangeStart ? { gte: rangeStart } : {}),
-                      ...(rangeEnd ? { lte: rangeEnd } : {}),
-                    },
-                  }
-                : {}),
-            },
-            select: { id: true, amount: true, status: true },
-          },
         },
         orderBy: [{ name: 'asc' }],
       }),
@@ -1155,37 +1140,17 @@ export const exportUnpaidStudentsPdf = async (req, res) => {
         st.parents?.map((p) => p.parent?.phone).find(Boolean) ||
         '—';
 
-      const standaloneTxs = st.transactions || [];
-      const hasStandaloneVerified = standaloneTxs.some((t) => t.status === 'VERIFIED');
-      const standalonePendingTx = standaloneTxs.find((t) => t.status === 'PENDING');
-
       if (!st.invoices || st.invoices.length === 0) {
-        if (hasStandaloneVerified) continue;
-
-        if (standalonePendingTx) {
-          const amt = parseFloat(standalonePendingTx.amount) || 0;
-          rows.push({
-            studentCode,
-            fullName,
-            className,
-            phone,
-            invoiceAmount: amt,
-            paidAmount: 0,
-            balanceAmount: amt,
-            slipStatus: 'Pending Approval',
-          });
-        } else {
-          rows.push({
-            studentCode,
-            fullName,
-            className,
-            phone,
-            invoiceAmount: 0,
-            paidAmount: 0,
-            balanceAmount: 0,
-            slipStatus: 'Missing Slip',
-          });
-        }
+        rows.push({
+          studentCode,
+          fullName,
+          className,
+          phone,
+          invoiceAmount: 0,
+          paidAmount: 0,
+          balanceAmount: 0,
+          slipStatus: 'Missing Slip',
+        });
         continue;
       }
 
@@ -1249,9 +1214,12 @@ export const exportUnpaidStudentsPdf = async (req, res) => {
       rows: filteredRows,
     });
   } catch (error) {
-    console.error('Error exporting unpaid students PDF:', error);
+    console.error('Error exporting unpaid students PDF:', error?.message, error?.stack);
     if (!res.headersSent) {
-      res.status(500).json({ success: false, message: 'Failed to export unpaid students PDF.' });
+      res.status(500).json({
+        success: false,
+        message: error?.message || 'Failed to export unpaid students PDF.',
+      });
     }
   }
 };
