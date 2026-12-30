@@ -116,6 +116,7 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
   const pollingTimerRef = useRef(null);
   const messageListRef = useRef(null);
   const shouldScrollToBottomRef = useRef(false);
+  const [mobileViewportStyle, setMobileViewportStyle] = useState(null);
 
   // Whether a conversation thread or broadcast detail is currently open (triggers full-screen mode on mobile < 768px)
   const isMobileActiveView =
@@ -153,6 +154,57 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
       requestAnimationFrame(() => scrollMessagesToBottom(false));
     }
   }, [selectedConvId, activeThread?.messages?.length, scrollMessagesToBottom]);
+
+  // Lock active mobile chat container to window.visualViewport so the virtual keyboard never pushes the header off-screen
+  useEffect(() => {
+    if (!isMobileActiveView) {
+      setMobileViewportStyle(null);
+      return;
+    }
+
+    const syncViewport = () => {
+      if (window.innerWidth >= 768) {
+        setMobileViewportStyle(null);
+        return;
+      }
+      const vv = window.visualViewport;
+      if (vv) {
+        setMobileViewportStyle({
+          height: `${Math.round(vv.height)}px`,
+          top: `${Math.round(vv.offsetTop)}px`,
+        });
+      } else {
+        setMobileViewportStyle({
+          height: `${window.innerHeight}px`,
+          top: '0px',
+        });
+      }
+    };
+
+    const handleVvResize = () => {
+      syncViewport();
+      if (window.innerWidth < 768) {
+        requestAnimationFrame(() => scrollMessagesToBottom(false));
+      }
+    };
+
+    syncViewport();
+
+    const vv = window.visualViewport;
+    if (vv) {
+      vv.addEventListener('resize', handleVvResize);
+      vv.addEventListener('scroll', syncViewport);
+    }
+    window.addEventListener('resize', syncViewport);
+
+    return () => {
+      if (vv) {
+        vv.removeEventListener('resize', handleVvResize);
+        vv.removeEventListener('scroll', syncViewport);
+      }
+      window.removeEventListener('resize', syncViewport);
+    };
+  }, [isMobileActiveView, scrollMessagesToBottom]);
 
   // Fetch Global Unread Count
   const fetchGlobalUnread = async () => {
@@ -927,10 +979,11 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
         {/* RIGHT COLUMN: DETAIL VIEW (ACTIVE CONVERSATION OR BROADCAST)              */}
         {/* ========================================================================= */}
         <main
+          style={isMobileActiveView && mobileViewportStyle ? mobileViewportStyle : undefined}
           className={
             isMobileActiveView
-              ? 'fixed inset-0 z-[60] flex flex-col h-[100dvh] bg-slate-50 md:static md:inset-auto md:z-auto md:h-auto md:flex-1 md:min-w-0 md:bg-white'
-              : 'hidden md:flex md:flex-1 md:min-w-0 md:flex-col md:bg-white'
+              ? 'fixed inset-x-0 top-0 z-[60] flex flex-col h-[100dvh] overflow-hidden bg-slate-50 md:static md:inset-auto md:z-auto md:h-auto md:flex-1 md:min-w-0 md:min-h-0 md:bg-white'
+              : 'hidden md:flex md:flex-1 md:min-w-0 md:min-h-0 md:flex-col md:bg-white'
           }
         >
           {workspaceMode === 'DIRECT' ? (
@@ -1156,6 +1209,11 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
                       rows={1}
                       value={messageText}
                       onChange={(e) => setMessageText(e.target.value)}
+                      onFocus={() => {
+                        if (window.innerWidth < 768) {
+                          setTimeout(() => scrollMessagesToBottom(false), 120);
+                        }
+                      }}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' && !e.shiftKey && window.innerWidth >= 768) {
                           e.preventDefault();
