@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { apiRequest, fetchProtectedAssetBlobUrl, revokeProtectedAssetBlobUrl } from '../../services/api';
+import { API_BASE, apiRequest, fetchProtectedAssetBlobUrl, revokeProtectedAssetBlobUrl } from '../../services/api';
 import InstituteBrandingHeader from '../../components/common/InstituteBrandingHeader';
 import { escapeHtml, resolveInstituteLogoDataUrl } from '../../utils/pdfBranding';
 import {
@@ -137,6 +137,63 @@ export default function InvoicesPage() {
   const [unpaidLoading, setUnpaidLoading] = useState(false);
   const [unpaidMonth, setUnpaidMonth] = useState('');
   const [exportingUnpaidPdf, setExportingUnpaidPdf] = useState(false);
+  const [unpaidPdfFilter, setUnpaidPdfFilter] = useState('all_unpaid');
+  const [downloadingUnpaidPdf, setDownloadingUnpaidPdf] = useState(false);
+
+  // 1-Click Backend Streaming Unpaid & Missing Slip PDF Export (1,000+ rows safe)
+  const handleDownloadUnpaidPdf = async () => {
+    try {
+      setDownloadingUnpaidPdf(true);
+      setError('');
+      const effectivePeriod = unpaidMonth || period || 'this_month';
+      const params = new URLSearchParams();
+      params.set('period', effectivePeriod);
+      params.set('filter', unpaidPdfFilter);
+      if (effectivePeriod === 'custom') {
+        if (customStartDate) params.set('startDate', customStartDate);
+        if (customEndDate) params.set('endDate', customEndDate);
+      }
+      if (selectedClassFilter) {
+        params.set('classId', selectedClassFilter);
+      }
+
+      const token = localStorage.getItem('edunexa_token');
+      const response = await fetch(`${API_BASE}/invoices/export-unpaid-pdf?${params.toString()}`, {
+        method: 'GET',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+
+      const contentType = response.headers.get('content-type') || '';
+      if (!response.ok || contentType.includes('application/json')) {
+        let message = 'Failed to generate Unpaid Students PDF.';
+        try {
+          const errJson = await response.json();
+          if (errJson?.message) message = errJson.message;
+        } catch {
+          // ignore
+        }
+        setError(message);
+        return;
+      }
+
+      const blob = await response.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.setAttribute('download', `Unpaid_Students_${effectivePeriod}.pdf`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
+
+      setActionToast(`Downloaded Unpaid_Students_${effectivePeriod}.pdf`);
+      setTimeout(() => setActionToast(''), 4000);
+    } catch (err) {
+      setError(err?.message || 'Failed to download Unpaid Students PDF.');
+    } finally {
+      setDownloadingUnpaidPdf(false);
+    }
+  };
 
   // Fetch Analytics
   const fetchAnalytics = async () => {
@@ -610,7 +667,8 @@ export default function InvoicesPage() {
   const handleExportCSV = () => {
     if (!analytics || !invoices) return;
     const summary = analytics.summary || {};
-    const currency = summary.currencySymbol || '$';
+    const rawCurrency = summary.currencySymbol;
+    const currency = !rawCurrency || rawCurrency === '$' ? 'LKR' : rawCurrency;
 
     let csvContent = 'data:text/csv;charset=utf-8,';
     csvContent += 'EDUNEXA FINANCIAL INVOICE & COLLECTION SUMMARY REPORT\r\n';
@@ -659,7 +717,8 @@ export default function InvoicesPage() {
 
   const summary = analytics?.summary || {};
   const comparison = analytics?.comparison || {};
-  const currency = summary.currencySymbol || '$';
+  const rawCurrency = summary.currencySymbol;
+  const currency = !rawCurrency || rawCurrency === '$' ? 'LKR' : rawCurrency;
 
   // Format currency value helper
   const formatMoney = (val) => {
@@ -712,6 +771,40 @@ export default function InvoicesPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          {/* 1-Click Unpaid & Missing Slip PDF Export with Filter */}
+          <div className="inline-flex items-center rounded-2xl bg-white border border-rose-200 shadow-xs overflow-hidden">
+            <select
+              value={unpaidPdfFilter}
+              onChange={(e) => setUnpaidPdfFilter(e.target.value)}
+              aria-label="Unpaid PDF filter"
+              className="pl-3 pr-2 py-2.5 text-xs font-semibold text-slate-700 bg-rose-50/60 border-r border-rose-200 focus:outline-none cursor-pointer"
+            >
+              <option value="all_unpaid">All Unpaid</option>
+              <option value="missing_slip">Slip Missing Only</option>
+              <option value="overdue">Overdue Only</option>
+              <option value="pending_approval">Pending Approval</option>
+            </select>
+            <button
+              type="button"
+              onClick={handleDownloadUnpaidPdf}
+              disabled={downloadingUnpaidPdf}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white font-bold text-xs transition-all active:scale-95 cursor-pointer"
+              title="Download Auto-Paginated Unpaid & Missing Slip Students PDF"
+            >
+              {downloadingUnpaidPdf ? (
+                <>
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  <span>Generating PDF...</span>
+                </>
+              ) : (
+                <>
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>Export Unpaid PDF</span>
+                </>
+              )}
+            </button>
+          </div>
+
           <button
             onClick={handleExportCSV}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs border border-slate-200 shadow-xs transition-all active:scale-95"
