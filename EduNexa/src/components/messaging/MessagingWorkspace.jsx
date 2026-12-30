@@ -41,6 +41,35 @@ import {
 } from 'lucide-react';
 
 /**
+ * Parse story-reply prefix `[Replied to story: "..."]\n...` cleanly into structured data.
+ */
+function parseStoryReply(body) {
+  if (!body || typeof body !== 'string') return null;
+  const quoted = body.match(/^\[Replied to story:\s*"([^"]*)"\]\s*\n?([\s\S]*)$/i);
+  if (quoted) {
+    return {
+      storyTitle: quoted[1].trim() || 'Status update',
+      replyText: quoted[2].trim(),
+    };
+  }
+  const unquoted = body.match(/^\[Replied to story:\s*([^\]]+)\]\s*\n?([\s\S]*)$/i);
+  if (unquoted) {
+    return {
+      storyTitle: unquoted[1].trim() || 'Status update',
+      replyText: unquoted[2].trim(),
+    };
+  }
+  const bare = body.match(/^\[Replied to story\]\s*\n?([\s\S]*)$/i);
+  if (bare) {
+    return {
+      storyTitle: 'Status update',
+      replyText: bare[1].trim(),
+    };
+  }
+  return null;
+}
+
+/**
  * Smooth rubber-band swipe-right wrapper for Direct Message bubbles (touch & mouse pointer).
  */
 function SwipeableDmBubbleWrapper({ message, isMine, isHighlighted, spacingClass, onSwipeReply, children }) {
@@ -1077,16 +1106,24 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
                         </div>
 
                         <div className="flex items-center justify-between gap-2">
-                          <p
-                            className={`text-sm truncate ${
-                              conv.unreadCount > 0 ? 'font-medium text-slate-800' : 'text-slate-500'
-                            }`}
-                          >
-                            {conv.lastMessage?.hasAttachment && (
-                              <Paperclip className="w-3.5 h-3.5 inline mr-1 text-slate-400" />
-                            )}
-                            {conv.lastMessage?.body || conv.subject || 'No messages yet'}
-                          </p>
+                          {(() => {
+                            const sr = parseStoryReply(conv.lastMessage?.body);
+                            const previewText = sr
+                              ? `Replied to story: ${sr.replyText || sr.storyTitle}`
+                              : conv.lastMessage?.body || conv.subject || 'No messages yet';
+                            return (
+                              <p
+                                className={`text-sm truncate ${
+                                  conv.unreadCount > 0 ? 'font-medium text-slate-800' : 'text-slate-500'
+                                }`}
+                              >
+                                {conv.lastMessage?.hasAttachment && (
+                                  <Paperclip className="w-3.5 h-3.5 inline mr-1 text-slate-400" />
+                                )}
+                                {previewText}
+                              </p>
+                            );
+                          })()}
                           {conv.unreadCount > 0 && (
                             <span className="min-w-[20px] h-5 px-1.5 inline-flex items-center justify-center text-[11px] font-bold bg-emerald-500 text-white rounded-full flex-shrink-0">
                               {conv.unreadCount > 99 ? '99+' : conv.unreadCount}
@@ -1279,9 +1316,45 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
                                   <p className="truncate italic">{msg.replyTo.body}</p>
                                 </button>
                               )}
-                              <p className={`whitespace-pre-wrap break-words leading-relaxed ${msg.isDeleted ? 'italic opacity-60' : ''}`}>
-                                {msg.body}
-                              </p>
+                              {(() => {
+                                const storyReply = !msg.isDeleted ? parseStoryReply(msg.body) : null;
+                                if (storyReply) {
+                                  return (
+                                    <div>
+                                      <div
+                                        className={`border-l-4 border-emerald-500 rounded-lg px-2.5 py-1.5 mb-1.5 ${
+                                          isMine ? 'bg-white/15' : 'bg-slate-100/90'
+                                        }`}
+                                      >
+                                        <p
+                                          className={`text-[10px] font-semibold uppercase tracking-wide ${
+                                            isMine ? 'text-emerald-400' : 'text-emerald-700'
+                                          }`}
+                                        >
+                                          Story
+                                        </p>
+                                        <p
+                                          className={`text-xs truncate mt-0.5 ${
+                                            isMine ? 'text-slate-200' : 'text-slate-600'
+                                          }`}
+                                        >
+                                          {storyReply.storyTitle}
+                                        </p>
+                                      </div>
+                                      {storyReply.replyText && (
+                                        <p className="whitespace-pre-wrap break-words leading-relaxed">
+                                          {storyReply.replyText}
+                                        </p>
+                                      )}
+                                    </div>
+                                  );
+                                }
+                                return (
+                                  <p className={`whitespace-pre-wrap break-words leading-relaxed ${msg.isDeleted ? 'italic opacity-60' : ''}`}>
+                                    {msg.body}
+                                  </p>
+                                );
+                              })()}
 
                               {msg.attachments?.map((att) => (
                                 <div
