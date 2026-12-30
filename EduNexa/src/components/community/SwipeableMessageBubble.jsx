@@ -61,7 +61,6 @@ export default function SwipeableMessageBubble({
   isHighlighted = false,
   isSameSenderAsPrev = false,
   canDelete = false,
-  canPin = false,
   isPinned = false,
   onReply,
   onReact,
@@ -247,7 +246,7 @@ export default function SwipeableMessageBubble({
               <span className="emoji-glyph">{emoji}</span>
             </button>
           ))}
-          {canPin && onPin && (
+          {onPin && (
             <button
               type="button"
               onClick={() => {
@@ -433,11 +432,11 @@ export default function SwipeableMessageBubble({
                 >
                   <Reply className="w-3 h-3" />
                 </button>
-                {canPin && onPin && (
+                {onPin && (
                   <button
                     type="button"
                     onClick={() => onPin(message)}
-                    title={isPinned ? 'Unpin Announcement' : 'Pin Announcement'}
+                    title={isPinned ? 'Unpin Message' : 'Pin Message'}
                     className={`p-1.5 rounded-full bg-white border shadow-2xs cursor-pointer ${
                       isPinned
                         ? 'border-emerald-300 text-emerald-700 bg-emerald-50'

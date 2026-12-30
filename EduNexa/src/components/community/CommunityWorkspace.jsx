@@ -324,7 +324,7 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
   }, [lightbox]);
 
   const handlePinMessage = async (msg) => {
-    if (!selectedGroupId || !isModerator) return;
+    if (!selectedGroupId) return;
     const targetId = msg && activeGroup?.pinnedMessage?.id !== msg.id ? msg.id : null;
     try {
       const res = await apiRequest(`/groups/${selectedGroupId}/pin`, {
@@ -1400,17 +1400,15 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
                             : activeGroup.pinnedMessage.mediaName || 'Attachment')}
                       </span>
                     </button>
-                    {isModerator && (
-                      <button
-                        type="button"
-                        onClick={() => handlePinMessage(null)}
-                        title="Unpin announcement"
-                        aria-label="Unpin announcement"
-                        className="p-1 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 shrink-0 cursor-pointer transition-colors"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => handlePinMessage(null)}
+                      title="Unpin announcement"
+                      aria-label="Unpin announcement"
+                      className="p-1 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 shrink-0 cursor-pointer transition-colors"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 )}
 
@@ -1496,7 +1494,6 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
                             isHighlighted={highlightedMsgId === msg.id}
                             isSameSenderAsPrev={isSameSenderAsPrev}
                             canDelete={msg.isMine || isAdmin}
-                            canPin={isModerator}
                             isPinned={activeGroup?.pinnedMessage?.id === msg.id}
                             onReply={(m) => setReplyTo(m)}
                             onReact={handleReactToMessage}

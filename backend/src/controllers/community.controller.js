@@ -1079,10 +1079,6 @@ export async function togglePinGroupMessage(req, res) {
     const instituteId = getStrictInstituteId(req);
     if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
 
-    if (!isInstituteAdminOrTeacher(req.user)) {
-      return res.status(403).json({ success: false, message: 'Only Admins & Teachers can pin group messages.' });
-    }
-
     const groupId = parseInt(req.params.id, 10);
     const access = await assertGroupAccess(instituteId, groupId, req.user);
     if (access.errorStatus) {
