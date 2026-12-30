@@ -13,6 +13,7 @@ import {
   getPendingTransactions,
   getTransactionReceiptFile,
   getUnpaidStudentsReport,
+  exportUnpaidStudentsPdf,
 } from '../controllers/fee.controller.js';
 import { authenticate } from '../middleware/auth.middleware.js';
 import { tenantMiddleware } from '../middleware/tenant.middleware.js';
@@ -29,6 +30,7 @@ router.use(authenticate, tenantMiddleware, requireFeature('INVOICES'));
 router.get('/analytics', requireInstituteAdmin, getAnalytics);
 router.get('/invoices/analytics', requireInstituteAdmin, getAnalytics);
 router.get('/unpaid-students', requireInstituteAdmin, getUnpaidStudentsReport);
+router.get('/export-unpaid-pdf', requireInstituteAdmin, exportUnpaidStudentsPdf);
 
 // Student / Parent Self-Service Invoices & Bank Slip Upload (temporary 48h storage)
 router.get('/my-invoices', getMyInvoices);

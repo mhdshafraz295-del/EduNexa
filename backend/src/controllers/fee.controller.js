@@ -9,6 +9,7 @@ import {
   updateTransactionStatus,
   getDateRange,
 } from '../services/invoiceAnalytics.service.js';
+import { streamUnpaidStudentsPdf } from '../services/unpaidReportPdf.service.js';
 
 /**
  * List Invoices with Search, Status, Class, and Period Filters
@@ -1004,5 +1005,253 @@ export const getUnpaidStudentsReport = async (req, res) => {
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/**
+ * GET /api/invoices/export-unpaid-pdf (and /api/fees/export-unpaid-pdf)
+ * Single-query (1,000+ rows safe) auto-paginated PDF report for unpaid / missing-slip students.
+ * Strictly scoped to req.user.instituteId / req.instituteId.
+ */
+export const exportUnpaidStudentsPdf = async (req, res) => {
+  try {
+    const instituteId = req.user?.instituteId || req.instituteId;
+    if (!instituteId) {
+      return res.status(403).json({ success: false, message: 'Institute context required.' });
+    }
+
+    const {
+      period = 'this_month',
+      startDate,
+      endDate,
+      classId,
+      filter = 'all_unpaid',
+    } = req.query;
+
+    let rangeStart = null;
+    let rangeEnd = null;
+    let periodLabel = 'All Time';
+
+    if (/^\d{4}-\d{2}$/.test(String(period))) {
+      const [yStr, mStr] = String(period).split('-');
+      const y = parseInt(yStr, 10);
+      const m = parseInt(mStr, 10) - 1;
+      rangeStart = new Date(y, m, 1, 0, 0, 0, 0);
+      rangeEnd = new Date(y, m + 1, 0, 23, 59, 59, 999);
+      periodLabel = new Date(y, m, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    } else if (period && period !== 'all' && period !== 'all_time') {
+      const range = getDateRange(String(period), startDate, endDate);
+      rangeStart = range.startDate;
+      rangeEnd = range.endDate;
+      periodLabel = String(period)
+        .replace(/_/g, ' ')
+        .replace(/\b\w/g, (c) => c.toUpperCase());
+    }
+
+    const parsedClassId =
+      classId && classId !== 'all' && !isNaN(parseInt(classId, 10))
+        ? parseInt(classId, 10)
+        : null;
+
+    const filterKey = ['all_unpaid', 'missing_slip', 'overdue', 'pending_approval'].includes(filter)
+      ? filter
+      : 'all_unpaid';
+
+    const FILTER_LABELS = {
+      all_unpaid: 'All Unpaid',
+      missing_slip: 'Slip Missing Only',
+      overdue: 'Overdue Only',
+      pending_approval: 'Pending Approval',
+    };
+
+    // Single optimized Prisma query (no N+1 loops) scoped strictly to instituteId
+    const [institute, targetClass, activeStudents] = await Promise.all([
+      prisma.institute.findUnique({
+        where: { id: instituteId },
+        select: { id: true, name: true },
+      }),
+      parsedClassId
+        ? prisma.class.findFirst({
+            where: { id: parsedClassId, instituteId },
+            select: { id: true, name: true, section: true },
+          })
+        : Promise.resolve(null),
+      prisma.student.findMany({
+        where: {
+          instituteId,
+          approvalStatus: 'ACTIVE',
+          ...(parsedClassId ? { classId: parsedClassId } : {}),
+        },
+        select: {
+          id: true,
+          studentId: true,
+          rollNo: true,
+          admissionNumber: true,
+          name: true,
+          firstName: true,
+          lastName: true,
+          phone: true,
+          parentPhone: true,
+          class: { select: { id: true, name: true, section: true } },
+          parents: {
+            select: { parent: { select: { phone: true } } },
+          },
+          invoices: {
+            where: {
+              instituteId,
+              ...(rangeStart || rangeEnd
+                ? {
+                    createdAt: {
+                      ...(rangeStart ? { gte: rangeStart } : {}),
+                      ...(rangeEnd ? { lte: rangeEnd } : {}),
+                    },
+                  }
+                : {}),
+            },
+            select: {
+              id: true,
+              totalAmount: true,
+              dueDate: true,
+              status: true,
+              transactions: {
+                select: { id: true, amount: true, status: true },
+              },
+            },
+            orderBy: { dueDate: 'asc' },
+          },
+          transactions: {
+            where: {
+              instituteId,
+              invoiceId: null,
+              ...(rangeStart || rangeEnd
+                ? {
+                    createdAt: {
+                      ...(rangeStart ? { gte: rangeStart } : {}),
+                      ...(rangeEnd ? { lte: rangeEnd } : {}),
+                    },
+                  }
+                : {}),
+            },
+            select: { id: true, amount: true, status: true },
+          },
+        },
+        orderBy: [{ name: 'asc' }],
+      }),
+    ]);
+
+    const now = new Date();
+    const rows = [];
+
+    for (const st of activeStudents) {
+      const studentCode = st.studentId || st.admissionNumber || st.rollNo || `STU-${st.id}`;
+      const fullName =
+        st.name || [st.firstName, st.lastName].filter(Boolean).join(' ') || 'Student';
+      const className = st.class
+        ? `${st.class.name}${st.class.section ? ` (${st.class.section})` : ''}`
+        : 'Unassigned';
+      const phone =
+        st.phone ||
+        st.parentPhone ||
+        st.parents?.map((p) => p.parent?.phone).find(Boolean) ||
+        '—';
+
+      const standaloneTxs = st.transactions || [];
+      const hasStandaloneVerified = standaloneTxs.some((t) => t.status === 'VERIFIED');
+      const standalonePendingTx = standaloneTxs.find((t) => t.status === 'PENDING');
+
+      if (!st.invoices || st.invoices.length === 0) {
+        if (hasStandaloneVerified) continue;
+
+        if (standalonePendingTx) {
+          const amt = parseFloat(standalonePendingTx.amount) || 0;
+          rows.push({
+            studentCode,
+            fullName,
+            className,
+            phone,
+            invoiceAmount: amt,
+            paidAmount: 0,
+            balanceAmount: amt,
+            slipStatus: 'Pending Approval',
+          });
+        } else {
+          rows.push({
+            studentCode,
+            fullName,
+            className,
+            phone,
+            invoiceAmount: 0,
+            paidAmount: 0,
+            balanceAmount: 0,
+            slipStatus: 'Missing Slip',
+          });
+        }
+        continue;
+      }
+
+      for (const inv of st.invoices) {
+        const txs = inv.transactions || [];
+        const verifiedPaid = txs
+          .filter((t) => t.status === 'VERIFIED')
+          .reduce((sum, t) => sum + (parseFloat(t.amount) || 0), 0);
+        const hasPendingSlip = txs.some((t) => t.status === 'PENDING');
+        const total = parseFloat(inv.totalAmount) || 0;
+        const balance = Math.max(total - verifiedPaid, 0);
+
+        if (balance <= 0) continue;
+
+        const isPastDue = inv.dueDate && new Date(inv.dueDate) < now;
+        let slipStatus = 'Missing Slip';
+        if (hasPendingSlip) {
+          slipStatus = 'Pending Approval';
+        } else if (isPastDue) {
+          slipStatus = 'Overdue';
+        } else if (verifiedPaid > 0) {
+          slipStatus = 'Partially Paid';
+        }
+
+        rows.push({
+          studentCode,
+          fullName,
+          className,
+          phone,
+          invoiceAmount: total,
+          paidAmount: verifiedPaid,
+          balanceAmount: balance,
+          slipStatus,
+        });
+      }
+    }
+
+    const filteredRows = rows.filter((r) => {
+      if (filterKey === 'missing_slip') return r.slipStatus === 'Missing Slip';
+      if (filterKey === 'overdue') return r.slipStatus === 'Overdue';
+      if (filterKey === 'pending_approval') return r.slipStatus === 'Pending Approval';
+      return true;
+    });
+
+    if (filteredRows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'No unpaid or missing-slip student records matched the selected filters.',
+      });
+    }
+
+    const safePeriodSlug = String(period || 'report').replace(/[^a-zA-Z0-9_-]/g, '_');
+    return streamUnpaidStudentsPdf(res, {
+      instituteName: institute?.name || 'Institute',
+      periodLabel,
+      classLabel: targetClass
+        ? `${targetClass.name}${targetClass.section ? ` (${targetClass.section})` : ''}`
+        : 'All Classes',
+      filterLabel: FILTER_LABELS[filterKey],
+      filename: `Unpaid_Students_${safePeriodSlug}.pdf`,
+      rows: filteredRows,
+    });
+  } catch (error) {
+    console.error('Error exporting unpaid students PDF:', error);
+    if (!res.headersSent) {
+      res.status(500).json({ success: false, message: 'Failed to export unpaid students PDF.' });
+    }
   }
 };
