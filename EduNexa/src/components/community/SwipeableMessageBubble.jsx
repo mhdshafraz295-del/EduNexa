@@ -71,21 +71,31 @@ function parseDurationHint(mediaName) {
   return match ? parseInt(match[1], 10) : 0;
 }
 
-function VoiceMessagePlayer({ url, mediaName, isMine, expiryLabel, meta = null }) {
+function VoiceMessagePlayer({ url, mediaName, fallbackDuration = 0, isMine, expiryLabel, meta = null }) {
   const { src, expired, loading } = useProtectedMediaUrl(url);
   const audioRef = useRef(null);
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(() => parseDurationHint(mediaName));
+  const [duration, setDuration] = useState(() =>
+    Number.isFinite(fallbackDuration) && fallbackDuration > 0
+      ? fallbackDuration
+      : parseDurationHint(mediaName)
+  );
 
   useEffect(() => {
     setPlaying(false);
     setCurrentTime(0);
-  }, [url]);
+    setDuration(
+      Number.isFinite(fallbackDuration) && fallbackDuration > 0
+        ? fallbackDuration
+        : parseDurationHint(mediaName)
+    );
+  }, [url, mediaName, fallbackDuration]);
 
   const togglePlay = () => {
     const el = audioRef.current;
     if (!el || !src) return;
+    el.volume = 1.0;
     if (playing) {
       el.pause();
     } else {
@@ -95,7 +105,7 @@ function VoiceMessagePlayer({ url, mediaName, isMine, expiryLabel, meta = null }
 
   const handleSeek = (e) => {
     const el = audioRef.current;
-    if (!el || !duration) return;
+    if (!el || !Number.isFinite(duration) || duration <= 0) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
     el.currentTime = ratio * duration;
@@ -111,7 +121,8 @@ function VoiceMessagePlayer({ url, mediaName, isMine, expiryLabel, meta = null }
     );
   }
 
-  const pct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
+  const safeDuration = Number.isFinite(duration) && duration > 0 ? duration : 0;
+  const pct = safeDuration > 0 ? Math.min(100, (currentTime / safeDuration) * 100) : 0;
 
   return (
     <div className="w-[228px] sm:w-[260px] max-w-full pt-0.5">
@@ -121,11 +132,23 @@ function VoiceMessagePlayer({ url, mediaName, isMine, expiryLabel, meta = null }
           src={src}
           preload="metadata"
           onLoadedMetadata={(e) => {
+            e.currentTarget.volume = 1.0;
             const d = e.currentTarget.duration;
-            if (Number.isFinite(d) && d > 0) setDuration(d);
+            if (Number.isFinite(d) && d > 0) {
+              setDuration(d);
+            }
+          }}
+          onDurationChange={(e) => {
+            const d = e.currentTarget.duration;
+            if (Number.isFinite(d) && d > 0) {
+              setDuration(d);
+            }
           }}
           onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
-          onPlay={() => setPlaying(true)}
+          onPlay={(e) => {
+            e.currentTarget.volume = 1.0;
+            setPlaying(true);
+          }}
           onPause={() => setPlaying(false)}
           onEnded={() => {
             setPlaying(false);
@@ -184,7 +207,7 @@ function VoiceMessagePlayer({ url, mediaName, isMine, expiryLabel, meta = null }
               <span>
                 {playing || currentTime > 0
                   ? formatAudioSeconds(currentTime)
-                  : formatAudioSeconds(duration)}
+                  : formatAudioSeconds(safeDuration)}
               </span>
               {expiryLabel && (
                 <span className="font-sans text-[9.5px] opacity-75">• {expiryLabel}</span>
@@ -535,6 +558,7 @@ export default function SwipeableMessageBubble({
                   <VoiceMessagePlayer
                     url={message.mediaUrl}
                     mediaName={message.mediaName}
+                    fallbackDuration={message.duration || 0}
                     isMine={isMine}
                     expiryLabel={expiryLabel}
                     meta={!message.content ? renderInlineMeta() : null}

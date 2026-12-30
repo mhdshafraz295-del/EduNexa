@@ -98,6 +98,7 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
   const mediaRecorderRef = useRef(null);
   const recordChunksRef = useRef([]);
   const recordStreamRef = useRef(null);
+  const recordAudioCtxRef = useRef(null);
   const recordTimerRef = useRef(null);
   const recordActionRef = useRef('cancel'); // 'send' | 'cancel'
   const recordSecondsRef = useRef(0);
@@ -518,6 +519,10 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
       });
       recordStreamRef.current = null;
     }
+    if (recordAudioCtxRef.current) {
+      try { recordAudioCtxRef.current.close(); } catch {}
+      recordAudioCtxRef.current = null;
+    }
     mediaRecorderRef.current = null;
     setIsRecording(false);
     setRecordSeconds(0);
@@ -592,30 +597,71 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
     setComposerNotice('');
     setEmojiPickerOpen(false);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
+      const rawStream = await navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
+          noiseSuppression: false,
+          autoGainControl: false,
           channelCount: 1,
           sampleRate: 48000,
         },
       });
+
+      // Clean Web Audio processing chain: 100Hz high-pass (removes room rumble/fan hum) + crisp Gain + soft limiter
+      let streamToRecord = rawStream;
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+          const ctx = new AudioCtx({ sampleRate: 48000 });
+          if (ctx.state === 'suspended') await ctx.resume();
+          const source = ctx.createMediaStreamSource(rawStream);
+
+          const highPass = ctx.createBiquadFilter();
+          highPass.type = 'highpass';
+          highPass.frequency.value = 100;
+          highPass.Q.value = 0.7;
+
+          const gainNode = ctx.createGain();
+          gainNode.gain.value = 1.45;
+
+          const limiter = ctx.createDynamicsCompressor();
+          limiter.threshold.value = -6;
+          limiter.knee.value = 12;
+          limiter.ratio.value = 6;
+          limiter.attack.value = 0.005;
+          limiter.release.value = 0.1;
+
+          const destination = ctx.createMediaStreamDestination();
+          source.connect(highPass);
+          highPass.connect(gainNode);
+          gainNode.connect(limiter);
+          limiter.connect(destination);
+
+          recordAudioCtxRef.current = ctx;
+          streamToRecord = destination.stream;
+        }
+      } catch {
+        streamToRecord = rawStream;
+      }
+
+      // Prefer hardware AAC (mp4) on mobile/Safari, falling back to high-bitrate Opus WebM
       const preferredMimes = [
+        'audio/mp4;codecs=mp4a.40.2',
+        'audio/mp4',
         'audio/webm;codecs=opus',
         'audio/webm',
-        'audio/mp4',
         'audio/ogg;codecs=opus',
       ];
       const chosenMime =
-        preferredMimes.find((m) => typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(m)) ||
-        '';
+        preferredMimes.find(
+          (m) => typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(m)
+        ) || '';
       const recorderOptions = chosenMime
-        ? { mimeType: chosenMime, audioBitsPerSecond: 64000 }
-        : { audioBitsPerSecond: 64000 };
-      const recorder = new MediaRecorder(stream, recorderOptions);
+        ? { mimeType: chosenMime, audioBitsPerSecond: 128000 }
+        : { audioBitsPerSecond: 128000 };
+      const recorder = new MediaRecorder(streamToRecord, recorderOptions);
 
-      recordStreamRef.current = stream;
+      recordStreamRef.current = rawStream;
       mediaRecorderRef.current = recorder;
       recordChunksRef.current = [];
       recordActionRef.current = 'cancel';
