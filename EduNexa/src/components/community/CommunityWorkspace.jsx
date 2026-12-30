@@ -2886,9 +2886,10 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
         </div>
       )}
 
-      {/* Daily Quiz + Streak Challenge Modal (Anti-Cheat Focus Mode) */}
+      {/* Daily Quiz + Streak Challenge Modal (Anti-Cheat Focus Mode + Admin Question Manager) */}
       <DailyQuizModal
         open={dailyQuizOpen}
+        canManage={isModerator}
         userAvatarUrl={myAvatarUrl || user?.avatarUrl}
         userName={user?.name || user?.username || 'You'}
         onClose={() => setDailyQuizOpen(false)}

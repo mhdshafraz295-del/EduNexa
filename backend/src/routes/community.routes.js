@@ -36,6 +36,8 @@ import {
   reviewGroupMessage,
   reviewStory,
   getDailyChallenge,
+  createDailyChallengeQuestion,
+  removeDailyChallengeQuestion,
   submitDailyChallengeAttempt,
   uploadMyAvatar,
   streamCommunityMedia,
@@ -81,6 +83,8 @@ communityRouter.get('/approvals', listPendingApprovals);
 communityRouter.patch('/approvals/messages/:id', reviewGroupMessage);
 communityRouter.patch('/approvals/stories/:id', reviewStory);
 communityRouter.get('/daily-challenge', getDailyChallenge);
+communityRouter.post('/daily-challenge', createDailyChallengeQuestion);
+communityRouter.delete('/daily-challenge/:id', removeDailyChallengeQuestion);
 communityRouter.post('/daily-challenge/:id/attempt', submitDailyChallengeAttempt);
 communityRouter.get('/media/:category/:instituteId/:filename', streamCommunityMedia);
 

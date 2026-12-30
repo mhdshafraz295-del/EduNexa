@@ -184,7 +184,7 @@ export async function getOrCreateTodayChallenge(instituteId) {
 /**
  * Returns today's Daily Challenge payload + user's attempt state (hiding unanswered correctIndex).
  */
-export async function getDailyChallengeForUser(instituteId, userId) {
+export async function getDailyChallengeForUser(instituteId, userId, { isModerator = false } = {}) {
   const challenge = await getOrCreateTodayChallenge(instituteId);
   const rawQuestions = Array.isArray(challenge.questions) ? challenge.questions : [];
 
@@ -208,7 +208,10 @@ export async function getDailyChallengeForUser(instituteId, userId) {
       id: q.id || `q${idx + 1}`,
       question: q.question,
       options: q.options || [],
-      ...(isCompleted || recorded ? { correctIndex: q.correctIndex } : {}),
+      subject: q.subject || null,
+      ...(isCompleted || recorded
+        ? { correctIndex: q.correctIndex, explanation: q.explanation || null }
+        : {}),
     };
   });
 
@@ -227,9 +230,22 @@ export async function getDailyChallengeForUser(instituteId, userId) {
       id: challenge.id,
       dateKey: challenge.dateKey,
       title: challenge.title,
+      isCustom: Boolean(challenge.createdById),
       totalQuestions: rawQuestions.length,
       questions: safeQuestions,
     },
+    ...(isModerator
+      ? {
+          manageQuestions: rawQuestions.map((q, idx) => ({
+            id: q.id || `q${idx + 1}`,
+            question: q.question,
+            options: q.options || [],
+            correctIndex: q.correctIndex,
+            explanation: q.explanation || '',
+            subject: q.subject || '',
+          })),
+        }
+      : {}),
     attempt: attempt
       ? {
           id: attempt.id,
@@ -243,6 +259,131 @@ export async function getDailyChallengeForUser(instituteId, userId) {
         }
       : null,
     dailyStreak: userRow?.dailyStreak || 0,
+  };
+}
+
+/**
+ * Admin / Teacher: Add a custom UTF-8 daily quiz question (Tamil, English, Sinhala, etc.)
+ * Automatically replaces auto-generated fallback questions on first custom publish.
+ */
+export async function addDailyChallengeQuestion(instituteId, userId, payload = {}) {
+  const question = String(payload.question || '').trim();
+  const rawOptions = Array.isArray(payload.options) ? payload.options : [];
+  const options = rawOptions.map((o) => String(o || '').trim());
+  const correctIndex = parseInt(payload.correctIndex, 10);
+  const explanation = String(payload.explanation || '').trim();
+  const subject = String(payload.subject || '').trim();
+  const dateKey =
+    payload.activeDate && /^\d{4}-\d{2}-\d{2}$/.test(String(payload.activeDate).trim())
+      ? String(payload.activeDate).trim()
+      : getTodayDateKey();
+
+  if (!question) {
+    const err = new Error('Question text is required.');
+    err.status = 400;
+    throw err;
+  }
+  if (options.length !== 4 || options.some((o) => !o)) {
+    const err = new Error('Exactly 4 non-empty answer options are required.');
+    err.status = 400;
+    throw err;
+  }
+  if (isNaN(correctIndex) || correctIndex < 0 || correctIndex > 3) {
+    const err = new Error('Correct option index must be between 0 and 3.');
+    err.status = 400;
+    throw err;
+  }
+
+  let challenge = await prisma.dailyChallenge.findUnique({
+    where: { instituteId_dateKey: { instituteId, dateKey } },
+  });
+
+  const newQ = {
+    id: `q_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    question,
+    options,
+    correctIndex,
+    explanation: explanation || null,
+    subject: subject || null,
+  };
+
+  if (!challenge) {
+    challenge = await prisma.dailyChallenge.create({
+      data: {
+        instituteId,
+        dateKey,
+        title: subject ? `Daily Quiz • ${subject}` : 'Institute Daily Quiz',
+        questions: [newQ],
+        createdById: userId,
+      },
+    });
+  } else {
+    // If existing challenge was auto-generated fallback (createdById === null), replace with custom set
+    const existingList = challenge.createdById && Array.isArray(challenge.questions)
+      ? challenge.questions
+      : [];
+    if (existingList.length >= 4) {
+      const err = new Error('Maximum of 4 daily questions reached for this date. Delete one first.');
+      err.status = 400;
+      throw err;
+    }
+    const nextList = [...existingList, newQ];
+    challenge = await prisma.dailyChallenge.update({
+      where: { id: challenge.id },
+      data: {
+        questions: nextList,
+        createdById: userId,
+        title: challenge.createdById ? challenge.title : (subject ? `Daily Quiz • ${subject}` : 'Institute Daily Quiz'),
+      },
+    });
+  }
+
+  return {
+    challengeId: challenge.id,
+    dateKey: challenge.dateKey,
+    question: newQ,
+    questions: challenge.questions,
+  };
+}
+
+/**
+ * Admin / Teacher: Remove a question from today's (or activeDate's) Daily Challenge.
+ */
+export async function deleteDailyChallengeQuestion(instituteId, questionId, activeDate = null) {
+  const dateKey =
+    activeDate && /^\d{4}-\d{2}-\d{2}$/.test(String(activeDate).trim())
+      ? String(activeDate).trim()
+      : getTodayDateKey();
+
+  const challenge = await prisma.dailyChallenge.findUnique({
+    where: { instituteId_dateKey: { instituteId, dateKey } },
+  });
+  if (!challenge) {
+    const err = new Error('Daily challenge not found for this date.');
+    err.status = 404;
+    throw err;
+  }
+
+  const currentList = Array.isArray(challenge.questions) ? challenge.questions : [];
+  const nextList = currentList.filter((q, idx) => String(q.id || `q${idx + 1}`) !== String(questionId));
+
+  if (nextList.length === currentList.length) {
+    const err = new Error('Question not found in today’s daily challenge.');
+    err.status = 404;
+    throw err;
+  }
+
+  const updated = await prisma.dailyChallenge.update({
+    where: { id: challenge.id },
+    data: {
+      questions: nextList,
+    },
+  });
+
+  return {
+    challengeId: updated.id,
+    dateKey: updated.dateKey,
+    questions: updated.questions,
   };
 }
 

@@ -24,6 +24,8 @@ import {
   getDailyQuizScoreMap,
   getDailyChallengeForUser,
   recordDailyChallengeAttempt,
+  addDailyChallengeQuestion,
+  deleteDailyChallengeQuestion,
 } from '../services/dailyChallenge.service.js';
 
 function serializeGroupPoll(poll, currentUserId = null) {
@@ -1608,11 +1610,43 @@ export async function getDailyChallenge(req, res) {
     const instituteId = getStrictInstituteId(req);
     if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
     touchUserPresence(req.user.id);
-    const data = await getDailyChallengeForUser(instituteId, req.user.id);
+    const data = await getDailyChallengeForUser(instituteId, req.user.id, {
+      isModerator: isInstituteAdminOrTeacher(req.user),
+    });
     res.json({ success: true, data });
   } catch (error) {
     console.error('[Community] getDailyChallenge error:', error.message);
     res.status(error.status || 500).json({ success: false, message: error.message || 'Failed to load daily challenge.' });
+  }
+}
+
+export async function createDailyChallengeQuestion(req, res) {
+  try {
+    const instituteId = getStrictInstituteId(req);
+    if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
+    if (!isInstituteAdminOrTeacher(req.user)) {
+      return res.status(403).json({ success: false, message: 'Only Admins & Teachers can manage Daily Quiz questions.' });
+    }
+    const data = await addDailyChallengeQuestion(instituteId, req.user.id, req.body || {});
+    res.status(201).json({ success: true, data });
+  } catch (error) {
+    console.error('[Community] createDailyChallengeQuestion error:', error.message);
+    res.status(error.status || 500).json({ success: false, message: error.message || 'Failed to add daily quiz question.' });
+  }
+}
+
+export async function removeDailyChallengeQuestion(req, res) {
+  try {
+    const instituteId = getStrictInstituteId(req);
+    if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
+    if (!isInstituteAdminOrTeacher(req.user)) {
+      return res.status(403).json({ success: false, message: 'Only Admins & Teachers can manage Daily Quiz questions.' });
+    }
+    const data = await deleteDailyChallengeQuestion(instituteId, req.params.id, req.query?.activeDate);
+    res.json({ success: true, data });
+  } catch (error) {
+    console.error('[Community] removeDailyChallengeQuestion error:', error.message);
+    res.status(error.status || 500).json({ success: false, message: error.message || 'Failed to delete daily quiz question.' });
   }
 }
 
