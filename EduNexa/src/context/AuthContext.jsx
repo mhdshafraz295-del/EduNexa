@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { apiRequest } from '../services/api';
 import { updateAppBadge } from '../utils/appBadge';
 
@@ -120,7 +120,7 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const logout = () => {
+  const logout = useCallback(() => {
     localStorage.removeItem('edunexa_token');
     localStorage.removeItem('edunexa_user');
     localStorage.removeItem('edunexa_institute');
@@ -129,23 +129,31 @@ export const AuthProvider = ({ children }) => {
     setInstitute(null);
     setInactiveInstituteMessage(null);
     updateAppBadge(0);
-  };
+  }, []);
 
-  const updateUserContext = (newUserData) => {
+  const updateUserContext = useCallback((newUserData) => {
     setUser((prev) => {
       const updated = { ...(prev || {}), ...(newUserData || {}) };
+      if (prev && JSON.stringify(prev) === JSON.stringify(updated)) {
+        return prev;
+      }
       try {
         localStorage.setItem('edunexa_user', JSON.stringify(updated));
       } catch {}
       return updated;
     });
-  };
+  }, []);
 
-  const refreshUser = async () => {
+  const refreshUser = useCallback(async () => {
     try {
       const response = await apiRequest('/auth/me');
       if (response.success && response.user) {
-        setUser(response.user);
+        setUser((prev) => {
+          if (prev && JSON.stringify(prev) === JSON.stringify(response.user)) {
+            return prev;
+          }
+          return response.user;
+        });
         try {
           localStorage.setItem('edunexa_user', JSON.stringify(response.user));
         } catch {}
@@ -153,9 +161,9 @@ export const AuthProvider = ({ children }) => {
       }
     } catch {}
     return null;
-  };
+  }, []);
 
-  const updateInstituteContext = (newInstData) => {
+  const updateInstituteContext = useCallback((newInstData) => {
     setInstitute((prev) => {
       const updated = { ...(prev || {}), ...(newInstData || {}) };
       try {
@@ -163,7 +171,7 @@ export const AuthProvider = ({ children }) => {
       } catch {}
       return updated;
     });
-  };
+  }, []);
 
   return (
     <AuthContext.Provider

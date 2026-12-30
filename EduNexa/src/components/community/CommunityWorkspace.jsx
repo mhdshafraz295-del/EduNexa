@@ -20,6 +20,8 @@ import {
   Search,
   Image as ImageIcon,
   FileText,
+  ArrowDown,
+  UserPlus,
 } from 'lucide-react';
 import { apiRequest, downloadAuthenticatedFile } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -91,22 +93,35 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
     name: '',
     type: 'BATCH',
     description: '',
-    requireApproval: true,
+    classId: '',
+    subjectId: '',
+    requireApproval: false,
     allowReplies: true,
   });
   const [savingGroup, setSavingGroup] = useState(false);
+  const [syncingMembers, setSyncingMembers] = useState(false);
+  const [classesList, setClassesList] = useState([]);
+  const [subjectsList, setSubjectsList] = useState([]);
   const [dpCropModal, setDpCropModal] = useState({ open: false, mode: 'USER', groupId: null, title: '' });
   const [myAvatarUrl, setMyAvatarUrl] = useState(user?.avatarUrl || null);
 
+  // Refs to prevent infinite loops & preserve scroll/spinner stability
+  const hasRefreshedUserRef = useRef(false);
+  const hasLoadedGroupsRef = useRef(false);
+  const prevMsgCountRef = useRef(0);
+  const [hasNewMessagePill, setHasNewMessagePill] = useState(false);
+
   // Sync myAvatarUrl whenever AuthContext user hydrates or changes
   useEffect(() => {
-    if (user?.avatarUrl) {
+    if (user?.avatarUrl && user.avatarUrl !== myAvatarUrl) {
       setMyAvatarUrl(user.avatarUrl);
     }
-  }, [user?.avatarUrl]);
+  }, [user?.avatarUrl, myAvatarUrl]);
 
-  // Fetch fresh user profile on mount so permanent circular DP always appears after logout/re-login
+  // Fetch fresh user profile AT MOST ONCE on mount so permanent circular DP persists after logout/re-login
   useEffect(() => {
+    if (hasRefreshedUserRef.current) return;
+    hasRefreshedUserRef.current = true;
     if (typeof refreshUser === 'function') {
       refreshUser()
         .then((fresh) => {
@@ -114,7 +129,19 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
         })
         .catch(() => {});
     }
-  }, []);
+  }, [refreshUser]);
+
+  // Fetch Institute Classes & Subjects once for Admin/Teacher auto-enroll dropdowns
+  useEffect(() => {
+    if (!isModerator) return;
+    Promise.all([
+      apiRequest('/academic/classes').catch(() => null),
+      apiRequest('/academic/subjects').catch(() => null),
+    ]).then(([cRes, sRes]) => {
+      if (cRes?.success && Array.isArray(cRes.data)) setClassesList(cRes.data);
+      if (sRes?.success && Array.isArray(sRes.data)) setSubjectsList(sRes.data);
+    });
+  }, [isModerator]);
   const [lightbox, setLightbox] = useState(null);
   const [toast, setToast] = useState('');
 
@@ -172,28 +199,61 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
     };
   }, [isMobileActiveChat]);
 
-  const scrollToBottom = useCallback(() => {
+  const scrollToBottom = useCallback((smooth = false) => {
     const el = messageListRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (!el) return;
+    if (smooth && typeof el.scrollTo === 'function') {
+      el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+    } else {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, []);
+
+  const isNearBottom = useCallback(() => {
+    const el = messageListRef.current;
+    if (!el) return true;
+    return el.scrollHeight - el.scrollTop - el.clientHeight <= 120;
   }, []);
 
   useEffect(() => {
+    if (!selectedGroupId) {
+      prevMsgCountRef.current = 0;
+      setHasNewMessagePill(false);
+      return;
+    }
     if (shouldScrollBottomRef.current && messages.length > 0) {
       shouldScrollBottomRef.current = false;
-      requestAnimationFrame(scrollToBottom);
+      prevMsgCountRef.current = messages.length;
+      setHasNewMessagePill(false);
+      requestAnimationFrame(() => scrollToBottom(false));
+      return;
     }
-  }, [messages.length, scrollToBottom]);
+    if (messages.length > prevMsgCountRef.current) {
+      const lastMsg = messages[messages.length - 1];
+      if (lastMsg?.isMine || isNearBottom()) {
+        setHasNewMessagePill(false);
+        requestAnimationFrame(() => scrollToBottom(true));
+      } else {
+        setHasNewMessagePill(true);
+      }
+    }
+    prevMsgCountRef.current = messages.length;
+  }, [selectedGroupId, messages.length, scrollToBottom, isNearBottom]);
 
-  // --- DATA FETCHERS ---
+  // --- DATA FETCHERS (Spinner ONLY on initial load; never loops) ---
   const fetchGroups = useCallback(async (silent = false) => {
-    if (!silent) setGroupsLoading(true);
+    const showSpinner = !silent && !hasLoadedGroupsRef.current;
+    if (showSpinner) setGroupsLoading(true);
     try {
       const res = await apiRequest('/groups');
-      if (res.success) setGroups(res.data || []);
+      if (res.success) {
+        setGroups(res.data || []);
+        hasLoadedGroupsRef.current = true;
+      }
     } catch {
       // non-blocking
     } finally {
-      if (!silent) setGroupsLoading(false);
+      setGroupsLoading(false);
     }
   }, []);
 
@@ -206,16 +266,16 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
     }
   }, []);
 
-  const fetchApprovals = useCallback(async () => {
+  const fetchApprovals = useCallback(async (silent = false) => {
     if (!isModerator) return;
-    setApprovalsLoading(true);
+    if (!silent) setApprovalsLoading(true);
     try {
       const res = await apiRequest('/community/approvals');
       if (res.success && res.data) setApprovals(res.data);
     } catch {
       // non-blocking
     } finally {
-      setApprovalsLoading(false);
+      if (!silent) setApprovalsLoading(false);
     }
   }, [isModerator]);
 
@@ -226,9 +286,28 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
       const res = await apiRequest(`/groups/${groupId}/messages?limit=40`);
       if (res.success && res.data) {
         setActiveGroup(res.data.group);
-        setMessages(res.data.messages || []);
-        setNextCursor(res.data.nextCursor || null);
-        setHasMore(Boolean(res.data.hasMore));
+        const incoming = res.data.messages || [];
+
+        if (!silent) {
+          setMessages(incoming);
+          setNextCursor(res.data.nextCursor || null);
+          setHasMore(Boolean(res.data.hasMore));
+        } else {
+          // Smoothly merge latest messages without flickering or discarding older scrolled-up messages
+          setMessages((prev) => {
+            const incomingIds = new Set(incoming.map((m) => m.id));
+            const olderKept = prev.filter((m) => !m.isOptimistic && !incomingIds.has(m.id) && incoming.length > 0 && m.id < incoming[0].id);
+            const pendingOptimistic = prev.filter((m) => m.isOptimistic);
+            const merged = [...olderKept, ...incoming, ...pendingOptimistic];
+            if (
+              merged.length === prev.length &&
+              merged.every((m, i) => m.id === prev[i]?.id && m.status === prev[i]?.status)
+            ) {
+              return prev;
+            }
+            return merged;
+          });
+        }
         setGroups((prev) => prev.map((g) => (g.id === groupId ? { ...g, unreadCount: 0 } : g)));
       }
     } catch {
@@ -237,6 +316,28 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
       if (!silent) setMessagesLoading(false);
     }
   }, []);
+
+  // Fast 2.5s Live Polling while a group chat is open & tab is visible
+  useEffect(() => {
+    if (activeView !== 'GROUPS' || !selectedGroupId) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        fetchMessages(selectedGroupId, true);
+      }
+    }, 2500);
+    return () => clearInterval(timer);
+  }, [activeView, selectedGroupId, fetchMessages]);
+
+  // Lightweight background refresh for group list & approvals (every 12s when visible)
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        fetchGroups(true);
+        if (isModerator) fetchApprovals(true);
+      }
+    }, 12000);
+    return () => clearInterval(timer);
+  }, [fetchGroups, fetchApprovals, isModerator]);
 
   const loadOlderMessages = async () => {
     if (!selectedGroupId || !nextCursor || loadingOlder) return;
@@ -273,16 +374,53 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
     fetchMessages(g.id);
   };
 
+  // 0ms Optimistic Send for Community Group Messages
   const handleSendMessage = async (e) => {
     e.preventDefault();
-    if ((!text.trim() && !mediaFile) || !selectedGroupId || sending) return;
-    setSending(true);
+    const trimmedText = text.trim();
+    const fileToSend = mediaFile;
+    const replySnapshot = replyTo;
+
+    if ((!trimmedText && !fileToSend) || !selectedGroupId || sending) return;
+
+    const optimisticId = `opt-${Date.now()}`;
+    const optimisticMsg = {
+      id: optimisticId,
+      groupId: selectedGroupId,
+      content: trimmedText || (fileToSend ? `Uploading ${fileToSend.name}...` : ''),
+      mediaUrl: null,
+      mediaType: fileToSend ? 'FILE' : null,
+      mediaName: fileToSend?.name || null,
+      mediaExpired: false,
+      status: activeGroup?.requireApproval && !isAdmin ? 'PENDING' : 'APPROVED',
+      createdAt: new Date().toISOString(),
+      isMine: true,
+      isOptimistic: true,
+      sender: { id: user?.id, name: user?.name || user?.username || 'Me', avatarUrl: myAvatarUrl },
+      replyTo: replySnapshot
+        ? {
+            id: replySnapshot.id,
+            content: replySnapshot.content,
+            senderName: replySnapshot.sender?.name || 'Member',
+          }
+        : null,
+    };
+
+    // Instant UI update
+    setText('');
+    setMediaFile(null);
+    setReplyTo(null);
+    if (mediaInputRef.current) mediaInputRef.current.value = '';
     setComposerNotice('');
+    setSending(true);
+    setMessages((prev) => [...prev, optimisticMsg]);
+    requestAnimationFrame(() => scrollToBottom(true));
+
     try {
       const formData = new FormData();
-      if (text.trim()) formData.append('content', text.trim());
-      if (replyTo) formData.append('replyToId', String(replyTo.id));
-      if (mediaFile) formData.append('media', mediaFile);
+      if (trimmedText) formData.append('content', trimmedText);
+      if (replySnapshot) formData.append('replyToId', String(replySnapshot.id));
+      if (fileToSend) formData.append('media', fileToSend);
 
       const res = await apiRequest(`/groups/${selectedGroupId}/messages`, {
         method: 'POST',
@@ -290,19 +428,19 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
       });
 
       if (res.success && res.data) {
-        setText('');
-        setMediaFile(null);
-        setReplyTo(null);
-        if (mediaInputRef.current) mediaInputRef.current.value = '';
-        shouldScrollBottomRef.current = true;
-        setMessages((prev) => [...prev, res.data]);
+        setMessages((prev) => prev.map((m) => (m.id === optimisticId ? res.data : m)));
         if (res.data.status === 'PENDING') {
           setComposerNotice('Submitted for Admin approval before publishing.');
         }
         fetchGroups(true);
-        if (isModerator) fetchApprovals();
+        if (isModerator) fetchApprovals(true);
+      } else {
+        throw new Error(res.message || 'Failed to send message.');
       }
     } catch (err) {
+      setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
+      setText(trimmedText);
+      setReplyTo(replySnapshot);
       setComposerNotice(err?.message || 'Failed to send message.');
     } finally {
       setSending(false);
@@ -331,7 +469,15 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
 
   const openCreateGroupModal = () => {
     setEditingGroupId(null);
-    setGroupForm({ name: '', type: 'BATCH', description: '', requireApproval: true, allowReplies: true });
+    setGroupForm({
+      name: '',
+      type: 'BATCH',
+      description: '',
+      classId: '',
+      subjectId: '',
+      requireApproval: false,
+      allowReplies: true,
+    });
     setCreateGroupOpen(true);
   };
 
@@ -342,10 +488,28 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
       name: grp.name || '',
       type: grp.type || 'BATCH',
       description: grp.description || '',
-      requireApproval: grp.requireApproval !== false,
+      classId: grp.classId ? String(grp.classId) : '',
+      subjectId: grp.subjectId ? String(grp.subjectId) : '',
+      requireApproval: grp.requireApproval === true,
       allowReplies: grp.allowReplies !== false,
     });
     setCreateGroupOpen(true);
+  };
+
+  const handleSyncGroupMembers = async (groupId) => {
+    if (!groupId || syncingMembers) return;
+    setSyncingMembers(true);
+    try {
+      const res = await apiRequest(`/groups/${groupId}/sync-members`, { method: 'POST' });
+      if (res.success) {
+        showToast(res.message || 'Members synced!');
+        fetchGroups(true);
+      }
+    } catch (err) {
+      showToast(err?.message || 'Failed to sync members.');
+    } finally {
+      setSyncingMembers(false);
+    }
   };
 
   const handleCreateOrUpdateGroup = async (e) => {
@@ -356,17 +520,29 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
       const isEditing = Boolean(editingGroupId);
       const res = await apiRequest(isEditing ? `/groups/${editingGroupId}` : '/groups', {
         method: isEditing ? 'PATCH' : 'POST',
-        body: JSON.stringify(groupForm),
+        body: JSON.stringify({
+          ...groupForm,
+          classId: groupForm.classId || null,
+          subjectId: groupForm.subjectId || null,
+        }),
       });
       if (res.success) {
         setCreateGroupOpen(false);
         setEditingGroupId(null);
-        setGroupForm({ name: '', type: 'BATCH', description: '', requireApproval: true, allowReplies: true });
+        setGroupForm({
+          name: '',
+          type: 'BATCH',
+          description: '',
+          classId: '',
+          subjectId: '',
+          requireApproval: false,
+          allowReplies: true,
+        });
         if (isEditing && res.data) {
           setActiveGroup((prev) => (prev && prev.id === res.data.id ? { ...prev, ...res.data } : prev));
           setGroups((prev) => prev.map((g) => (g.id === res.data.id ? { ...g, ...res.data } : g)));
         }
-        showToast(isEditing ? 'Group updated!' : 'Group created!');
+        showToast(res.message || (isEditing ? 'Group updated!' : 'Group created!'));
         fetchGroups(true);
       }
     } catch (err) {
@@ -939,31 +1115,53 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
                     </div>
                   </div>
 
-                  {isAdmin && (
+                  {isModerator && (
                     <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => openEditGroupModal(activeGroup)}
-                        title="Edit / Rename Group"
-                        className="p-2 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
-                      >
-                        <Edit2 className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteGroup(activeGroup.id)}
-                        title="Delete Group"
-                        className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      {(activeGroup.classId || activeGroup.subjectId) && (
+                        <button
+                          type="button"
+                          onClick={() => handleSyncGroupMembers(activeGroup.id)}
+                          disabled={syncingMembers}
+                          title="Sync Enrolled Students into Group"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                        >
+                          <UserPlus className={`w-3.5 h-3.5 ${syncingMembers ? 'animate-pulse' : ''}`} />
+                          <span className="hidden sm:inline">{syncingMembers ? 'Syncing...' : 'Sync Members'}</span>
+                        </button>
+                      )}
+                      {isAdmin && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => openEditGroupModal(activeGroup)}
+                            title="Edit / Rename Group"
+                            className="p-2 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+                          >
+                            <Edit2 className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteGroup(activeGroup.id)}
+                            title="Delete Group"
+                            className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </>
+                      )}
                     </div>
                   )}
                 </div>
 
-                {/* Inner Scrollable Message Stream */}
+                {/* Inner Scrollable Message Stream + Floating "New message" Pill */}
+                <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden">
                 <div
                   ref={messageListRef}
+                  onScroll={() => {
+                    if (hasNewMessagePill && isNearBottom()) {
+                      setHasNewMessagePill(false);
+                    }
+                  }}
                   className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 sm:px-5 py-4 space-y-2"
                 >
                   {hasMore && (
@@ -1005,6 +1203,21 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
                       />
                     ))
                   )}
+                </div>
+
+                {hasNewMessagePill && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHasNewMessagePill(false);
+                      scrollToBottom(true);
+                    }}
+                    className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-md transition-all active:scale-95 cursor-pointer"
+                  >
+                    <ArrowDown className="w-3.5 h-3.5" />
+                    <span>New message</span>
+                  </button>
+                )}
                 </div>
 
                 {/* Pinned Composer */}
@@ -1151,14 +1364,64 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Group Type</label>
                 <select
                   value={groupForm.type}
-                  onChange={(e) => setGroupForm({ ...groupForm, type: e.target.value })}
+                  onChange={(e) => {
+                    const nextType = e.target.value;
+                    setGroupForm({
+                      ...groupForm,
+                      type: nextType,
+                      requireApproval: nextType === 'BATCH' ? false : groupForm.requireApproval,
+                    });
+                  }}
                   className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:border-slate-900"
                 >
-                  <option value="BATCH">Batch Group</option>
+                  <option value="BATCH">Batch Group (Auto-Enroll)</option>
                   <option value="NOTICEBOARD">Noticeboard / Announcements</option>
                   <option value="ALUMNI">Old Boys / Alumni Group</option>
                 </select>
               </div>
+
+              {/* Auto-Enroll Batch / Class & Subject Selectors */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Batch / Class <span className="text-slate-400 font-normal">(Optional)</span>
+                  </label>
+                  <select
+                    value={groupForm.classId}
+                    onChange={(e) => setGroupForm({ ...groupForm, classId: e.target.value })}
+                    className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:border-slate-900"
+                  >
+                    <option value="">All / Manual</option>
+                    {classesList.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} {c.section ? `(${c.section})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Subject <span className="text-slate-400 font-normal">(Optional)</span>
+                  </label>
+                  <select
+                    value={groupForm.subjectId}
+                    onChange={(e) => setGroupForm({ ...groupForm, subjectId: e.target.value })}
+                    className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:border-slate-900"
+                  >
+                    <option value="">All Subjects</option>
+                    {subjectsList.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} {s.code ? `(${s.code})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              {(groupForm.classId || groupForm.subjectId) && (
+                <p className="text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200/80 rounded-lg px-2.5 py-1.5 font-medium">
+                  Auto-adds all enrolled students &amp; assigned teachers in the selected Batch &amp; Subject immediately.
+                </p>
+              )}
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Description</label>
                 <textarea

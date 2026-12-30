@@ -610,6 +610,7 @@ model Class {
   studyMaterials     StudyMaterial[]
   polls              Poll[]
   registrationLinks  RegistrationLink[]
+  communityGroups    Group[]
 
   @@unique([instituteId, name, section])
   @@index([instituteId])
@@ -640,6 +641,7 @@ model Subject {
   attendanceSessions AttendanceSession[]
   studyMaterials     StudyMaterial[]
   studentSubjects    StudentSubject[]
+  communityGroups    Group[]
 
   @@unique([instituteId, code])
   @@index([instituteId])
@@ -2607,7 +2609,11 @@ model Group {
   type            CommunityGroupType @default(BATCH)
   description     String?            @db.Text
   avatarUrl       String?
-  requireApproval Boolean            @default(true)
+  classId         Int?
+  class           Class?             @relation(fields: [classId], references: [id], onDelete: SetNull)
+  subjectId       Int?
+  subject         Subject?           @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  requireApproval Boolean            @default(false)
   allowReplies    Boolean            @default(true)
   createdById     Int
   createdBy       User               @relation("CommunityGroupCreator", fields: [createdById], references: [id], onDelete: Cascade)
@@ -2619,6 +2625,8 @@ model Group {
 
   @@index([instituteId])
   @@index([instituteId, type])
+  @@index([instituteId, classId])
+  @@index([instituteId, subjectId])
   @@map("communitygroup")
 }
 

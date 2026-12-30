@@ -79,6 +79,8 @@ export async function listGroups(req, res) {
     const groups = await prisma.group.findMany({
       where: { instituteId },
       include: {
+        class: { select: { id: true, name: true, section: true } },
+        subject: { select: { id: true, name: true, code: true } },
         _count: { select: { members: true } },
         members: {
           where: { userId, instituteId },
@@ -115,6 +117,10 @@ export async function listGroups(req, res) {
           type: g.type,
           description: g.description,
           avatarUrl: g.avatarUrl,
+          classId: g.classId || null,
+          className: g.class ? `${g.class.name}${g.class.section ? ` (${g.class.section})` : ''}` : null,
+          subjectId: g.subjectId || null,
+          subjectName: g.subject ? `${g.subject.name}${g.subject.code ? ` (${g.subject.code})` : ''}` : null,
           requireApproval: g.requireApproval,
           allowReplies: g.allowReplies,
           memberCount: g._count?.members || 0,
@@ -141,6 +147,87 @@ export async function listGroups(req, res) {
   }
 }
 
+/**
+ * Bulk auto-enroll all matching active students & assigned teachers for a Group's classId / subjectId.
+ * Strictly scoped to instituteId; uses skipDuplicates so 100+ students enroll in a single DB call.
+ */
+async function syncGroupMembersForScope(instituteId, group) {
+  const { id: groupId, classId, subjectId } = group;
+  if (!classId && !subjectId) {
+    const totalMembers = await prisma.groupMember.count({ where: { groupId, instituteId } });
+    return { addedCount: 0, totalMembers };
+  }
+
+  const studentWhere = {
+    instituteId,
+    approvalStatus: 'ACTIVE',
+    AND: [],
+  };
+
+  if (classId) {
+    studentWhere.AND.push({
+      OR: [
+        { classId },
+        { studentEnrollments: { some: { classId, instituteId, status: 'ACTIVE' } } },
+      ],
+    });
+  }
+
+  if (subjectId) {
+    studentWhere.AND.push({
+      OR: [
+        { studentSubjects: { some: { subjectId, instituteId } } },
+        ...(classId ? [{ subjectsConfigured: false }] : []),
+      ],
+    });
+  }
+
+  const [matchingStudents, matchingTeacherAssignments] = await Promise.all([
+    prisma.student.findMany({
+      where: studentWhere,
+      select: { userId: true },
+    }),
+    prisma.teacherAssignment.findMany({
+      where: {
+        instituteId,
+        ...(classId ? { classId } : {}),
+        ...(subjectId ? { subjectId } : {}),
+      },
+      select: { teacher: { select: { userId: true } } },
+    }),
+  ]);
+
+  const memberRows = [];
+  const seenUserIds = new Set();
+
+  for (const ta of matchingTeacherAssignments) {
+    const uid = ta.teacher?.userId;
+    if (uid && !seenUserIds.has(uid)) {
+      seenUserIds.add(uid);
+      memberRows.push({ instituteId, groupId, userId: uid, role: 'MODERATOR' });
+    }
+  }
+
+  for (const st of matchingStudents) {
+    if (st.userId && !seenUserIds.has(st.userId)) {
+      seenUserIds.add(st.userId);
+      memberRows.push({ instituteId, groupId, userId: st.userId, role: 'MEMBER' });
+    }
+  }
+
+  let addedCount = 0;
+  if (memberRows.length > 0) {
+    const result = await prisma.groupMember.createMany({
+      data: memberRows,
+      skipDuplicates: true,
+    });
+    addedCount = result.count || 0;
+  }
+
+  const totalMembers = await prisma.groupMember.count({ where: { groupId, instituteId } });
+  return { addedCount, totalMembers };
+}
+
 export async function createGroup(req, res) {
   try {
     const instituteId = getStrictInstituteId(req);
@@ -149,7 +236,7 @@ export async function createGroup(req, res) {
       return res.status(403).json({ success: false, message: 'Only Institute Admins or Teachers can create groups.' });
     }
 
-    const { name, type = 'BATCH', description = '', requireApproval = true, allowReplies = true } = req.body;
+    const { name, type = 'BATCH', description = '', classId, subjectId, requireApproval, allowReplies = true } = req.body;
     if (!name || !String(name).trim()) {
       return res.status(400).json({ success: false, message: 'Group name is required.' });
     }
@@ -158,13 +245,33 @@ export async function createGroup(req, res) {
       ? String(type).toUpperCase()
       : 'BATCH';
 
+    const parsedClassId = classId && !isNaN(parseInt(classId, 10)) ? parseInt(classId, 10) : null;
+    const parsedSubjectId = subjectId && !isNaN(parseInt(subjectId, 10)) ? parseInt(subjectId, 10) : null;
+
+    // Verify class & subject belong strictly to instituteId
+    if (parsedClassId) {
+      const cls = await prisma.class.findFirst({ where: { id: parsedClassId, instituteId }, select: { id: true } });
+      if (!cls) return res.status(404).json({ success: false, message: 'Selected class/batch not found in your institute.' });
+    }
+    if (parsedSubjectId) {
+      const sub = await prisma.subject.findFirst({ where: { id: parsedSubjectId, instituteId }, select: { id: true } });
+      if (!sub) return res.status(404).json({ success: false, message: 'Selected subject not found in your institute.' });
+    }
+
+    // Default requireApproval: false for auto-enrolled Batch/Subject groups, true for Noticeboard/Alumni unless explicitly set
+    const defaultApproval = validType === 'BATCH' || Boolean(parsedClassId || parsedSubjectId) ? false : true;
+    const finalRequireApproval =
+      requireApproval === undefined ? defaultApproval : requireApproval !== false && requireApproval !== 'false';
+
     const group = await prisma.group.create({
       data: {
         instituteId,
         name: String(name).trim(),
         type: validType,
         description: description ? String(description).trim() : null,
-        requireApproval: requireApproval !== false && requireApproval !== 'false',
+        classId: parsedClassId,
+        subjectId: parsedSubjectId,
+        requireApproval: finalRequireApproval,
         allowReplies: allowReplies !== false && allowReplies !== 'false',
         createdById: req.user.id,
         members: {
@@ -178,7 +285,17 @@ export async function createGroup(req, res) {
       },
     });
 
-    res.status(201).json({ success: true, data: group, message: 'Group created successfully.' });
+    // Bulk auto-enroll matching students & teachers immediately
+    const syncResult = await syncGroupMembersForScope(instituteId, group);
+
+    res.status(201).json({
+      success: true,
+      data: { ...group, memberCount: syncResult.totalMembers },
+      message:
+        syncResult.addedCount > 0
+          ? `Group created & ${syncResult.addedCount} enrolled members added automatically!`
+          : 'Group created successfully.',
+    });
   } catch (error) {
     console.error('[Community] createGroup error:', error.message);
     res.status(500).json({ success: false, message: 'Failed to create group.' });
@@ -199,13 +316,29 @@ export async function updateGroup(req, res) {
       return res.status(404).json({ success: false, message: 'Group not found in your institute.' });
     }
 
-    const { name, type, description, requireApproval, allowReplies } = req.body;
+    const { name, type, description, classId, subjectId, requireApproval, allowReplies } = req.body;
     const data = {};
     if (name && String(name).trim()) data.name = String(name).trim();
     if (type && ['NOTICEBOARD', 'BATCH', 'ALUMNI'].includes(String(type).toUpperCase())) {
       data.type = String(type).toUpperCase();
     }
     if (description !== undefined) data.description = description ? String(description).trim() : null;
+    if (classId !== undefined) {
+      const parsedClassId = classId && !isNaN(parseInt(classId, 10)) ? parseInt(classId, 10) : null;
+      if (parsedClassId) {
+        const cls = await prisma.class.findFirst({ where: { id: parsedClassId, instituteId }, select: { id: true } });
+        if (!cls) return res.status(404).json({ success: false, message: 'Selected class/batch not found.' });
+      }
+      data.classId = parsedClassId;
+    }
+    if (subjectId !== undefined) {
+      const parsedSubjectId = subjectId && !isNaN(parseInt(subjectId, 10)) ? parseInt(subjectId, 10) : null;
+      if (parsedSubjectId) {
+        const sub = await prisma.subject.findFirst({ where: { id: parsedSubjectId, instituteId }, select: { id: true } });
+        if (!sub) return res.status(404).json({ success: false, message: 'Selected subject not found.' });
+      }
+      data.subjectId = parsedSubjectId;
+    }
     if (requireApproval !== undefined) {
       data.requireApproval = requireApproval !== false && requireApproval !== 'false';
     }
@@ -218,10 +351,48 @@ export async function updateGroup(req, res) {
       data,
     });
 
-    res.json({ success: true, data: updated, message: 'Group updated.' });
+    const syncResult = await syncGroupMembersForScope(instituteId, updated);
+
+    res.json({
+      success: true,
+      data: { ...updated, memberCount: syncResult.totalMembers },
+      message:
+        syncResult.addedCount > 0
+          ? `Group updated & ${syncResult.addedCount} new members synced.`
+          : 'Group updated.',
+    });
   } catch (error) {
     console.error('[Community] updateGroup error:', error.message);
     res.status(500).json({ success: false, message: 'Failed to update group.' });
+  }
+}
+
+export async function syncGroupMembers(req, res) {
+  try {
+    const instituteId = getStrictInstituteId(req);
+    if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
+    if (!isInstituteAdminOrTeacher(req.user)) {
+      return res.status(403).json({ success: false, message: 'Only Admins or Teachers can sync members.' });
+    }
+
+    const groupId = parseInt(req.params.id, 10);
+    const group = await prisma.group.findFirst({ where: { id: groupId, instituteId } });
+    if (!group) {
+      return res.status(404).json({ success: false, message: 'Group not found in your institute.' });
+    }
+
+    const result = await syncGroupMembersForScope(instituteId, group);
+    res.json({
+      success: true,
+      data: result,
+      message:
+        result.addedCount > 0
+          ? `Synced! Added ${result.addedCount} newly enrolled member${result.addedCount === 1 ? '' : 's'} (${result.totalMembers} total).`
+          : `All enrolled students are already in this group (${result.totalMembers} total).`,
+    });
+  } catch (error) {
+    console.error('[Community] syncGroupMembers error:', error.message);
+    res.status(500).json({ success: false, message: 'Failed to sync group members.' });
   }
 }
 
@@ -390,6 +561,8 @@ export async function getGroupMessages(req, res) {
           type: group.type,
           description: group.description,
           avatarUrl: group.avatarUrl,
+          classId: group.classId || null,
+          subjectId: group.subjectId || null,
           requireApproval: group.requireApproval,
           allowReplies: group.allowReplies,
         },
