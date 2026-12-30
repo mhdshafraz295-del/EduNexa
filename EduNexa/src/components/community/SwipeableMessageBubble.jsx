@@ -399,10 +399,6 @@ export default function SwipeableMessageBubble({
 
   const isMine = message.isMine;
   const isDeleted = Boolean(message.isDeletedForAll);
-  const senderQuizScore = Number(message.sender?.dailyQuizScore) || 0;
-  const senderQuizStreak = Number(message.sender?.dailyStreak) || 0;
-  const isGoldQuizSender = !isDeleted && (senderQuizScore >= 4 || senderQuizStreak >= 7);
-  const isEmeraldQuizSender = !isDeleted && !isGoldQuizSender && senderQuizScore === 3;
   const isPollBubble = Boolean(!isDeleted && message.poll);
   const canEdit = Boolean(
     isMine &&
@@ -579,7 +575,7 @@ export default function SwipeableMessageBubble({
           ))}
 
         <div className="relative min-w-0">
-          {/* Compact WhatsApp-Style Bubble (with Gold / Emerald Daily Quiz Tier Shimmer) */}
+          {/* Compact WhatsApp-Style Bubble */}
           <div
             className={`relative rounded-lg chat-emoji-font text-[14.5px] leading-[1.35] ${
               isImageBubble ? 'p-1' : 'px-2.5 py-1.5'
@@ -591,17 +587,8 @@ export default function SwipeableMessageBubble({
                 : `bg-white border border-slate-200/75 text-[#111B21] shadow-[0_1px_0.5px_rgba(11,20,26,0.1)] ${
                     !isSameSenderAsPrev ? 'rounded-tl-[2px]' : ''
                   }`
-            } ${isGoldQuizSender ? 'quiz-gold-bubble' : isEmeraldQuizSender ? 'quiz-emerald-bubble' : ''} ${
-              message.isOptimistic ? 'opacity-75' : ''
-            }`}
+            } ${message.isOptimistic ? 'opacity-75' : ''}`}
           >
-            {/* Subtle diagonal light shimmer sweep for 4/4 Gold Quiz holders (overflow-hidden so reaction pills aren't clipped) */}
-            {isGoldQuizSender && (
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 rounded-lg overflow-hidden quiz-gold-shimmer"
-              />
-            )}
             {/* Sender Name (shown only on first bubble in a sender burst) */}
             {showSenderHeader && (
               <p
