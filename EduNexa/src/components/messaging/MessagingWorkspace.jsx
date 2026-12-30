@@ -3,6 +3,7 @@ import { apiRequest, fetchProtectedAssetBlobUrl, revokeProtectedAssetBlobUrl, do
 import { useAuth } from '../../context/AuthContext';
 import GlassCard from '../common/GlassCard';
 import StatusBadge from '../common/StatusBadge';
+import EmojiPickerPopover from '../common/EmojiPickerPopover';
 import {
   MessageSquare,
   MessageSquarePlus,
@@ -36,6 +37,7 @@ import {
   Building,
   ArrowDown,
   Clock,
+  Smile,
 } from 'lucide-react';
 
 /**
@@ -150,6 +152,25 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
   const [replyToMessage, setReplyToMessage] = useState(null);
   const [sending, setSending] = useState(false);
   const [composerError, setComposerError] = useState('');
+  const [dmEmojiOpen, setDmEmojiOpen] = useState(false);
+  const dmInputRef = useRef(null);
+
+  const handleInsertDmEmoji = (emoji) => {
+    const el = dmInputRef.current;
+    if (el && typeof el.selectionStart === 'number') {
+      const start = el.selectionStart;
+      const end = el.selectionEnd ?? start;
+      const next = messageText.slice(0, start) + emoji + messageText.slice(end);
+      setMessageText(next);
+      requestAnimationFrame(() => {
+        el.focus();
+        const pos = start + emoji.length;
+        el.setSelectionRange(pos, pos);
+      });
+    } else {
+      setMessageText((prev) => prev + emoji);
+    }
+  };
 
   // Edit Message State
   const [editingMessageId, setEditingMessageId] = useState(null);
@@ -1386,7 +1407,12 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
                       </button>
                     </div>
                   )}
-                  <form onSubmit={handleSendReply} className="flex items-end gap-2">
+                  <form onSubmit={handleSendReply} className="relative flex items-end gap-1.5 sm:gap-2">
+                    <EmojiPickerPopover
+                      open={dmEmojiOpen}
+                      onSelect={handleInsertDmEmoji}
+                      onClose={() => setDmEmojiOpen(false)}
+                    />
                     <input
                       type="file"
                       ref={fileInputRef}
@@ -1401,7 +1427,21 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
                     >
                       <Paperclip className="w-4 h-4" />
                     </button>
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => setDmEmojiOpen((prev) => !prev)}
+                      aria-label="Insert emoji"
+                      className={`p-2.5 rounded-full border shrink-0 cursor-pointer transition-colors ${
+                        dmEmojiOpen
+                          ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+                          : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                      }`}
+                    >
+                      <Smile className="w-4 h-4" />
+                    </button>
                     <textarea
+                      ref={dmInputRef}
                       rows={1}
                       value={messageText}
                       onChange={(e) => setMessageText(e.target.value)}

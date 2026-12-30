@@ -66,6 +66,22 @@ function classifyMediaType(mimetype, originalName) {
   return 'FILE';
 }
 
+function summarizeReactions(reactions = [], currentUserId = null) {
+  const map = new Map();
+  for (const r of reactions) {
+    if (!r?.emoji) continue;
+    if (!map.has(r.emoji)) {
+      map.set(r.emoji, { emoji: r.emoji, count: 0, reactedByMe: false });
+    }
+    const entry = map.get(r.emoji);
+    entry.count += 1;
+    if (currentUserId && r.userId === currentUserId) {
+      entry.reactedByMe = true;
+    }
+  }
+  return Array.from(map.values()).sort((a, b) => b.count - a.count);
+}
+
 // =========================================================================
 // 1. GROUPS CRUD & GROUP AVATAR (STRICTLY TENANT-SCOPED)
 // =========================================================================
@@ -258,10 +274,9 @@ export async function createGroup(req, res) {
       if (!sub) return res.status(404).json({ success: false, message: 'Selected subject not found in your institute.' });
     }
 
-    // Default requireApproval: false for auto-enrolled Batch/Subject groups, true for Noticeboard/Alumni unless explicitly set
-    const defaultApproval = validType === 'BATCH' || Boolean(parsedClassId || parsedSubjectId) ? false : true;
+    // Default requireApproval: false so group members can chat immediately (Admin can enable moderation per group)
     const finalRequireApproval =
-      requireApproval === undefined ? defaultApproval : requireApproval !== false && requireApproval !== 'false';
+      requireApproval === true || requireApproval === 'true';
 
     const group = await prisma.group.create({
       data: {
@@ -511,6 +526,10 @@ export async function getGroupMessages(req, res) {
         replyTo: {
           include: { sender: { select: USER_PROFILE_SELECT } },
         },
+        reactions: {
+          where: { instituteId },
+          select: { emoji: true, userId: true },
+        },
       },
       orderBy: { id: 'desc' },
       take: limit + 1,
@@ -540,6 +559,7 @@ export async function getGroupMessages(req, res) {
         createdAt: m.createdAt,
         isMine: m.senderId === userId,
         sender,
+        reactions: summarizeReactions(m.reactions || [], userId),
         replyTo: m.replyTo
           ? {
               id: m.replyTo.id,
@@ -728,6 +748,64 @@ export async function deleteGroupMessage(req, res) {
   }
 }
 
+export async function toggleMessageReaction(req, res) {
+  try {
+    const instituteId = getStrictInstituteId(req);
+    if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
+
+    const groupId = parseInt(req.params.id, 10);
+    const msgId = parseInt(req.params.msgId, 10);
+    const emoji = String(req.body?.emoji || '').trim();
+    if (!emoji || emoji.length > 16) {
+      return res.status(400).json({ success: false, message: 'Valid emoji is required.' });
+    }
+
+    const msg = await prisma.groupMessage.findFirst({
+      where: { id: msgId, groupId, instituteId },
+      select: { id: true },
+    });
+    if (!msg) {
+      return res.status(404).json({ success: false, message: 'Message not found in your institute.' });
+    }
+
+    const userId = req.user.id;
+    const existing = await prisma.groupMessageReaction.findUnique({
+      where: { messageId_userId: { messageId: msg.id, userId } },
+    });
+
+    if (existing && existing.emoji === emoji) {
+      // Toggle off same emoji
+      await prisma.groupMessageReaction.delete({ where: { id: existing.id } });
+    } else if (existing) {
+      // Swap to new emoji (WhatsApp 1-reaction-per-user style)
+      await prisma.groupMessageReaction.update({
+        where: { id: existing.id },
+        data: { emoji },
+      });
+    } else {
+      await prisma.groupMessageReaction.create({
+        data: { instituteId, messageId: msg.id, userId, emoji },
+      });
+    }
+
+    const allReactions = await prisma.groupMessageReaction.findMany({
+      where: { messageId: msg.id, instituteId },
+      select: { emoji: true, userId: true },
+    });
+
+    res.json({
+      success: true,
+      data: {
+        messageId: msg.id,
+        reactions: summarizeReactions(allReactions, userId),
+      },
+    });
+  } catch (error) {
+    console.error('[Community] toggleMessageReaction error:', error.message);
+    res.status(500).json({ success: false, message: 'Failed to update reaction.' });
+  }
+}
+
 // =========================================================================
 // 3. STORIES / STATUS (48H AUTO-DELETE + ADMIN APPROVAL)
 // =========================================================================
@@ -819,10 +897,9 @@ export async function createStory(req, res) {
       return res.status(400).json({ success: false, message: 'Please upload an image or enter a story caption.' });
     }
 
-    const isAdminUser = isInstituteAdmin(req.user);
     const now = new Date();
-    const status = isAdminUser ? 'APPROVED' : 'PENDING';
-    const expiresAt = isAdminUser ? new Date(now.getTime() + COMMUNITY_MEDIA_TTL_MS) : null;
+    const status = 'APPROVED';
+    const expiresAt = new Date(now.getTime() + COMMUNITY_MEDIA_TTL_MS);
 
     const mediaUrl = req.file
       ? `/api/community/media/stories/${instituteId}/${path.basename(req.file.path)}`
@@ -836,8 +913,8 @@ export async function createStory(req, res) {
         mediaType: req.file ? 'IMAGE' : 'TEXT',
         caption: caption || null,
         status,
-        reviewedById: isAdminUser ? req.user.id : null,
-        reviewedAt: isAdminUser ? now : null,
+        reviewedById: req.user.id,
+        reviewedAt: now,
         expiresAt,
         mediaExpired: false,
       },
@@ -845,10 +922,7 @@ export async function createStory(req, res) {
 
     res.status(201).json({
       success: true,
-      message:
-        status === 'PENDING'
-          ? 'Story submitted for Admin approval! Once approved, it will stay live for 48 hours.'
-          : 'Story published live for 48 hours!',
+      message: 'Story published live for 48 hours!',
       data: story,
     });
   } catch (error) {

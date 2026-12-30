@@ -16,6 +16,7 @@ import {
   getGroupMessages,
   postGroupMessage,
   deleteGroupMessage,
+  toggleMessageReaction,
   listStories,
   createStory,
   viewStory,
@@ -40,6 +41,7 @@ groupRouter.post('/:id/avatar', uploadTenantAvatar.single('avatar'), uploadGroup
 groupRouter.get('/:id/messages', getGroupMessages);
 groupRouter.post('/:id/messages', uploadGroupMedia.single('media'), postGroupMessage);
 groupRouter.delete('/:id/messages/:msgId', deleteGroupMessage);
+groupRouter.post('/:id/messages/:msgId/react', toggleMessageReaction);
 
 // 2. /api/stories
 export const storyRouter = Router();

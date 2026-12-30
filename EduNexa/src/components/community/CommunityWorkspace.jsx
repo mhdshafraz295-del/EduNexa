@@ -22,6 +22,7 @@ import {
   FileText,
   ArrowDown,
   UserPlus,
+  Smile,
 } from 'lucide-react';
 import { apiRequest, downloadAuthenticatedFile } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -29,6 +30,7 @@ import ProtectedCommunityImage from './ProtectedCommunityImage';
 import CircularAvatarCropModal from './CircularAvatarCropModal';
 import StoryViewerModal from './StoryViewerModal';
 import SwipeableMessageBubble from './SwipeableMessageBubble';
+import EmojiPickerPopover from '../common/EmojiPickerPopover';
 
 const GROUP_TYPE_META = {
   NOTICEBOARD: { label: 'Noticeboard', icon: Megaphone, bg: 'bg-amber-600' },
@@ -73,6 +75,25 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
   const [sending, setSending] = useState(false);
   const [composerNotice, setComposerNotice] = useState('');
   const [highlightedMsgId, setHighlightedMsgId] = useState(null);
+  const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
+  const composerInputRef = useRef(null);
+
+  const handleInsertEmoji = (emoji) => {
+    const inputEl = composerInputRef.current;
+    if (inputEl && typeof inputEl.selectionStart === 'number') {
+      const start = inputEl.selectionStart;
+      const end = inputEl.selectionEnd ?? start;
+      const next = text.slice(0, start) + emoji + text.slice(end);
+      setText(next);
+      requestAnimationFrame(() => {
+        inputEl.focus();
+        const pos = start + emoji.length;
+        inputEl.setSelectionRange(pos, pos);
+      });
+    } else {
+      setText((prev) => prev + emoji);
+    }
+  };
 
   // Stories State
   const [storyGroups, setStoryGroups] = useState([]);
@@ -301,7 +322,12 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
             const merged = [...olderKept, ...incoming, ...pendingOptimistic];
             if (
               merged.length === prev.length &&
-              merged.every((m, i) => m.id === prev[i]?.id && m.status === prev[i]?.status)
+              merged.every(
+                (m, i) =>
+                  m.id === prev[i]?.id &&
+                  m.status === prev[i]?.status &&
+                  JSON.stringify(m.reactions || []) === JSON.stringify(prev[i]?.reactions || [])
+              )
             ) {
               return prev;
             }
@@ -456,6 +482,47 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
         fetchGroups(true);
       }
     } catch {}
+  };
+
+  const handleReactToMessage = async (msg, emoji) => {
+    if (!selectedGroupId || !msg?.id) return;
+    // Optimistic toggle
+    setMessages((prev) =>
+      prev.map((m) => {
+        if (m.id !== msg.id) return m;
+        const current = Array.isArray(m.reactions) ? [...m.reactions] : [];
+        const myPrevIdx = current.findIndex((r) => r.reactedByMe);
+        const alreadySame = myPrevIdx !== -1 && current[myPrevIdx].emoji === emoji;
+
+        if (myPrevIdx !== -1) {
+          if (current[myPrevIdx].count <= 1) current.splice(myPrevIdx, 1);
+          else current[myPrevIdx] = { ...current[myPrevIdx], count: current[myPrevIdx].count - 1, reactedByMe: false };
+        }
+        if (!alreadySame) {
+          const targetIdx = current.findIndex((r) => r.emoji === emoji);
+          if (targetIdx !== -1) {
+            current[targetIdx] = { ...current[targetIdx], count: current[targetIdx].count + 1, reactedByMe: true };
+          } else {
+            current.push({ emoji, count: 1, reactedByMe: true });
+          }
+        }
+        return { ...m, reactions: current };
+      })
+    );
+
+    try {
+      const res = await apiRequest(`/groups/${selectedGroupId}/messages/${msg.id}/react`, {
+        method: 'POST',
+        body: JSON.stringify({ emoji }),
+      });
+      if (res.success && res.data?.reactions) {
+        setMessages((prev) =>
+          prev.map((m) => (m.id === msg.id ? { ...m, reactions: res.data.reactions } : m))
+        );
+      }
+    } catch {
+      fetchMessages(selectedGroupId, true);
+    }
   };
 
   const handleJumpToReply = (targetId) => {
@@ -683,7 +750,7 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
             <span>Groups</span>
           </button>
 
-          {isModerator && (
+          {isModerator && approvals.totalPending > 0 && (
             <button
               type="button"
               onClick={() => {
@@ -696,11 +763,9 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
             >
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>Pending Approvals</span>
-              {approvals.totalPending > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-bold leading-none">
-                  {approvals.totalPending}
-                </span>
-              )}
+              <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-bold leading-none">
+                {approvals.totalPending}
+              </span>
             </button>
           )}
         </div>
@@ -1194,6 +1259,7 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
                         isHighlighted={highlightedMsgId === msg.id}
                         canDelete={msg.isMine || isAdmin}
                         onReply={(m) => setReplyTo(m)}
+                        onReact={handleReactToMessage}
                         onJumpToReply={handleJumpToReply}
                         onOpenImage={(url, name) => setLightbox({ url, name })}
                         onDownloadMedia={(url, name) =>
@@ -1270,7 +1336,12 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
                   )}
 
                   {canPostInActiveGroup ? (
-                    <form onSubmit={handleSendMessage} className="flex items-end gap-2">
+                    <form onSubmit={handleSendMessage} className="relative flex items-end gap-1.5 sm:gap-2">
+                      <EmojiPickerPopover
+                        open={emojiPickerOpen}
+                        onSelect={handleInsertEmoji}
+                        onClose={() => setEmojiPickerOpen(false)}
+                      />
                       <input
                         ref={mediaInputRef}
                         type="file"
@@ -1286,15 +1357,25 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
                       >
                         <Paperclip className="w-4 h-4" />
                       </button>
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => setEmojiPickerOpen((prev) => !prev)}
+                        aria-label="Insert emoji"
+                        className={`p-2.5 rounded-full border shrink-0 cursor-pointer transition-colors ${
+                          emojiPickerOpen
+                            ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+                            : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                        }`}
+                      >
+                        <Smile className="w-4 h-4" />
+                      </button>
                       <input
+                        ref={composerInputRef}
                         type="text"
                         value={text}
                         onChange={(e) => setText(e.target.value)}
-                        placeholder={
-                          activeGroup.requireApproval && !isAdmin
-                            ? 'Write a message (reviewed by Admin)...'
-                            : 'Type a message...'
-                        }
+                        placeholder="Type a message..."
                         className="flex-1 min-w-0 px-4 py-2.5 text-[13px] rounded-full bg-slate-100 border border-slate-200 focus:bg-white focus:outline-none focus:border-slate-900"
                       />
                       <button
@@ -1505,11 +1586,7 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
               </div>
               <p className="text-[11px] text-slate-500 flex items-center gap-1">
                 <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                <span>
-                  {isAdmin
-                    ? 'Auto-approved • Auto-deletes after 48 hours.'
-                    : 'Reviewed by Admin first • Live for 48 hours after approval.'}
-                </span>
+                <span>Publishes immediately • Auto-deletes after 48 hours.</span>
               </p>
               <div className="pt-1 flex justify-end gap-2">
                 <button

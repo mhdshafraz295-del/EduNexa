@@ -431,6 +431,7 @@ model Institute {
   communityGroups             Group[]
   communityGroupMembers       GroupMember[]
   communityGroupMessages      GroupMessage[]
+  communityMessageReactions   GroupMessageReaction[]
   communityStories            Story[]
   communityStoryViews         StoryView[]
 
@@ -490,6 +491,7 @@ model User {
   communityGroupMemberships    GroupMember[]                 @relation("CommunityGroupMembers")
   sentCommunityMessages        GroupMessage[]                @relation("CommunityMessageSender")
   reviewedCommunityMessages    GroupMessage[]                @relation("CommunityMessageReviewer")
+  communityMessageReactions    GroupMessageReaction[]        @relation("CommunityMessageReactor")
   communityStories             Story[]                       @relation("CommunityStoryAuthor")
   reviewedCommunityStories     Story[]                       @relation("CommunityStoryReviewer")
   communityStoryViews          StoryView[]                   @relation("CommunityStoryViewer")
@@ -2672,11 +2674,30 @@ model GroupMessage {
   expiresAt       DateTime?
   createdAt       DateTime                @default(now())
 
+  reactions       GroupMessageReaction[]
+
   @@index([instituteId])
   @@index([groupId, status, createdAt])
   @@index([instituteId, status])
   @@index([expiresAt, mediaExpired])
   @@map("communitygroupmessage")
+}
+
+model GroupMessageReaction {
+  id          Int          @id @default(autoincrement())
+  instituteId Int
+  institute   Institute    @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+  messageId   Int
+  message     GroupMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  userId      Int
+  user        User         @relation("CommunityMessageReactor", fields: [userId], references: [id], onDelete: Cascade)
+  emoji       String       @db.VarChar(16)
+  createdAt   DateTime     @default(now())
+
+  @@unique([messageId, userId])
+  @@index([instituteId])
+  @@index([messageId])
+  @@map("communitygroupmessagereaction")
 }
 
 model Story {
