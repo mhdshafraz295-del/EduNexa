@@ -34,7 +34,94 @@ import {
   CheckCircle2,
   AlertTriangle,
   Building,
+  ArrowDown,
+  Clock,
 } from 'lucide-react';
+
+/**
+ * Smooth rubber-band swipe-right wrapper for Direct Message bubbles (touch & mouse pointer).
+ */
+function SwipeableDmBubbleWrapper({ message, isMine, isHighlighted, spacingClass, onSwipeReply, children }) {
+  const [dragX, setDragX] = useState(0);
+  const startRef = useRef({ x: 0, y: 0, active: false, axis: null });
+  const MAX_DRAG = 66;
+  const TRIGGER_THRESHOLD = 42;
+
+  const beginDrag = (x, y) => {
+    startRef.current = { x, y, active: true, axis: null };
+  };
+
+  const moveDrag = (x, y) => {
+    if (!startRef.current.active) return;
+    const dx = x - startRef.current.x;
+    const dy = y - startRef.current.y;
+    if (!startRef.current.axis) {
+      if (Math.abs(dx) > 8 || Math.abs(dy) > 8) {
+        startRef.current.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      }
+      return;
+    }
+    if (startRef.current.axis === 'x' && dx > 0) {
+      setDragX(Math.min(MAX_DRAG, dx * 0.65));
+    }
+  };
+
+  const endDrag = () => {
+    if (!startRef.current.active) return;
+    startRef.current.active = false;
+    if (dragX >= TRIGGER_THRESHOLD && onSwipeReply && !message.isDeleted) {
+      onSwipeReply(message);
+    }
+    setDragX(0);
+  };
+
+  const iconOpacity = Math.min(1, dragX / TRIGGER_THRESHOLD);
+  const iconScale = 0.7 + 0.3 * iconOpacity;
+
+  return (
+    <div
+      id={`dm-msg-${message.id}`}
+      onTouchStart={(e) => beginDrag(e.touches[0].clientX, e.touches[0].clientY)}
+      onTouchMove={(e) => moveDrag(e.touches[0].clientX, e.touches[0].clientY)}
+      onTouchEnd={endDrag}
+      onMouseDown={(e) => {
+        if (e.button === 0 && !e.target.closest('button, a, input, textarea')) {
+          beginDrag(e.clientX, e.clientY);
+        }
+      }}
+      onMouseMove={(e) => {
+        if (startRef.current.active) moveDrag(e.clientX, e.clientY);
+      }}
+      onMouseUp={endDrag}
+      onMouseLeave={endDrag}
+      className={`relative flex flex-col ${isMine ? 'items-end' : 'items-start'} group rounded-xl px-1 py-0.5 transition-colors duration-300 ${spacingClass} ${
+        isHighlighted ? 'bg-amber-100/80' : ''
+      }`}
+    >
+      {dragX > 4 && (
+        <div
+          style={{
+            opacity: iconOpacity,
+            transform: `translateY(-50%) scale(${iconScale})`,
+          }}
+          className="pointer-events-none absolute left-1.5 top-1/2 w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center shadow-sm"
+        >
+          <Reply className="w-4 h-4" />
+        </div>
+      )}
+
+      <div
+        style={{
+          transform: dragX > 0 ? `translateX(${dragX}px)` : 'translateX(0px)',
+          transition: dragX === 0 ? 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
+        }}
+        className={`w-full flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
 
 export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = false }) {
   const { user } = useAuth();
@@ -116,7 +203,26 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
   const pollingTimerRef = useRef(null);
   const messageListRef = useRef(null);
   const shouldScrollToBottomRef = useRef(false);
+  const prevMsgCountRef = useRef(0);
   const [mobileViewportStyle, setMobileViewportStyle] = useState(null);
+  const [hasNewMessagePill, setHasNewMessagePill] = useState(false);
+  const [highlightedMsgId, setHighlightedMsgId] = useState(null);
+
+  const isNearBottom = useCallback(() => {
+    const el = messageListRef.current;
+    if (!el) return true;
+    return el.scrollHeight - el.scrollTop - el.clientHeight <= 120;
+  }, []);
+
+  const handleJumpToReply = (targetId) => {
+    if (!targetId) return;
+    const el = document.getElementById(`dm-msg-${targetId}`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setHighlightedMsgId(targetId);
+      setTimeout(() => setHighlightedMsgId(null), 1600);
+    }
+  };
 
   // Whether a conversation thread or broadcast detail is currently open (triggers full-screen mode on mobile < 768px)
   const isMobileActiveView =
@@ -146,14 +252,34 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
     }
   }, []);
 
-  // Auto-scroll inner message list when opening a thread or after sending a message
+  // Auto-scroll inner message list when opening a thread, sending a message, or receiving a new message while near bottom
   useEffect(() => {
-    if (!selectedConvId || !activeThread?.messages) return;
+    const msgs = activeThread?.messages || [];
+    if (!selectedConvId) {
+      prevMsgCountRef.current = 0;
+      setHasNewMessagePill(false);
+      return;
+    }
+
     if (shouldScrollToBottomRef.current) {
       shouldScrollToBottomRef.current = false;
+      prevMsgCountRef.current = msgs.length;
+      setHasNewMessagePill(false);
       requestAnimationFrame(() => scrollMessagesToBottom(false));
+      return;
     }
-  }, [selectedConvId, activeThread?.messages?.length, scrollMessagesToBottom]);
+
+    if (msgs.length > prevMsgCountRef.current) {
+      const lastMsg = msgs[msgs.length - 1];
+      if (lastMsg?.isMine || isNearBottom()) {
+        setHasNewMessagePill(false);
+        requestAnimationFrame(() => scrollMessagesToBottom(true));
+      } else {
+        setHasNewMessagePill(true);
+      }
+    }
+    prevMsgCountRef.current = msgs.length;
+  }, [selectedConvId, activeThread?.messages?.length, scrollMessagesToBottom, isNearBottom]);
 
   // Lock active mobile chat container to window.visualViewport so the virtual keyboard never pushes the header off-screen
   useEffect(() => {
@@ -351,22 +477,25 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
     }
   }, [isBroadcastModalOpen, audienceType, selectedClassId]);
 
-  // REST Polling Setup
+  // Fast Live Sync Polling (2.8s while a DM chat is actively open & tab visible, 12s on inbox list)
   useEffect(() => {
+    const isFastDmActive = workspaceMode === 'DIRECT' && Boolean(selectedConvId);
+    const intervalMs = isFastDmActive ? 2800 : 12000;
+
     const poll = () => {
       if (document.visibilityState === 'visible') {
-        fetchGlobalUnread();
         if (workspaceMode === 'DIRECT') {
-          fetchConversations(true);
           if (selectedConvId) fetchThread(selectedConvId, true);
+          fetchConversations(true);
         } else {
           fetchBroadcasts(true);
           if (selectedBroadcastId) fetchBroadcastDetail(selectedBroadcastId, true);
         }
+        fetchGlobalUnread();
       }
     };
 
-    pollingTimerRef.current = setInterval(poll, 15000);
+    pollingTimerRef.current = setInterval(poll, intervalMs);
     return () => {
       if (pollingTimerRef.current) clearInterval(pollingTimerRef.current);
     };
@@ -399,19 +528,51 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
     }
   }, [isNewModalOpen, recipientSearch, recipientRoleFilter]);
 
-  // Send Direct Reply
+  // Send Direct Reply (Optimistic Instant UI: 0ms perceived delay)
   const handleSendReply = async (e) => {
     if (e) e.preventDefault();
-    if ((!messageText.trim() && !attachedFile) || sending || !selectedConvId) return;
+    const trimmedBody = messageText.trim();
+    const fileToSend = attachedFile;
+    const replySnapshot = replyToMessage;
 
-    setSending(true);
+    if ((!trimmedBody && !fileToSend) || sending || !selectedConvId) return;
+
+    const optimisticId = `opt-${Date.now()}`;
+    const optimisticMessage = {
+      id: optimisticId,
+      body: trimmedBody || (fileToSend ? `Sending ${fileToSend.name}...` : ''),
+      isMine: true,
+      isOptimistic: true,
+      status: 'SENDING',
+      createdAt: new Date().toISOString(),
+      replyTo: replySnapshot
+        ? {
+            id: replySnapshot.id,
+            senderName: replySnapshot.sender?.displayName || replySnapshot.sender?.username || 'Message',
+            body: replySnapshot.body,
+          }
+        : null,
+      attachments: [],
+    };
+
+    // Instant UI update
+    setMessageText('');
+    setAttachedFile(null);
+    setReplyToMessage(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
     setComposerError('');
+    setSending(true);
+
+    setActiveThread((prev) =>
+      prev ? { ...prev, messages: [...(prev.messages || []), optimisticMessage] } : prev
+    );
+    requestAnimationFrame(() => scrollMessagesToBottom(true));
 
     try {
       const formData = new FormData();
-      if (messageText.trim()) formData.append('body', messageText.trim());
-      if (replyToMessage) formData.append('replyToMessageId', replyToMessage.id);
-      if (attachedFile) formData.append('file', attachedFile);
+      if (trimmedBody) formData.append('body', trimmedBody);
+      if (replySnapshot) formData.append('replyToMessageId', replySnapshot.id);
+      if (fileToSend) formData.append('file', fileToSend);
 
       const res = await apiRequest(`/messages/conversations/${selectedConvId}/messages`, {
         method: 'POST',
@@ -419,16 +580,21 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
       });
 
       if (res.success) {
-        setMessageText('');
-        setAttachedFile(null);
-        setReplyToMessage(null);
-        if (fileInputRef.current) fileInputRef.current.value = '';
-
         shouldScrollToBottomRef.current = true;
-        fetchThread(selectedConvId, true);
+        await fetchThread(selectedConvId, true);
         fetchConversations(true);
+      } else {
+        throw new Error(res.message || 'Failed to send message.');
       }
     } catch (err) {
+      // Roll back optimistic bubble & restore input
+      setActiveThread((prev) =>
+        prev
+          ? { ...prev, messages: (prev.messages || []).filter((m) => m.id !== optimisticId) }
+          : prev
+      );
+      setMessageText(trimmedBody);
+      setReplyToMessage(replySnapshot);
       setComposerError(err.message || 'Failed to send message.');
     } finally {
       setSending(false);
@@ -674,9 +840,9 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
     <div
       className={`flex flex-col overflow-hidden bg-white md:rounded-2xl md:border md:border-slate-200 md:shadow-xs ${
         fillParent
-          ? 'md:flex-1 md:min-h-0'
-          : 'md:h-[calc(100vh-140px)] md:min-h-[550px]'
-      } ${isMobileActiveView ? 'min-h-0' : 'min-h-[calc(100dvh-132px)] md:min-h-0'}`}
+          ? 'flex-1 min-h-0'
+          : 'md:h-[calc(100dvh-160px)] md:min-h-[520px]'
+      } ${isMobileActiveView ? 'min-h-0' : fillParent ? 'min-h-0' : 'min-h-[calc(100dvh-132px)] md:min-h-0'}`}
     >
       {/* Top Workspace Mode Selector (Chats vs Broadcasts) — hidden on mobile when inside an active chat */}
       <div
@@ -1030,9 +1196,15 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
                   </div>
                 </div>
 
-                {/* Message Stream (ONLY this inner container scrolls) */}
+                {/* Message Stream Wrapper (Independent scroll + Floating "New message" pill) */}
+                <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden">
                 <div
                   ref={messageListRef}
+                  onScroll={() => {
+                    if (hasNewMessagePill && isNearBottom()) {
+                      setHasNewMessagePill(false);
+                    }
+                  }}
                   className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-5 py-4 overscroll-contain bg-slate-50/80"
                 >
                   {threadLoading && !activeThread ? (
@@ -1047,6 +1219,8 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
                       const prevDateKey = prevMsg?.createdAt ? new Date(prevMsg.createdAt).toDateString() : '';
                       const showDateDivider = currDateKey && currDateKey !== prevDateKey;
                       const isSameSenderAsPrev = !showDateDivider && prevMsg && prevMsg.isMine === msg.isMine;
+                      const spacingClass =
+                        index === 0 || showDateDivider ? '' : isSameSenderAsPrev ? 'mt-1.5' : 'mt-4';
 
                       return (
                         <React.Fragment key={msg.id}>
@@ -1058,27 +1232,31 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
                             </div>
                           )}
 
-                          <div
-                            className={`flex flex-col ${isMine ? 'items-end' : 'items-start'} group ${
-                              index === 0 || showDateDivider ? '' : isSameSenderAsPrev ? 'mt-1.5' : 'mt-4'
-                            }`}
+                          <SwipeableDmBubbleWrapper
+                            message={msg}
+                            isMine={isMine}
+                            isHighlighted={highlightedMsgId === msg.id}
+                            spacingClass={spacingClass}
+                            onSwipeReply={(m) => setReplyToMessage(m)}
                           >
                             <div
                               className={`max-w-[82%] md:max-w-[68%] rounded-2xl px-3.5 py-2.5 text-[13px] relative ${
                                 isMine
                                   ? 'bg-slate-900 text-white rounded-tr-sm shadow-2xs'
                                   : 'bg-white border border-slate-200/80 text-slate-900 rounded-tl-sm shadow-sm'
-                              }`}
+                              } ${msg.isOptimistic ? 'opacity-80' : ''}`}
                             >
                               {msg.replyTo && (
-                                <div
-                                  className={`mb-2 px-2.5 py-1.5 rounded-lg text-[11px] border-l-2 border-[#FFD978] ${
-                                    isMine ? 'bg-white/10' : 'bg-slate-100'
+                                <button
+                                  type="button"
+                                  onClick={() => handleJumpToReply(msg.replyTo.id)}
+                                  className={`w-full text-left mb-2 px-2.5 py-1.5 rounded-lg text-[11px] border-l-2 border-[#FFD978] cursor-pointer transition-colors ${
+                                    isMine ? 'bg-white/10 hover:bg-white/15' : 'bg-slate-100 hover:bg-slate-200/70'
                                   }`}
                                 >
                                   <p className="font-bold text-[10px] opacity-80">{msg.replyTo.senderName}</p>
                                   <p className="truncate italic">{msg.replyTo.body}</p>
-                                </div>
+                                </button>
                               )}
                               <p className={`whitespace-pre-wrap break-words leading-relaxed ${msg.isDeleted ? 'italic opacity-60' : ''}`}>
                                 {msg.body}
@@ -1122,10 +1300,12 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
 
                               <div className="flex items-center justify-end gap-1 mt-1 text-[10px] opacity-65 leading-none">
                                 {msg.isEdited && <span className="italic">Edited</span>}
-                                <span>{formatBubbleTime(msg.createdAt)}</span>
+                                <span>{msg.isOptimistic ? 'Sending...' : formatBubbleTime(msg.createdAt)}</span>
                                 {isMine && !msg.isDeleted && (
                                   <span className="inline-flex items-center">
-                                    {msg.status === 'READ' ? (
+                                    {msg.isOptimistic ? (
+                                      <Clock className="w-3 h-3 animate-pulse" />
+                                    ) : msg.status === 'READ' ? (
                                       <CheckCheck className="w-3.5 h-3.5 text-[#FFD978]" />
                                     ) : (
                                       <Check className="w-3.5 h-3.5" />
@@ -1135,23 +1315,39 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
                               </div>
                             </div>
 
-                            {!msg.isDeleted && (
+                            {!msg.isDeleted && !msg.isOptimistic && (
                               <div className="flex items-center gap-1 mt-0.5 px-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
                                 <button
                                   type="button"
                                   onClick={() => setReplyToMessage(msg)}
-                                  className="p-0.5 text-slate-400 hover:text-slate-700 text-[10px] flex items-center gap-0.5"
+                                  className="p-0.5 text-slate-400 hover:text-slate-700 text-[10px] flex items-center gap-0.5 cursor-pointer"
                                 >
                                   <Reply className="w-3 h-3" />
                                   <span>Reply</span>
                                 </button>
                               </div>
                             )}
-                          </div>
+                          </SwipeableDmBubbleWrapper>
                         </React.Fragment>
                       );
                     })
                   )}
+                </div>
+
+                {/* Floating "↓ New message" Pill when scrolled up */}
+                {hasNewMessagePill && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHasNewMessagePill(false);
+                      scrollMessagesToBottom(true);
+                    }}
+                    className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-md transition-all active:scale-95 cursor-pointer"
+                  >
+                    <ArrowDown className="w-3.5 h-3.5" />
+                    <span>New message</span>
+                  </button>
+                )}
                 </div>
 
                 {/* Composer (Pinned Bottom with Safe-Area Inset) */}

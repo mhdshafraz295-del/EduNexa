@@ -233,7 +233,13 @@ export default function InstituteLayout() {
       </aside>
 
       {/* Main Content Area */}
-      <main className="flex-1 min-w-0 h-full flex flex-col overflow-y-auto overflow-x-hidden bg-[#F8F7F4]">
+      <main
+        className={`flex-1 min-w-0 h-full flex flex-col overflow-x-hidden bg-[#F8F7F4] ${
+          location.pathname === '/admin/messages' || location.pathname === '/admin/community'
+            ? 'overflow-hidden'
+            : 'overflow-y-auto'
+        }`}
+      >
         {/* Expiry Warning Banner (7 days or less remaining) */}
         {isExpiringSoon() && user?.role === 'ADMIN' && (
           <div className="shrink-0 bg-amber-50 border-b border-amber-200 text-amber-950 px-6 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs font-medium">
@@ -274,7 +280,13 @@ export default function InstituteLayout() {
         </header>
 
         {/* Routed Page Content */}
-        <div className="p-4 md:p-8 flex-1 w-full max-w-7xl mx-auto min-w-0">
+        <div
+          className={
+            location.pathname === '/admin/messages' || location.pathname === '/admin/community'
+              ? 'p-0 md:p-4 flex-1 min-h-0 flex flex-col w-full max-w-7xl mx-auto min-w-0 overflow-hidden'
+              : 'p-4 md:p-8 flex-1 w-full max-w-7xl mx-auto min-w-0'
+          }
+        >
           <Outlet />
         </div>
       </main>
