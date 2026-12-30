@@ -592,7 +592,15 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
     setComposerNotice('');
     setEmojiPickerOpen(false);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+          channelCount: 1,
+          sampleRate: 48000,
+        },
+      });
       const preferredMimes = [
         'audio/webm;codecs=opus',
         'audio/webm',
@@ -602,7 +610,10 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
       const chosenMime =
         preferredMimes.find((m) => typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(m)) ||
         '';
-      const recorder = chosenMime ? new MediaRecorder(stream, { mimeType: chosenMime }) : new MediaRecorder(stream);
+      const recorderOptions = chosenMime
+        ? { mimeType: chosenMime, audioBitsPerSecond: 64000 }
+        : { audioBitsPerSecond: 64000 };
+      const recorder = new MediaRecorder(stream, recorderOptions);
 
       recordStreamRef.current = stream;
       mediaRecorderRef.current = recorder;
@@ -625,7 +636,7 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
         }
       };
 
-      recorder.start(250);
+      recorder.start();
       setIsRecording(true);
       setRecordSeconds(0);
 

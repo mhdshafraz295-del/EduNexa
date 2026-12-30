@@ -71,7 +71,7 @@ function parseDurationHint(mediaName) {
   return match ? parseInt(match[1], 10) : 0;
 }
 
-function VoiceMessagePlayer({ url, mediaName, isMine, expiryLabel }) {
+function VoiceMessagePlayer({ url, mediaName, isMine, expiryLabel, meta = null }) {
   const { src, expired, loading } = useProtectedMediaUrl(url);
   const audioRef = useRef(null);
   const [playing, setPlaying] = useState(false);
@@ -114,7 +114,7 @@ function VoiceMessagePlayer({ url, mediaName, isMine, expiryLabel }) {
   const pct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
 
   return (
-    <div className="flex items-center gap-2.5 py-0.5 w-[215px] sm:w-[245px] max-w-full">
+    <div className="w-[228px] sm:w-[260px] max-w-full pt-0.5">
       {src && (
         <audio
           ref={audioRef}
@@ -133,54 +133,65 @@ function VoiceMessagePlayer({ url, mediaName, isMine, expiryLabel }) {
           }}
         />
       )}
-      <button
-        type="button"
-        onClick={togglePlay}
-        disabled={loading || !src}
-        aria-label={playing ? 'Pause voice message' : 'Play voice message'}
-        className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-transform active:scale-95 cursor-pointer disabled:opacity-50 ${
-          isMine
-            ? 'bg-emerald-700 hover:bg-emerald-800 text-white'
-            : 'bg-emerald-600 hover:bg-emerald-700 text-white'
-        }`}
-      >
-        {loading ? (
-          <div className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin" />
-        ) : playing ? (
-          <Pause className="w-3.5 h-3.5 fill-current" />
-        ) : (
-          <Play className="w-3.5 h-3.5 fill-current translate-x-[0.5px]" />
-        )}
-      </button>
 
-      <div className="flex-1 min-w-0 space-y-1">
-        <div
-          onClick={handleSeek}
-          role="slider"
-          aria-label="Voice message progress"
-          aria-valuenow={Math.round(pct)}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          className="relative h-4 flex items-center cursor-pointer group/bar"
+      {/* Play/Pause Button cleanly aligned with Progress Track */}
+      <div className="flex items-center gap-2.5">
+        <button
+          type="button"
+          onClick={togglePlay}
+          disabled={loading || !src}
+          aria-label={playing ? 'Pause voice message' : 'Play voice message'}
+          className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-transform active:scale-95 cursor-pointer disabled:opacity-50 shadow-2xs ${
+            isMine
+              ? 'bg-emerald-700 hover:bg-emerald-800 text-white'
+              : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+          }`}
         >
-          <div className="w-full h-1 rounded-full bg-black/15 overflow-hidden">
-            <div
-              className="h-full bg-emerald-600 rounded-full transition-[width] duration-75"
-              style={{ width: `${pct}%` }}
+          {loading ? (
+            <div className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+          ) : playing ? (
+            <Pause className="w-4 h-4 fill-current" />
+          ) : (
+            <Play className="w-4 h-4 fill-current translate-x-[1px]" />
+          )}
+        </button>
+
+        <div className="flex-1 min-w-0">
+          <div
+            onClick={handleSeek}
+            role="slider"
+            aria-label="Voice message progress"
+            aria-valuenow={Math.round(pct)}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            className="relative h-5 flex items-center cursor-pointer"
+          >
+            <div className="w-full h-[3px] rounded-full bg-black/15 overflow-hidden">
+              <div
+                className="h-full bg-emerald-600 rounded-full transition-[width] duration-75"
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+            <span
+              className="absolute w-2.5 h-2.5 rounded-full bg-emerald-700 shadow-2xs -translate-x-1/2 pointer-events-none"
+              style={{ left: `${pct}%` }}
             />
           </div>
-          <span
-            className="absolute w-2.5 h-2.5 rounded-full bg-emerald-700 shadow-2xs -translate-x-1/2 pointer-events-none"
-            style={{ left: `${pct}%` }}
-          />
-        </div>
-        <div className="flex items-center justify-between text-[10px] text-[#54656F] leading-none">
-          <span className="font-mono">
-            {playing || currentTime > 0
-              ? formatAudioSeconds(currentTime)
-              : formatAudioSeconds(duration)}
-          </span>
-          {expiryLabel && <span className="text-[9.5px] opacity-80">{expiryLabel}</span>}
+
+          {/* Aligned Bottom Meta Row: Duration + 7d on left, Timestamp + Ticks on right */}
+          <div className="flex items-center justify-between gap-2 text-[10.5px] text-[#54656F] leading-none mt-0.5">
+            <span className="inline-flex items-center gap-1.5 font-mono">
+              <span>
+                {playing || currentTime > 0
+                  ? formatAudioSeconds(currentTime)
+                  : formatAudioSeconds(duration)}
+              </span>
+              {expiryLabel && (
+                <span className="font-sans text-[9.5px] opacity-75">• {expiryLabel}</span>
+              )}
+            </span>
+            {meta}
+          </div>
         </div>
       </div>
     </div>
@@ -302,6 +313,7 @@ export default function SwipeableMessageBubble({
 
   const isMine = message.isMine;
   const isImageBubble = Boolean(message.mediaUrl && !message.mediaExpired && message.mediaType === 'IMAGE');
+  const isAudioBubble = Boolean(message.mediaUrl && !message.mediaExpired && message.mediaType === 'AUDIO');
   const remainingHours = getRemainingHours(message.expiresAt, message.hoursLeft);
   const expiryLabel = formatExpiryLabel(remainingHours);
   const iconOpacity = Math.min(1, dragX / TRIGGER_THRESHOLD);
@@ -525,6 +537,7 @@ export default function SwipeableMessageBubble({
                     mediaName={message.mediaName}
                     isMine={isMine}
                     expiryLabel={expiryLabel}
+                    meta={!message.content ? renderInlineMeta() : null}
                   />
                 ) : (
                   <button
@@ -556,7 +569,7 @@ export default function SwipeableMessageBubble({
                 <span>{message.content}</span>
                 {renderInlineMeta('float-right ml-2.5 mt-[4px] -mb-[1px]')}
               </div>
-            ) : !isImageBubble ? (
+            ) : !isImageBubble && !isAudioBubble ? (
               <div className="mt-0.5 flex justify-end">{renderInlineMeta()}</div>
             ) : null}
 
