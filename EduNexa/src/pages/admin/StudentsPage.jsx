@@ -34,6 +34,10 @@ import {
   ZoomIn,
   ZoomOut,
   ExternalLink,
+  Archive,
+  RotateCcw,
+  MoreVertical,
+  AlertTriangle,
 } from 'lucide-react';
 
 function getReceiptExpiryInfo(student) {
@@ -72,11 +76,21 @@ export default function StudentsPage() {
 
   const [students, setStudents] = useState([]);
   const [pendingStudents, setPendingStudents] = useState([]);
+  const [archivedStudents, setArchivedStudents] = useState([]);
   const [regLinks, setRegLinks] = useState([]);
   const [classes, setClasses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [pendingLoading, setPendingLoading] = useState(false);
+  const [archivedLoading, setArchivedLoading] = useState(false);
   const [linksLoading, setLinksLoading] = useState(false);
+
+  // Lifecycle Action States
+  const [openRowMenuId, setOpenRowMenuId] = useState(null);
+  const [deleteConfirmStudent, setDeleteConfirmStudent] = useState(null);
+  const [lifecycleLoadingId, setLifecycleLoadingId] = useState(null);
+  const [bulkArchiveModalOpen, setBulkArchiveModalOpen] = useState(false);
+  const [bulkArchiveClassId, setBulkArchiveClassId] = useState('');
+  const [bulkArchiveLoading, setBulkArchiveLoading] = useState(false);
 
   const [search, setSearch] = useState('');
   const [studentIdFilter, setStudentIdFilter] = useState('');
@@ -231,6 +245,20 @@ export default function StudentsPage() {
     }
   }, [studentIdFilter]);
 
+  const fetchArchivedStudents = useCallback(async (overrideStudentId = studentIdFilter) => {
+    try {
+      setArchivedLoading(true);
+      const params = new URLSearchParams();
+      if (overrideStudentId?.trim()) params.set('studentId', overrideStudentId.trim());
+      const res = await apiRequest(`/students/archived?${params.toString()}`);
+      if (res.success) setArchivedStudents(res.data || []);
+    } catch (err) {
+      console.error('Fetch archived students error:', err);
+    } finally {
+      setArchivedLoading(false);
+    }
+  }, [studentIdFilter]);
+
   const fetchRegistrationLinks = useCallback(async () => {
     try {
       setLinksLoading(true);
@@ -255,6 +283,7 @@ export default function StudentsPage() {
   useEffect(() => {
     fetchStudents('', '');
     fetchPendingStudents('');
+    fetchArchivedStudents('');
     fetchRegistrationLinks();
     fetchClasses();
   }, []);
@@ -265,10 +294,95 @@ export default function StudentsPage() {
         fetchStudents(search, studentIdFilter);
       } else if (activeTab === 'pending') {
         fetchPendingStudents(studentIdFilter);
+      } else if (activeTab === 'archived') {
+        fetchArchivedStudents(studentIdFilter);
       }
     }, 250);
     return () => clearTimeout(timer);
   }, [search, studentIdFilter, activeTab]);
+
+  // Close row action menu when clicking outside
+  useEffect(() => {
+    if (openRowMenuId === null) return;
+    const handleOutsideClick = () => setOpenRowMenuId(null);
+    window.addEventListener('click', handleOutsideClick);
+    return () => window.removeEventListener('click', handleOutsideClick);
+  }, [openRowMenuId]);
+
+  // Year-End Lifecycle Handlers (Archive, Restore, Bulk Archive, Safe Permanent Delete)
+  const handleArchiveStudent = async (st) => {
+    setOpenRowMenuId(null);
+    try {
+      setLifecycleLoadingId(st.id);
+      const res = await apiRequest(`/students/${st.id}/archive`, { method: 'PATCH' });
+      if (res.success) {
+        showToast(res.message || `${st.name} archived.`);
+        fetchStudents(search, studentIdFilter);
+        fetchArchivedStudents(studentIdFilter);
+      }
+    } catch (err) {
+      alert(err.message || 'Failed to archive student.');
+    } finally {
+      setLifecycleLoadingId(null);
+    }
+  };
+
+  const handleRestoreStudent = async (st) => {
+    try {
+      setLifecycleLoadingId(st.id);
+      const res = await apiRequest(`/students/${st.id}/restore`, { method: 'PATCH' });
+      if (res.success) {
+        showToast(res.message || `${st.name} restored to Directory.`);
+        fetchArchivedStudents(studentIdFilter);
+        fetchStudents(search, studentIdFilter);
+      }
+    } catch (err) {
+      alert(err.message || 'Failed to restore student.');
+    } finally {
+      setLifecycleLoadingId(null);
+    }
+  };
+
+  const handleConfirmPermanentDelete = async () => {
+    if (!deleteConfirmStudent) return;
+    try {
+      setLifecycleLoadingId(deleteConfirmStudent.id);
+      const res = await apiRequest(`/students/${deleteConfirmStudent.id}`, { method: 'DELETE' });
+      if (res.success) {
+        showToast(res.message || 'Student permanently deleted.');
+        setDeleteConfirmStudent(null);
+        fetchStudents(search, studentIdFilter);
+        fetchArchivedStudents(studentIdFilter);
+      }
+    } catch (err) {
+      alert(err.message || 'Failed to delete student.');
+    } finally {
+      setLifecycleLoadingId(null);
+    }
+  };
+
+  const handleBulkArchiveClassSubmit = async (e) => {
+    e.preventDefault();
+    if (!bulkArchiveClassId) return;
+    try {
+      setBulkArchiveLoading(true);
+      const res = await apiRequest('/students/bulk-archive', {
+        method: 'POST',
+        body: JSON.stringify({ classId: bulkArchiveClassId }),
+      });
+      if (res.success) {
+        setBulkArchiveModalOpen(false);
+        setBulkArchiveClassId('');
+        showToast(res.message || 'Batch archived successfully.');
+        fetchStudents(search, studentIdFilter);
+        fetchArchivedStudents(studentIdFilter);
+      }
+    } catch (err) {
+      alert(err.message || 'Failed to bulk archive class.');
+    } finally {
+      setBulkArchiveLoading(false);
+    }
+  };
 
   const handleSearch = (e) => {
     e.preventDefault();
@@ -792,6 +906,27 @@ export default function StudentsPage() {
           <Link2 className="w-3.5 h-3.5" />
           <span>Registration Links ({regLinks.length})</span>
         </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab('archived');
+            fetchArchivedStudents(studentIdFilter);
+          }}
+          className={`px-4 py-2 rounded-lg text-xs font-bold transition-all inline-flex items-center gap-2 cursor-pointer ${
+            activeTab === 'archived'
+              ? 'bg-slate-900 text-white shadow-xs'
+              : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+          }`}
+        >
+          <Archive className="w-3.5 h-3.5" />
+          <span>Archived</span>
+          {archivedStudents.length > 0 && (
+            <span className="px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-800 text-[10px] font-black leading-none">
+              {archivedStudents.length}
+            </span>
+          )}
+        </button>
       </div>
 
       {/* TAB 1: DIRECTORY */}
@@ -840,9 +975,22 @@ export default function StudentsPage() {
                 )}
               </div>
             </form>
-            <span className="text-xs text-slate-500 font-semibold shrink-0">
-              Showing {students.length} active student{students.length === 1 ? '' : 's'}
-            </span>
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setBulkArchiveClassId('');
+                  setBulkArchiveModalOpen(true);
+                }}
+                className="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Archive className="w-3.5 h-3.5 text-slate-600" />
+                <span>Bulk Archive Class</span>
+              </button>
+              <span className="text-xs text-slate-500 font-semibold">
+                Showing {students.length} active
+              </span>
+            </div>
           </div>
 
           {/* Directory Table (Desktop) + Stacked Cards (Mobile) */}
@@ -863,12 +1011,12 @@ export default function StudentsPage() {
                   <table className="w-full text-left border-collapse">
                     <thead>
                       <tr className="bg-slate-50/75 border-b border-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                        <th className="py-3 px-5">Student</th>
-                        <th className="py-3 px-5">Student ID</th>
-                        <th className="py-3 px-5">Class / Division</th>
-                        <th className="py-3 px-5">Subjects</th>
-                        <th className="py-3 px-5">Contact</th>
-                        <th className="py-3 px-5 text-right">Actions</th>
+                        <th className="py-3 px-4 whitespace-nowrap">Student</th>
+                        <th className="py-3 px-4 whitespace-nowrap">Student ID</th>
+                        <th className="py-3 px-4 whitespace-nowrap">Class / Division</th>
+                        <th className="py-3 px-4 whitespace-nowrap">Subjects</th>
+                        <th className="py-3 px-4 whitespace-nowrap">Contact</th>
+                        <th className="py-3 px-4 text-right whitespace-nowrap">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-sm">
@@ -879,8 +1027,8 @@ export default function StudentsPage() {
 
                         return (
                           <tr key={st.id} className="hover:bg-slate-50/80 transition-colors">
-                            <td className="py-3.5 px-5">
-                              <div className="flex items-center gap-3">
+                            <td className="py-3.5 px-4 align-middle">
+                              <div className="flex items-center gap-3 min-w-[180px]">
                                 <div className="w-9 h-9 rounded-lg bg-indigo-50 border border-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-xs shrink-0">
                                   {st.name?.slice(0, 2).toUpperCase() || 'ST'}
                                 </div>
@@ -891,86 +1039,130 @@ export default function StudentsPage() {
                               </div>
                             </td>
 
-                            <td className="py-3.5 px-5">
-                              <span className="font-mono text-xs font-bold text-slate-800 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md">
+                            <td className="py-3.5 px-4 align-middle whitespace-nowrap">
+                              <span className="inline-block whitespace-nowrap font-mono text-xs font-bold text-slate-800 bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-md">
                                 {displayStudentId}
                               </span>
                             </td>
 
-                            <td className="py-3.5 px-5">
+                            <td className="py-3.5 px-4 align-middle whitespace-nowrap">
                               {st.class ? (
-                                <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-amber-50 text-amber-900 border border-amber-200">
+                                <span className="inline-block whitespace-nowrap text-xs font-semibold px-2.5 py-1 rounded-lg bg-amber-50 text-amber-900 border border-amber-200">
                                   {st.class.name} {st.class.section ? `(${st.class.section})` : ''}
                                 </span>
                               ) : (
-                                <span className="text-xs text-slate-400 italic">Unassigned</span>
+                                <span className="text-xs text-slate-400 italic whitespace-nowrap">Unassigned</span>
                               )}
                             </td>
 
-                            <td className="py-3.5 px-5">
+                            <td className="py-3.5 px-4 align-middle whitespace-nowrap">
                               {hasExplicitSubjects ? (
                                 enrolledCount > 0 ? (
-                                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 bg-slate-100 px-2.5 py-1 rounded-lg">
-                                    <BookOpen className="w-3.5 h-3.5 text-slate-500" />
-                                    {enrolledCount} {enrolledCount === 1 ? 'Subject' : 'Subjects'}
+                                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-bold text-slate-800 bg-slate-100 px-2.5 py-1 rounded-lg">
+                                    <BookOpen className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                                    <span>{enrolledCount} {enrolledCount === 1 ? 'Subject' : 'Subjects'}</span>
                                   </span>
                                 ) : (
-                                  <span className="text-xs font-semibold text-rose-600 bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-100">
+                                  <span className="inline-block whitespace-nowrap text-xs font-semibold text-rose-600 bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-100">
                                     0 Subjects
                                   </span>
                                 )
                               ) : (
-                                <span className="text-xs text-slate-400 italic">All Class Subjects</span>
+                                <span className="text-xs text-slate-400 italic whitespace-nowrap">All Class Subjects</span>
                               )}
                             </td>
 
-                            <td className="py-3.5 px-5 text-xs text-slate-600">
-                              <p>{st.phone || '—'}</p>
+                            <td className="py-3.5 px-4 align-middle text-xs text-slate-600 whitespace-nowrap">
+                              <p className="font-medium text-slate-700 whitespace-nowrap">{st.phone || '—'}</p>
                               {st.parentPhone && (
-                                <p className="text-[10px] text-slate-400">Parent: {st.parentPhone}</p>
+                                <p className="text-[11px] text-slate-400 whitespace-nowrap">Parent: {st.parentPhone}</p>
                               )}
                             </td>
 
-                            <td className="py-3.5 px-5 text-right whitespace-nowrap space-x-1.5">
-                              {(() => {
-                                const rInfo = getReceiptExpiryInfo(st);
-                                if (rInfo.hasReceipt && !rInfo.isExpired) {
-                                  return (
-                                    <button
-                                      type="button"
-                                      onClick={() => openReceiptPreviewModal(st)}
-                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 font-bold text-xs text-indigo-800 transition-all cursor-pointer"
-                                      title="View Registration Payment Receipt"
+                            <td className="py-3.5 px-4 align-middle text-right whitespace-nowrap">
+                              <div className="inline-flex items-center justify-end gap-1.5 relative">
+                                {(() => {
+                                  const rInfo = getReceiptExpiryInfo(st);
+                                  if (rInfo.hasReceipt && !rInfo.isExpired) {
+                                    return (
+                                      <button
+                                        type="button"
+                                        onClick={() => openReceiptPreviewModal(st)}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 font-bold text-xs text-indigo-800 transition-all cursor-pointer whitespace-nowrap"
+                                        title="View Registration Payment Receipt"
+                                      >
+                                        <Receipt className="w-3.5 h-3.5" />
+                                        <span>Receipt</span>
+                                      </button>
+                                    );
+                                  }
+                                  return null;
+                                })()}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setResetPwdStudent(st);
+                                    setNewPasswordInput('');
+                                    setResetPwdError('');
+                                    setCopiedPwd(false);
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 font-bold text-xs text-amber-900 transition-all cursor-pointer whitespace-nowrap"
+                                  title="Reset Student Password"
+                                >
+                                  <KeyRound className="w-3.5 h-3.5" />
+                                  <span>Reset Password</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openEditModal(st)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-900 hover:text-white font-bold text-xs text-slate-700 transition-all cursor-pointer whitespace-nowrap"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                  <span>Edit</span>
+                                </button>
+
+                                {/* More (⋮) Menu: Archive / Delete */}
+                                <div className="relative">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setOpenRowMenuId((prev) => (prev === st.id ? null : st.id));
+                                    }}
+                                    className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
+                                    title="More Actions"
+                                  >
+                                    <MoreVertical className="w-4 h-4" />
+                                  </button>
+                                  {openRowMenuId === st.id && (
+                                    <div
+                                      onClick={(e) => e.stopPropagation()}
+                                      className="absolute right-0 mt-1.5 w-48 bg-white border border-slate-200 rounded-xl shadow-md py-1.5 z-40 text-left"
                                     >
-                                      <Receipt className="w-3.5 h-3.5" />
-                                      <span>View Receipt</span>
-                                    </button>
-                                  );
-                                }
-                                return null;
-                              })()}
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setResetPwdStudent(st);
-                                  setNewPasswordInput('');
-                                  setResetPwdError('');
-                                  setCopiedPwd(false);
-                                }}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 font-bold text-xs text-amber-900 transition-all cursor-pointer"
-                                title="Reset Student Password"
-                              >
-                                <KeyRound className="w-3.5 h-3.5" />
-                                <span>Reset Password</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => openEditModal(st)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-900 hover:text-white font-bold text-xs text-slate-700 transition-all cursor-pointer"
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                                <span>Edit</span>
-                              </button>
+                                      <button
+                                        type="button"
+                                        disabled={lifecycleLoadingId === st.id}
+                                        onClick={() => handleArchiveStudent(st)}
+                                        className="w-full px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-amber-50 hover:text-amber-900 flex items-center gap-2 cursor-pointer"
+                                      >
+                                        <Archive className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                        <span>Archive (Keep History)</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setOpenRowMenuId(null);
+                                          setDeleteConfirmStudent(st);
+                                        }}
+                                        className="w-full px-3.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 flex items-center gap-2 cursor-pointer"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                                        <span>Delete Permanently</span>
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
                             </td>
                           </tr>
                         );
@@ -990,7 +1182,7 @@ export default function StudentsPage() {
                             <p className="text-xs font-bold text-slate-900 truncate">{st.name}</p>
                             <p className="text-[11px] text-slate-500 truncate">{st.user?.email}</p>
                           </div>
-                          <span className="shrink-0 font-mono text-[11px] font-bold text-slate-800 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded">
+                          <span className="shrink-0 whitespace-nowrap font-mono text-[11px] font-bold text-slate-800 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded">
                             {displayStudentId}
                           </span>
                         </div>
@@ -1024,7 +1216,7 @@ export default function StudentsPage() {
                             }}
                             className="px-2.5 py-1.5 rounded-lg bg-amber-50 text-amber-900 border border-amber-200 text-[11px] font-bold inline-flex items-center gap-1"
                           >
-                            <KeyRound className="w-3 h-3" /> Reset Password
+                            <KeyRound className="w-3 h-3" /> Reset
                           </button>
                           <button
                             type="button"
@@ -1032,6 +1224,21 @@ export default function StudentsPage() {
                             className="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold inline-flex items-center gap-1"
                           >
                             <Edit3 className="w-3 h-3" /> Edit
+                          </button>
+                          <button
+                            type="button"
+                            disabled={lifecycleLoadingId === st.id}
+                            onClick={() => handleArchiveStudent(st)}
+                            className="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold inline-flex items-center gap-1"
+                          >
+                            <Archive className="w-3 h-3" /> Archive
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteConfirmStudent(st)}
+                            className="px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-bold inline-flex items-center gap-1"
+                          >
+                            <Trash2 className="w-3 h-3" /> Delete
                           </button>
                         </div>
                       </div>
@@ -1360,6 +1567,265 @@ export default function StudentsPage() {
               })}
             </div>
           )}
+        </div>
+      )}
+
+      {/* TAB 4: ARCHIVED / GRADUATED STUDENTS */}
+      {activeTab === 'archived' && (
+        <div className="space-y-4">
+          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-3">
+            <div className="relative flex-1 min-w-[200px] max-w-xs">
+              <Hash className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500 pointer-events-none" />
+              <input
+                type="text"
+                placeholder="Filter archived by Student ID..."
+                value={studentIdFilter}
+                onChange={(e) => setStudentIdFilter(e.target.value)}
+                className="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-semibold text-slate-900 focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white"
+              />
+            </div>
+            <p className="text-xs text-slate-500">
+              Archived students cannot log in, while all fee, attendance &amp; exam records stay safely preserved.
+            </p>
+          </div>
+
+          <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+            {archivedLoading ? (
+              <div className="py-12 flex justify-center">
+                <div className="w-8 h-8 border-4 border-slate-900 border-t-[#FFD978] rounded-full animate-spin" />
+              </div>
+            ) : archivedStudents.length === 0 ? (
+              <div className="py-16 text-center text-slate-400 text-sm px-4">
+                <Archive className="w-12 h-12 mx-auto text-slate-300 mb-3" />
+                <p className="font-bold text-slate-700">No archived or graduated students</p>
+                <p className="text-xs text-slate-400 mt-1">
+                  Use Archive or Bulk Archive Class at year-end to graduate students without losing financial or attendance history.
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        <th className="py-3 px-4 whitespace-nowrap">Student</th>
+                        <th className="py-3 px-4 whitespace-nowrap">Student ID</th>
+                        <th className="py-3 px-4 whitespace-nowrap">Last Class</th>
+                        <th className="py-3 px-4 whitespace-nowrap">Contact</th>
+                        <th className="py-3 px-4 text-right whitespace-nowrap">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {archivedStudents.map((st) => (
+                        <tr key={st.id} className="hover:bg-slate-50/70">
+                          <td className="py-3.5 px-4 align-middle">
+                            <p className="font-bold text-slate-900">{st.name}</p>
+                            <p className="text-[11px] text-slate-500">{st.user?.email}</p>
+                          </td>
+                          <td className="py-3.5 px-4 align-middle whitespace-nowrap">
+                            <span className="inline-block whitespace-nowrap font-mono font-bold text-slate-700 bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-md">
+                              {st.studentId || st.admissionNumber || st.rollNo || '—'}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4 align-middle whitespace-nowrap">
+                            <span className="inline-block whitespace-nowrap text-xs font-semibold text-slate-700">
+                              {st.class ? `${st.class.name}${st.class.section ? ` (${st.class.section})` : ''}` : 'Unassigned'}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4 align-middle whitespace-nowrap text-slate-600">
+                            <p className="whitespace-nowrap">{st.phone || '—'}</p>
+                            {st.parentPhone && (
+                              <p className="text-[11px] text-slate-400 whitespace-nowrap">Parent: {st.parentPhone}</p>
+                            )}
+                          </td>
+                          <td className="py-3.5 px-4 align-middle text-right whitespace-nowrap space-x-1.5">
+                            <button
+                              type="button"
+                              disabled={lifecycleLoadingId === st.id}
+                              onClick={() => handleRestoreStudent(st)}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-xs disabled:opacity-50 cursor-pointer"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" />
+                              <span>Restore</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteConfirmStudent(st)}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Delete</span>
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Mobile Stacked Cards */}
+                <div className="md:hidden p-3 space-y-2.5">
+                  {archivedStudents.map((st) => (
+                    <div key={st.id} className="p-3.5 rounded-xl border border-slate-200 bg-white space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-slate-900 truncate">{st.name}</p>
+                          <p className="text-[11px] text-slate-500 truncate">{st.user?.email}</p>
+                        </div>
+                        <span className="shrink-0 whitespace-nowrap font-mono text-[11px] font-bold text-slate-700 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded">
+                          {st.studentId || st.admissionNumber || '—'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-600">
+                        {st.class ? `${st.class.name}${st.class.section ? ` (${st.class.section})` : ''}` : 'Unassigned'}
+                      </p>
+                      <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
+                        <button
+                          type="button"
+                          disabled={lifecycleLoadingId === st.id}
+                          onClick={() => handleRestoreStudent(st)}
+                          className="py-1.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold flex items-center justify-center gap-1"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" /> Restore
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteConfirmStudent(st)}
+                          className="py-1.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold flex items-center justify-center gap-1"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" /> Delete
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* PERMANENT DELETE CONFIRMATION MODAL */}
+      {deleteConfirmStudent && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 overflow-hidden">
+          <div className="relative w-full max-w-md bg-white border border-slate-200 rounded-xl shadow-lg p-6 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-base font-bold text-slate-900">Permanently Delete Student?</h3>
+                <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                  You are about to permanently delete <strong>{deleteConfirmStudent.name}</strong>{' '}
+                  (<span className="font-mono">{deleteConfirmStudent.studentId || deleteConfirmStudent.admissionNumber}</span>).
+                </p>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800 space-y-1">
+              <p className="font-bold">Warning: Permanent deletion removes all fee invoices, payments, attendance logs, and exam history.</p>
+              <p className="text-rose-700">
+                For finished-year or graduated students, use <strong>Archive</strong> instead to preserve all records. Only use Delete for dummy or test accounts.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmStudent(null)}
+                className="px-4 py-2 rounded-lg border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              {deleteConfirmStudent.approvalStatus !== 'ARCHIVED' && (
+                <button
+                  type="button"
+                  disabled={lifecycleLoadingId === deleteConfirmStudent.id}
+                  onClick={async () => {
+                    const target = deleteConfirmStudent;
+                    setDeleteConfirmStudent(null);
+                    await handleArchiveStudent(target);
+                  }}
+                  className="px-4 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs font-bold inline-flex items-center gap-1.5"
+                >
+                  <Archive className="w-3.5 h-3.5" /> Archive Instead
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={lifecycleLoadingId === deleteConfirmStudent.id}
+                onClick={handleConfirmPermanentDelete}
+                className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold disabled:opacity-50"
+              >
+                {lifecycleLoadingId === deleteConfirmStudent.id ? 'Deleting...' : 'Delete Permanently'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* BULK ARCHIVE CLASS MODAL */}
+      {bulkArchiveModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 overflow-hidden">
+          <div className="relative w-full max-w-md bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center">
+                  <Archive className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">Bulk Archive Class / Batch</h3>
+                  <p className="text-[11px] text-slate-500">Graduate an entire finished batch in 1 click</p>
+                </div>
+              </div>
+              <button onClick={() => setBulkArchiveModalOpen(false)} className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleBulkArchiveClassSubmit} className="p-5 space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Select Class / Batch to Archive *
+                </label>
+                <select
+                  required
+                  value={bulkArchiveClassId}
+                  onChange={(e) => setBulkArchiveClassId(e.target.value)}
+                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-900 focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
+                >
+                  <option value="">Choose a class...</option>
+                  {classes.map((c) => (
+                    <option key={c.id} value={String(c.id)}>
+                      {c.name} {c.section ? `(${c.section})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg p-3 leading-relaxed">
+                All active students in the selected class will be moved to the <strong>Archived</strong> tab and prevented from logging in. Their fee, attendance, and exam records remain 100% preserved and can be restored anytime.
+              </p>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setBulkArchiveModalOpen(false)}
+                  className="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 text-xs font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={bulkArchiveLoading || !bulkArchiveClassId}
+                  className="px-5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-40 inline-flex items-center gap-1.5"
+                >
+                  <Archive className="w-3.5 h-3.5 text-[#FFD978]" />
+                  <span>{bulkArchiveLoading ? 'Archiving...' : 'Archive Entire Class'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 

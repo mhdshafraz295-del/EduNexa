@@ -691,6 +691,7 @@ enum StudentApprovalStatus {
   ACTIVE
   PENDING_APPROVAL
   REJECTED
+  ARCHIVED
 }
 
 model RegistrationLink {

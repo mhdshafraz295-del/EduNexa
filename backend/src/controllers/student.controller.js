@@ -33,12 +33,14 @@ function parseCsvLine(line) {
 export const getStudents = async (req, res) => {
   try {
     const instituteId = req.user?.instituteId || req.instituteId;
-    const { classId, search, studentId, approvalStatus } = req.query;
+    const { classId, search, studentId, approvalStatus, status } = req.query;
+    const requestedStatus = approvalStatus || status;
     const where = {
       instituteId,
-      approvalStatus: approvalStatus && ['ACTIVE', 'PENDING_APPROVAL', 'REJECTED'].includes(approvalStatus)
-        ? approvalStatus
-        : 'ACTIVE',
+      approvalStatus:
+        requestedStatus && ['ACTIVE', 'PENDING_APPROVAL', 'REJECTED', 'ARCHIVED'].includes(requestedStatus)
+          ? requestedStatus
+          : 'ACTIVE',
     };
 
     if (classId) where.classId = parseInt(classId, 10);
@@ -1012,6 +1014,273 @@ export const getStudentRegistrationReceipt = async (req, res) => {
     res.setHeader('Content-Type', mimeMap[ext] || 'application/octet-stream');
     res.setHeader('Content-Disposition', `inline; filename="${safeName}"`);
     return res.sendFile(filePath);
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// =========================================================================
+// YEAR-END LIFECYCLE: ARCHIVED LIST, ARCHIVE, RESTORE, BULK ARCHIVE & DELETE
+// =========================================================================
+
+export const getArchivedStudents = async (req, res) => {
+  try {
+    const instituteId = req.user?.instituteId || req.instituteId;
+    const { studentId, search } = req.query;
+
+    const where = {
+      instituteId,
+      approvalStatus: 'ARCHIVED',
+    };
+
+    const andConditions = [];
+    if (studentId && String(studentId).trim()) {
+      const sid = String(studentId).trim();
+      andConditions.push({
+        OR: [
+          { studentId: { contains: sid } },
+          { admissionNumber: { contains: sid } },
+          { rollNo: { contains: sid } },
+        ],
+      });
+    }
+    if (search && String(search).trim()) {
+      const q = String(search).trim();
+      andConditions.push({
+        OR: [
+          { name: { contains: q } },
+          { studentId: { contains: q } },
+          { admissionNumber: { contains: q } },
+          { phone: { contains: q } },
+          { parentPhone: { contains: q } },
+        ],
+      });
+    }
+    if (andConditions.length > 0) {
+      where.AND = andConditions;
+    }
+
+    const archived = await prisma.student.findMany({
+      where,
+      include: {
+        user: { select: { id: true, email: true, username: true, isActive: true } },
+        class: { select: { id: true, name: true, section: true } },
+      },
+      orderBy: { updatedAt: 'desc' },
+    });
+
+    return res.status(200).json({ success: true, data: archived });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const archiveStudent = async (req, res) => {
+  try {
+    const instituteId = req.user?.instituteId || req.instituteId;
+    const id = parseInt(req.params.id, 10);
+    if (!instituteId || isNaN(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid student ID.' });
+    }
+
+    const existing = await prisma.student.findFirst({
+      where: { id, instituteId },
+      select: { id: true, name: true, userId: true },
+    });
+
+    if (!existing) {
+      return res.status(404).json({
+        success: false,
+        message: 'Student not found in your institute.',
+      });
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: existing.userId },
+        data: { isActive: false },
+      });
+      await tx.student.update({
+        where: { id: existing.id },
+        data: { approvalStatus: 'ARCHIVED' },
+      });
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: `${existing.name || 'Student'} archived. All fee, attendance, and exam records remain preserved.`,
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const restoreStudent = async (req, res) => {
+  try {
+    const instituteId = req.user?.instituteId || req.instituteId;
+    const id = parseInt(req.params.id, 10);
+    if (!instituteId || isNaN(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid student ID.' });
+    }
+
+    const existing = await prisma.student.findFirst({
+      where: { id, instituteId },
+      select: { id: true, name: true, userId: true },
+    });
+
+    if (!existing) {
+      return res.status(404).json({
+        success: false,
+        message: 'Student not found in your institute.',
+      });
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: existing.userId },
+        data: { isActive: true },
+      });
+      await tx.student.update({
+        where: { id: existing.id },
+        data: { approvalStatus: 'ACTIVE' },
+      });
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: `${existing.name || 'Student'} restored to Active Directory.`,
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const bulkArchiveStudents = async (req, res) => {
+  try {
+    const instituteId = req.user?.instituteId || req.instituteId;
+    const { classId, studentIds } = req.body || {};
+
+    if (!instituteId) {
+      return res.status(403).json({ success: false, message: 'Institute context required.' });
+    }
+
+    let targets = [];
+    if (classId) {
+      const parsedClassId = parseInt(classId, 10);
+      if (isNaN(parsedClassId)) {
+        return res.status(400).json({ success: false, message: 'Invalid class ID.' });
+      }
+      const cls = await prisma.class.findFirst({
+        where: { id: parsedClassId, instituteId },
+        select: { id: true, name: true },
+      });
+      if (!cls) {
+        return res.status(404).json({
+          success: false,
+          message: 'Class not found in your institute.',
+        });
+      }
+      targets = await prisma.student.findMany({
+        where: {
+          instituteId,
+          classId: parsedClassId,
+          approvalStatus: 'ACTIVE',
+        },
+        select: { id: true, userId: true },
+      });
+    } else if (Array.isArray(studentIds) && studentIds.length > 0) {
+      const parsedIds = studentIds.map((v) => parseInt(v, 10)).filter((v) => !isNaN(v));
+      if (parsedIds.length === 0) {
+        return res.status(400).json({ success: false, message: 'Valid studentIds are required.' });
+      }
+      targets = await prisma.student.findMany({
+        where: {
+          instituteId,
+          id: { in: parsedIds },
+          approvalStatus: 'ACTIVE',
+        },
+        select: { id: true, userId: true },
+      });
+    } else {
+      return res.status(400).json({
+        success: false,
+        message: 'Provide either classId or studentIds to bulk archive.',
+      });
+    }
+
+    if (targets.length === 0) {
+      return res.status(200).json({
+        success: true,
+        message: 'No active students found to archive for the selection.',
+        data: { archivedCount: 0 },
+      });
+    }
+
+    const sIds = targets.map((t) => t.id);
+    const uIds = targets.map((t) => t.userId);
+
+    await prisma.$transaction(async (tx) => {
+      await tx.student.updateMany({
+        where: { id: { in: sIds }, instituteId },
+        data: { approvalStatus: 'ARCHIVED' },
+      });
+      await tx.user.updateMany({
+        where: { id: { in: uIds }, instituteId },
+        data: { isActive: false },
+      });
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: `Archived ${targets.length} student${targets.length === 1 ? '' : 's'}. All academic and fee records remain intact.`,
+      data: { archivedCount: targets.length },
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const deleteStudentPermanently = async (req, res) => {
+  try {
+    const instituteId = req.user?.instituteId || req.instituteId;
+    const id = parseInt(req.params.id, 10);
+    if (!instituteId || isNaN(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid student ID.' });
+    }
+
+    const existing = await prisma.student.findFirst({
+      where: { id, instituteId },
+      select: { id: true, name: true, userId: true, registrationReceiptPath: true },
+    });
+
+    if (!existing) {
+      return res.status(404).json({
+        success: false,
+        message: 'Student not found in your institute.',
+      });
+    }
+
+    // Delete temporary registration receipt file if present
+    if (existing.registrationReceiptPath && existing.registrationReceiptPath.startsWith('temp-receipts/')) {
+      const safeName = path.basename(existing.registrationReceiptPath);
+      const filePath = path.join(TEMP_RECEIPT_DIR, safeName);
+      if (fs.existsSync(filePath)) {
+        try {
+          fs.unlinkSync(filePath);
+        } catch {}
+      }
+    }
+
+    // Cascade delete via User (Student has onDelete: Cascade on userId)
+    await prisma.$transaction(async (tx) => {
+      await tx.student.delete({ where: { id: existing.id } });
+      await tx.user.delete({ where: { id: existing.userId } });
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: `Permanently deleted ${existing.name || 'student'} and associated records.`,
+    });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }

@@ -84,6 +84,13 @@ export const login = async (req, res) => {
       });
     }
 
+    if (user.student?.approvalStatus === 'ARCHIVED') {
+      return res.status(403).json({
+        success: false,
+        message: 'Your student account has been archived/graduated. Please contact your institute.',
+      });
+    }
+
     if (!user.isActive) {
       return res.status(403).json({
         success: false,
