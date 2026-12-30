@@ -428,6 +428,11 @@ model Institute {
   polls                       Poll[]
   pollVotes                   PollVote[]
   studentSubjects             StudentSubject[]
+  communityGroups             Group[]
+  communityGroupMembers       GroupMember[]
+  communityGroupMessages      GroupMessage[]
+  communityStories            Story[]
+  communityStoryViews         StoryView[]
 
   @@map("institute")
 }
@@ -439,6 +444,7 @@ model User {
   passwordHash  String
   role          Role
   isActive      Boolean        @default(true)
+  avatarUrl     String?
   instituteId   Int?
   institute     Institute?     @relation(fields: [instituteId], references: [id], onDelete: Cascade)
   createdAt     DateTime       @default(now())
@@ -480,6 +486,13 @@ model User {
   updatedLandingContents       LandingPageContent[]          @relation("LandingContentUpdater")
   publishedLandingContents     LandingPageContent[]          @relation("LandingContentPublisher")
   uploadedLandingMedia         LandingMedia[]                @relation("LandingMediaUploader")
+  createdCommunityGroups       Group[]                       @relation("CommunityGroupCreator")
+  communityGroupMemberships    GroupMember[]                 @relation("CommunityGroupMembers")
+  sentCommunityMessages        GroupMessage[]                @relation("CommunityMessageSender")
+  reviewedCommunityMessages    GroupMessage[]                @relation("CommunityMessageReviewer")
+  communityStories             Story[]                       @relation("CommunityStoryAuthor")
+  reviewedCommunityStories     Story[]                       @relation("CommunityStoryReviewer")
+  communityStoryViews          StoryView[]                   @relation("CommunityStoryViewer")
 
   @@index([role])
   @@index([instituteId])
@@ -2562,6 +2575,142 @@ model LandingMedia {
   @@index([mediaType])
   @@index([uploadedById])
   @@map("landingmedia")
+}
+
+// =========================================================================
+// COMMUNITY / GROUPS & STORIES (STRICT MULTI-TENANT + 48H AUTO-DELETE MEDIA)
+// =========================================================================
+
+enum CommunityGroupType {
+  NOTICEBOARD
+  BATCH
+  ALUMNI
+}
+
+enum CommunityApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum CommunityMemberRole {
+  ADMIN
+  MODERATOR
+  MEMBER
+}
+
+model Group {
+  id              Int                @id @default(autoincrement())
+  instituteId     Int
+  institute       Institute          @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+  name            String
+  type            CommunityGroupType @default(BATCH)
+  description     String?            @db.Text
+  avatarUrl       String?
+  requireApproval Boolean            @default(true)
+  allowReplies    Boolean            @default(true)
+  createdById     Int
+  createdBy       User               @relation("CommunityGroupCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  members         GroupMember[]
+  messages        GroupMessage[]
+
+  @@index([instituteId])
+  @@index([instituteId, type])
+  @@map("communitygroup")
+}
+
+model GroupMember {
+  id          Int                 @id @default(autoincrement())
+  instituteId Int
+  institute   Institute           @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+  groupId     Int
+  group       Group               @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  userId      Int
+  user        User                @relation("CommunityGroupMembers", fields: [userId], references: [id], onDelete: Cascade)
+  role        CommunityMemberRole @default(MEMBER)
+  lastReadAt  DateTime?
+  joinedAt    DateTime            @default(now())
+
+  @@unique([groupId, userId])
+  @@index([instituteId])
+  @@index([userId])
+  @@map("communitygroupmember")
+}
+
+model GroupMessage {
+  id              Int                     @id @default(autoincrement())
+  instituteId     Int
+  institute       Institute               @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+  groupId         Int
+  group           Group                   @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  senderId        Int
+  sender          User                    @relation("CommunityMessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  content         String?                 @db.Text
+  replyToId       Int?
+  replyTo         GroupMessage?           @relation("GroupMessageReplies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies         GroupMessage[]          @relation("GroupMessageReplies")
+  mediaUrl        String?
+  mediaType       String?                 // "IMAGE" | "PDF" | "FILE"
+  mediaName       String?
+  mediaExpired    Boolean                 @default(false)
+  status          CommunityApprovalStatus @default(APPROVED)
+  reviewedById    Int?
+  reviewedBy      User?                   @relation("CommunityMessageReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt      DateTime?
+  rejectionReason String?
+  expiresAt       DateTime?
+  createdAt       DateTime                @default(now())
+
+  @@index([instituteId])
+  @@index([groupId, status, createdAt])
+  @@index([instituteId, status])
+  @@index([expiresAt, mediaExpired])
+  @@map("communitygroupmessage")
+}
+
+model Story {
+  id              Int                     @id @default(autoincrement())
+  instituteId     Int
+  institute       Institute               @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+  userId          Int
+  user            User                    @relation("CommunityStoryAuthor", fields: [userId], references: [id], onDelete: Cascade)
+  mediaUrl        String?
+  mediaType       String                  @default("IMAGE") // "IMAGE" | "TEXT"
+  caption         String?                 @db.Text
+  status          CommunityApprovalStatus @default(PENDING)
+  reviewedById    Int?
+  reviewedBy      User?                   @relation("CommunityStoryReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt      DateTime?
+  rejectionReason String?
+  expiresAt       DateTime?
+  mediaExpired    Boolean                 @default(false)
+  createdAt       DateTime                @default(now())
+
+  views           StoryView[]
+
+  @@index([instituteId])
+  @@index([instituteId, status, expiresAt])
+  @@index([expiresAt, mediaExpired])
+  @@map("communitystory")
+}
+
+model StoryView {
+  id          Int       @id @default(autoincrement())
+  instituteId Int
+  institute   Institute @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+  storyId     Int
+  story       Story     @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  viewerId    Int
+  viewer      User      @relation("CommunityStoryViewer", fields: [viewerId], references: [id], onDelete: Cascade)
+  viewedAt    DateTime  @default(now())
+
+  @@unique([storyId, viewerId])
+  @@index([instituteId])
+  @@index([viewerId])
+  @@map("communitystoryview")
 }
 
 

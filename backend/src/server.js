@@ -4,6 +4,7 @@ dotenv.config();
 import app from './app.js';
 import prisma from './config/prisma.js';
 import { startTempReceiptCleanupJob } from './services/tempReceiptCleanup.service.js';
+import { startCommunityMediaCleanupJob } from './services/communityMediaCleanup.service.js';
 
 const PORT = process.env.PORT || 5000;
 
@@ -14,6 +15,7 @@ async function startServer() {
     console.log('🔗 Successfully connected to MySQL database via Prisma ORM.');
 
     const stopTempReceiptCleanup = startTempReceiptCleanupJob();
+    const stopCommunityMediaCleanup = startCommunityMediaCleanupJob();
 
     const server = app.listen(PORT, () => {
       console.log(`🚀 EduNexa Multi-Institute SaaS API running on http://localhost:${PORT}`);
@@ -36,6 +38,7 @@ async function startServer() {
       isShuttingDown = true;
       console.log(`\n🛑 Received ${signal}. Gracefully shutting down EduNexa API...`);
       stopTempReceiptCleanup();
+      stopCommunityMediaCleanup();
 
       server.close(async () => {
         try {

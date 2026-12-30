@@ -1,0 +1,300 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { X, Send, Trash2, Clock, ChevronLeft, ChevronRight, CheckCircle2 } from 'lucide-react';
+import { apiRequest } from '../../services/api';
+import ProtectedCommunityImage from './ProtectedCommunityImage';
+
+/**
+ * Full-Screen Dark Glass Story Viewer with animated progress bar,
+ * tap/swipe left-right navigation, view tracking, and direct story reply bar.
+ */
+export default function StoryViewerModal({
+  groups = [],
+  initialAuthorIndex = 0,
+  canModerate = false,
+  onClose,
+  onStoryDeleted,
+  onViewed,
+}) {
+  const [authorIdx, setAuthorIdx] = useState(initialAuthorIndex);
+  const [storyIdx, setStoryIdx] = useState(0);
+  const [progress, setProgress] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [replyText, setReplyText] = useState('');
+  const [sendingReply, setSendingReply] = useState(false);
+  const [replySent, setReplySent] = useState(false);
+  const touchStartXRef = useRef(null);
+
+  const currentAuthorGroup = groups[authorIdx];
+  const currentStory = currentAuthorGroup?.stories?.[storyIdx];
+
+  const goNext = () => {
+    if (!currentAuthorGroup) {
+      onClose();
+      return;
+    }
+    if (storyIdx < currentAuthorGroup.stories.length - 1) {
+      setStoryIdx((i) => i + 1);
+      setProgress(0);
+    } else if (authorIdx < groups.length - 1) {
+      setAuthorIdx((a) => a + 1);
+      setStoryIdx(0);
+      setProgress(0);
+    } else {
+      onClose();
+    }
+  };
+
+  const goPrev = () => {
+    if (storyIdx > 0) {
+      setStoryIdx((i) => i - 1);
+      setProgress(0);
+    } else if (authorIdx > 0) {
+      const prevAuthor = groups[authorIdx - 1];
+      setAuthorIdx((a) => a - 1);
+      setStoryIdx(Math.max(0, (prevAuthor?.stories?.length || 1) - 1));
+      setProgress(0);
+    }
+  };
+
+  // Mark story viewed
+  useEffect(() => {
+    if (!currentStory || currentStory.status !== 'APPROVED') return;
+    apiRequest(`/stories/${currentStory.id}/view`, { method: 'POST' })
+      .then(() => onViewed && onViewed(currentStory.id))
+      .catch(() => {});
+  }, [currentStory?.id]);
+
+  // Smooth 6-second auto-advance progress bar (pauses while typing reply)
+  useEffect(() => {
+    if (!currentStory || paused) return;
+    setProgress(0);
+    const DURATION = 6000;
+    const STEP = 50;
+    let elapsed = 0;
+
+    const timer = setInterval(() => {
+      elapsed += STEP;
+      const pct = Math.min(100, (elapsed / DURATION) * 100);
+      setProgress(pct);
+      if (elapsed >= DURATION) {
+        clearInterval(timer);
+        goNext();
+      }
+    }, STEP);
+
+    return () => clearInterval(timer);
+  }, [authorIdx, storyIdx, paused]);
+
+  const handleSendReply = async (e) => {
+    e.preventDefault();
+    if (!replyText.trim() || !currentStory || sendingReply) return;
+    setSendingReply(true);
+    try {
+      const res = await apiRequest(`/stories/${currentStory.id}/reply`, {
+        method: 'POST',
+        body: JSON.stringify({ message: replyText.trim() }),
+      });
+      if (res.success) {
+        setReplyText('');
+        setReplySent(true);
+        setTimeout(() => setReplySent(false), 2500);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setSendingReply(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!currentStory || !window.confirm('Delete this story?')) return;
+    try {
+      const res = await apiRequest(`/stories/${currentStory.id}`, { method: 'DELETE' });
+      if (res.success) {
+        onStoryDeleted && onStoryDeleted();
+        onClose();
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  if (!currentAuthorGroup || !currentStory) return null;
+
+  const author = currentAuthorGroup.user;
+
+  return (
+    <div
+      className="fixed inset-0 z-[80] bg-slate-950/95 flex flex-col items-center justify-center select-none"
+      onTouchStart={(e) => {
+        touchStartXRef.current = e.touches[0].clientX;
+      }}
+      onTouchEnd={(e) => {
+        if (touchStartXRef.current === null) return;
+        const dx = e.changedTouches[0].clientX - touchStartXRef.current;
+        touchStartXRef.current = null;
+        if (dx < -45) goNext();
+        else if (dx > 45) goPrev();
+      }}
+    >
+      <div className="relative w-full max-w-md h-[100dvh] sm:h-[88vh] sm:rounded-2xl overflow-hidden bg-slate-900 flex flex-col">
+        {/* Animated Top Progress Bars */}
+        <div className="absolute top-2.5 inset-x-3 z-20 flex items-center gap-1">
+          {currentAuthorGroup.stories.map((s, idx) => (
+            <div key={s.id} className="h-0.5 flex-1 rounded-full bg-white/25 overflow-hidden">
+              <div
+                className="h-full bg-white transition-all duration-75"
+                style={{
+                  width: idx < storyIdx ? '100%' : idx === storyIdx ? `${progress}%` : '0%',
+                }}
+              />
+            </div>
+          ))}
+        </div>
+
+        {/* Top Sender Header */}
+        <div className="absolute top-5 inset-x-3 z-20 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-full overflow-hidden bg-emerald-700 text-white font-bold text-xs flex items-center justify-center ring-2 ring-white/30 shrink-0">
+              <ProtectedCommunityImage
+                url={author?.avatarUrl}
+                alt={author?.name}
+                className="w-full h-full object-cover"
+                fallback={<span>{(author?.name || 'M').charAt(0).toUpperCase()}</span>}
+              />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-white truncate">{author?.name}</p>
+              <div className="flex items-center gap-1.5 text-[10px] text-white/75">
+                {currentStory.status === 'PENDING' ? (
+                  <span className="px-1.5 py-0.5 rounded bg-amber-400/25 text-amber-200 font-semibold">
+                    Pending Approval
+                  </span>
+                ) : currentStory.hoursLeft ? (
+                  <span className="inline-flex items-center gap-1">
+                    <Clock className="w-3 h-3" />
+                    {currentStory.hoursLeft}h left
+                  </span>
+                ) : null}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1 shrink-0">
+            {(currentStory.isMine || canModerate) && (
+              <button
+                type="button"
+                onClick={handleDelete}
+                className="p-2 rounded-full text-white/75 hover:text-rose-400 hover:bg-white/10 cursor-pointer"
+                title="Delete Story"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-2 rounded-full text-white/80 hover:text-white hover:bg-white/10 cursor-pointer"
+              aria-label="Close Story"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Story Canvas / Tap Zones */}
+        <div className="flex-1 relative flex items-center justify-center bg-gradient-to-b from-slate-900 via-slate-950 to-slate-900">
+          {/* Left / Right Tap Areas */}
+          <button
+            type="button"
+            onClick={goPrev}
+            aria-label="Previous story"
+            className="absolute left-0 top-16 bottom-20 w-1/3 z-10 cursor-pointer"
+          />
+          <button
+            type="button"
+            onClick={goNext}
+            aria-label="Next story"
+            className="absolute right-0 top-16 bottom-20 w-2/3 z-10 cursor-pointer"
+          />
+
+          {currentStory.mediaUrl ? (
+            <ProtectedCommunityImage
+              url={currentStory.mediaUrl}
+              alt={currentStory.caption || 'Story'}
+              className="w-full h-full object-contain"
+              fallback={
+                <div className="text-xs text-white/50 px-6 text-center">
+                  Story media expired or unavailable
+                </div>
+              }
+            />
+          ) : (
+            <div className="px-8 text-center">
+              <p className="text-xl font-semibold text-white leading-relaxed">
+                {currentStory.caption}
+              </p>
+            </div>
+          )}
+
+          {/* Caption Overlay for Image Stories */}
+          {currentStory.mediaUrl && currentStory.caption && (
+            <div className="absolute bottom-20 inset-x-4 z-20 px-4 py-2.5 rounded-xl bg-black/55 text-white text-xs sm:text-sm text-center">
+              {currentStory.caption}
+            </div>
+          )}
+        </div>
+
+        {/* Bottom Direct Story Reply Bar */}
+        {currentStory.status === 'APPROVED' && !currentStory.isMine && (
+          <form
+            onSubmit={handleSendReply}
+            className="shrink-0 px-3 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] bg-black/70 border-t border-white/10 flex items-center gap-2 z-20"
+          >
+            {replySent ? (
+              <div className="flex-1 flex items-center justify-center gap-1.5 py-2 text-xs font-semibold text-emerald-400">
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Reply sent to {author?.name}</span>
+              </div>
+            ) : (
+              <>
+                <input
+                  type="text"
+                  value={replyText}
+                  onFocus={() => setPaused(true)}
+                  onBlur={() => setPaused(false)}
+                  onChange={(e) => setReplyText(e.target.value)}
+                  placeholder={`Reply to ${author?.name}'s story...`}
+                  className="flex-1 min-w-0 px-4 py-2 rounded-full bg-white/10 border border-white/15 text-xs text-white placeholder:text-white/50 focus:outline-none focus:border-emerald-400"
+                />
+                <button
+                  type="submit"
+                  disabled={!replyText.trim() || sendingReply}
+                  className="p-2.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white disabled:opacity-40 cursor-pointer shrink-0"
+                >
+                  <Send className="w-4 h-4" />
+                </button>
+              </>
+            )}
+          </form>
+        )}
+      </div>
+
+      {/* Desktop Prev/Next Arrows */}
+      <button
+        type="button"
+        onClick={goPrev}
+        className="hidden sm:flex fixed left-6 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 text-white items-center justify-center cursor-pointer"
+      >
+        <ChevronLeft className="w-5 h-5" />
+      </button>
+      <button
+        type="button"
+        onClick={goNext}
+        className="hidden sm:flex fixed right-6 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 text-white items-center justify-center cursor-pointer"
+      >
+        <ChevronRight className="w-5 h-5" />
+      </button>
+    </div>
+  );
+}

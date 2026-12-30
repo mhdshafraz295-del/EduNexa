@@ -18,6 +18,7 @@ import {
 } from '../../components/charts';
 import InstituteGalleryViewer from '../../components/gallery/InstituteGalleryViewer';
 import MessagingWorkspace from '../../components/messaging/MessagingWorkspace';
+import CommunityWorkspace from '../../components/community/CommunityWorkspace';
 import PlatformAboutViewer from '../../components/cms/PlatformAboutViewer';
 import StudentStudyMaterialsTab from '../../components/student/StudentStudyMaterialsTab';
 import RecipientPollsTab from '../../components/common/RecipientPollsTab';
@@ -25,6 +26,7 @@ import PortalFeeSlipsTab from '../../components/fees/PortalFeeSlipsTab';
 import MobileBottomNav from '../../components/common/MobileBottomNav';
 import {
  GraduationCap,
+ Users,
  Receipt,
  BookOpen,
  Calendar,
@@ -321,6 +323,7 @@ export default function StudentPortal() {
  icon: MessageSquare,
  feature: 'INTERNAL_MESSAGES',
  },
+ { key: 'community', label: 'Community & Stories', shortLabel: 'Community', icon: Users },
  { key: 'gallery', label: 'Campus Gallery', shortLabel: 'Gallery', icon: GalleryIcon, feature: 'GALLERY' },
  {
  key: 'study_materials',
@@ -367,11 +370,11 @@ export default function StudentPortal() {
  </header>
 
  {/* Main Workspace */}
- <main className={`max-w-6xl mx-auto md:p-8 md:pb-8 flex-1 w-full min-w-0 ${activeTab === 'messages' ? 'p-0 pb-20 space-y-0 md:space-y-6' : 'p-3.5 sm:p-4 pb-24 space-y-4 sm:space-y-6'}`}>
+ <main className={`max-w-6xl mx-auto md:p-8 md:pb-8 flex-1 w-full min-w-0 ${activeTab === 'messages' || activeTab === 'community' ? 'p-0 pb-20 space-y-0 md:space-y-6' : 'p-3.5 sm:p-4 pb-24 space-y-4 sm:space-y-6'}`}>
  {/* Compact Mobile Dark Navy / Desktop Warm Amber Welcome Card */}
  <GlassCard
  padding="p-4 sm:p-6"
- className={`${activeTab === 'messages' ? 'hidden md:flex' : 'flex'} bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 text-white border-slate-800 md:bg-gradient-to-r md:from-amber-50/90 md:via-orange-50/40 md:to-white md:text-slate-900 md:border-amber-200/70 flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4`}
+ className={`${activeTab === 'messages' || activeTab === 'community' ? 'hidden md:flex' : 'flex'} bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 text-white border-slate-800 md:bg-gradient-to-r md:from-amber-50/90 md:via-orange-50/40 md:to-white md:text-slate-900 md:border-amber-200/70 flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4`}
  >
  <div className="min-w-0">
  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
@@ -1579,6 +1582,11 @@ export default function StudentPortal() {
  ) : (
  <LockedFeaturePage featureCode="INTERNAL_MESSAGES" featureName="Internal Messages" />
  )
+ )}
+
+ {/* TAB: COMMUNITY GROUPS & STORIES */}
+ {activeTab === 'community' && (
+ <CommunityWorkspace portalRole="STUDENT" />
  )}
 
  {/* TAB: ABOUT EDUNEXA (READ-ONLY PLATFORM CMS) */}

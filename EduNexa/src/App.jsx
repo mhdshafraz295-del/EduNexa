@@ -108,6 +108,7 @@ import WrittenMarkingPage from './pages/admin/exams/WrittenMarkingPage';
 import TermReportCardPage from './pages/admin/exams/TermReportCardPage';
 import GalleryManagementPage from './pages/admin/gallery/GalleryManagementPage';
 import MessagesPage from './pages/admin/messages/MessagesPage';
+import CommunityPage from './pages/admin/CommunityPage';
 import StudyMaterialsPage from './pages/admin/StudyMaterialsPage';
 import PollsManagementPage from './pages/admin/polls/PollsManagementPage';
 import LiveExamPage from './pages/student/LiveExamPage';
@@ -290,6 +291,7 @@ export default function App() {
                   </FeatureGuard>
                 }
               />
+              <Route path="community" element={<CommunityPage />} />
               <Route path="settings" element={<InstituteSettingsPage />} />
               <Route path="about" element={<AboutEduNexaPage />} />
             </Route>

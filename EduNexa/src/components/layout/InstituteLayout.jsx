@@ -107,6 +107,7 @@ export default function InstituteLayout() {
     { label: 'Polls & Voting', path: '/admin/polls', icon: Vote, feature: 'POLLS' },
     { label: 'Gallery Management', path: '/admin/gallery', icon: GalleryIcon, feature: 'GALLERY' },
     { label: 'Messages', path: '/admin/messages', icon: MessageSquare, feature: 'INTERNAL_MESSAGES', badge: unreadMessages },
+    { label: 'Community & Stories', path: '/admin/community', icon: Users },
     { label: 'Students Directory', path: '/admin/students', icon: Users, feature: 'STUDENT_MANAGEMENT' },
     { label: 'Teachers & Faculty', path: '/admin/teachers', icon: Users, feature: 'TEACHER_MANAGEMENT' },
     { label: 'Parent Management', path: '/admin/parents', icon: Users, feature: 'PARENT_PORTAL' },

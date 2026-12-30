@@ -1,0 +1,1239 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Users,
+  Plus,
+  Send,
+  Paperclip,
+  ChevronLeft,
+  X,
+  Camera,
+  Check,
+  CheckCircle2,
+  XCircle,
+  Clock,
+  Megaphone,
+  GraduationCap,
+  ShieldCheck,
+  RefreshCw,
+  Trash2,
+  Search,
+  Image as ImageIcon,
+  FileText,
+} from 'lucide-react';
+import { apiRequest, downloadAuthenticatedFile } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
+import ProtectedCommunityImage from './ProtectedCommunityImage';
+import CircularAvatarCropModal from './CircularAvatarCropModal';
+import StoryViewerModal from './StoryViewerModal';
+import SwipeableMessageBubble from './SwipeableMessageBubble';
+
+const GROUP_TYPE_META = {
+  NOTICEBOARD: { label: 'Noticeboard', icon: Megaphone, bg: 'bg-amber-600' },
+  BATCH: { label: 'Batch Group', icon: Users, bg: 'bg-emerald-700' },
+  ALUMNI: { label: 'Old Boys / Alumni', icon: GraduationCap, bg: 'bg-indigo-700' },
+};
+
+function formatListTime(dateStr) {
+  if (!dateStr) return '';
+  const d = new Date(dateStr);
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) {
+    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }
+  return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+}
+
+export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent = false }) {
+  const { user, refreshUser } = useAuth();
+  const isAdmin = portalRole === 'ADMIN' || user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN';
+  const isModerator = isAdmin || portalRole === 'TEACHER' || user?.role === 'TEACHER';
+
+  // Top mode: 'GROUPS' | 'APPROVALS'
+  const [activeView, setActiveView] = useState('GROUPS');
+
+  // Groups & Messages State
+  const [groups, setGroups] = useState([]);
+  const [groupsLoading, setGroupsLoading] = useState(true);
+  const [groupSearch, setGroupSearch] = useState('');
+  const [selectedGroupId, setSelectedGroupId] = useState(null);
+  const [activeGroup, setActiveGroup] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [messagesLoading, setMessagesLoading] = useState(false);
+  const [nextCursor, setNextCursor] = useState(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+
+  // Composer State
+  const [text, setText] = useState('');
+  const [mediaFile, setMediaFile] = useState(null);
+  const [replyTo, setReplyTo] = useState(null);
+  const [sending, setSending] = useState(false);
+  const [composerNotice, setComposerNotice] = useState('');
+  const [highlightedMsgId, setHighlightedMsgId] = useState(null);
+
+  // Stories State
+  const [storyGroups, setStoryGroups] = useState([]);
+  const [viewerAuthorIdx, setViewerAuthorIdx] = useState(null);
+  const [storyModalOpen, setStoryModalOpen] = useState(false);
+  const [storyCaption, setStoryCaption] = useState('');
+  const [storyFile, setStoryFile] = useState(null);
+  const [storySubmitting, setStorySubmitting] = useState(false);
+
+  // Approvals State (Admin / Teacher)
+  const [approvals, setApprovals] = useState({ messages: [], stories: [], totalPending: 0 });
+  const [approvalsLoading, setApprovalsLoading] = useState(false);
+
+  // Modals: Create Group, Circular DP Cropper, Dark Glass Lightbox
+  const [createGroupOpen, setCreateGroupOpen] = useState(false);
+  const [groupForm, setGroupForm] = useState({
+    name: '',
+    type: 'BATCH',
+    description: '',
+    requireApproval: true,
+    allowReplies: true,
+  });
+  const [savingGroup, setSavingGroup] = useState(false);
+  const [dpCropModal, setDpCropModal] = useState({ open: false, mode: 'USER', groupId: null, title: '' });
+  const [myAvatarUrl, setMyAvatarUrl] = useState(user?.avatarUrl || null);
+  const [lightbox, setLightbox] = useState(null);
+  const [toast, setToast] = useState('');
+
+  // Mobile VisualViewport lock
+  const [mobileViewportStyle, setMobileViewportStyle] = useState(null);
+  const messageListRef = useRef(null);
+  const mediaInputRef = useRef(null);
+  const shouldScrollBottomRef = useRef(false);
+
+  const isMobileActiveChat = activeView === 'GROUPS' && Boolean(selectedGroupId);
+
+  const showToast = (msg) => {
+    setToast(msg);
+    setTimeout(() => setToast(''), 3500);
+  };
+
+  // Sync mobile full-screen active chat class & visualViewport
+  useEffect(() => {
+    if (!isMobileActiveChat) {
+      document.documentElement.classList.remove('mobile-chat-active');
+      setMobileViewportStyle(null);
+      return;
+    }
+    document.documentElement.classList.add('mobile-chat-active');
+
+    const syncVv = () => {
+      if (window.innerWidth >= 768) {
+        setMobileViewportStyle(null);
+        return;
+      }
+      const vv = window.visualViewport;
+      if (vv) {
+        setMobileViewportStyle({
+          height: `${Math.round(vv.height)}px`,
+          top: `${Math.round(vv.offsetTop)}px`,
+        });
+      }
+    };
+
+    syncVv();
+    const vv = window.visualViewport;
+    if (vv) {
+      vv.addEventListener('resize', syncVv);
+      vv.addEventListener('scroll', syncVv);
+    }
+    window.addEventListener('resize', syncVv);
+
+    return () => {
+      document.documentElement.classList.remove('mobile-chat-active');
+      if (vv) {
+        vv.removeEventListener('resize', syncVv);
+        vv.removeEventListener('scroll', syncVv);
+      }
+      window.removeEventListener('resize', syncVv);
+    };
+  }, [isMobileActiveChat]);
+
+  const scrollToBottom = useCallback(() => {
+    const el = messageListRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, []);
+
+  useEffect(() => {
+    if (shouldScrollBottomRef.current && messages.length > 0) {
+      shouldScrollBottomRef.current = false;
+      requestAnimationFrame(scrollToBottom);
+    }
+  }, [messages.length, scrollToBottom]);
+
+  // --- DATA FETCHERS ---
+  const fetchGroups = useCallback(async (silent = false) => {
+    if (!silent) setGroupsLoading(true);
+    try {
+      const res = await apiRequest('/groups');
+      if (res.success) setGroups(res.data || []);
+    } catch {
+      // non-blocking
+    } finally {
+      if (!silent) setGroupsLoading(false);
+    }
+  }, []);
+
+  const fetchStories = useCallback(async () => {
+    try {
+      const res = await apiRequest('/stories');
+      if (res.success) setStoryGroups(res.data || []);
+    } catch {
+      // non-blocking
+    }
+  }, []);
+
+  const fetchApprovals = useCallback(async () => {
+    if (!isModerator) return;
+    setApprovalsLoading(true);
+    try {
+      const res = await apiRequest('/community/approvals');
+      if (res.success && res.data) setApprovals(res.data);
+    } catch {
+      // non-blocking
+    } finally {
+      setApprovalsLoading(false);
+    }
+  }, [isModerator]);
+
+  const fetchMessages = useCallback(async (groupId, silent = false) => {
+    if (!groupId) return;
+    if (!silent) setMessagesLoading(true);
+    try {
+      const res = await apiRequest(`/groups/${groupId}/messages?limit=40`);
+      if (res.success && res.data) {
+        setActiveGroup(res.data.group);
+        setMessages(res.data.messages || []);
+        setNextCursor(res.data.nextCursor || null);
+        setHasMore(Boolean(res.data.hasMore));
+        setGroups((prev) => prev.map((g) => (g.id === groupId ? { ...g, unreadCount: 0 } : g)));
+      }
+    } catch {
+      // non-blocking
+    } finally {
+      if (!silent) setMessagesLoading(false);
+    }
+  }, []);
+
+  const loadOlderMessages = async () => {
+    if (!selectedGroupId || !nextCursor || loadingOlder) return;
+    setLoadingOlder(true);
+    const el = messageListRef.current;
+    const prevHeight = el ? el.scrollHeight : 0;
+    try {
+      const res = await apiRequest(`/groups/${selectedGroupId}/messages?limit=40&cursor=${nextCursor}`);
+      if (res.success && res.data) {
+        setMessages((prev) => [...(res.data.messages || []), ...prev]);
+        setNextCursor(res.data.nextCursor || null);
+        setHasMore(Boolean(res.data.hasMore));
+        requestAnimationFrame(() => {
+          if (el) el.scrollTop = el.scrollHeight - prevHeight;
+        });
+      }
+    } finally {
+      setLoadingOlder(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchGroups();
+    fetchStories();
+    if (isModerator) fetchApprovals();
+  }, [fetchGroups, fetchStories, fetchApprovals, isModerator]);
+
+  // --- ACTIONS ---
+  const handleSelectGroup = (g) => {
+    shouldScrollBottomRef.current = true;
+    setSelectedGroupId(g.id);
+    setReplyTo(null);
+    setComposerNotice('');
+    fetchMessages(g.id);
+  };
+
+  const handleSendMessage = async (e) => {
+    e.preventDefault();
+    if ((!text.trim() && !mediaFile) || !selectedGroupId || sending) return;
+    setSending(true);
+    setComposerNotice('');
+    try {
+      const formData = new FormData();
+      if (text.trim()) formData.append('content', text.trim());
+      if (replyTo) formData.append('replyToId', String(replyTo.id));
+      if (mediaFile) formData.append('media', mediaFile);
+
+      const res = await apiRequest(`/groups/${selectedGroupId}/messages`, {
+        method: 'POST',
+        body: formData,
+      });
+
+      if (res.success && res.data) {
+        setText('');
+        setMediaFile(null);
+        setReplyTo(null);
+        if (mediaInputRef.current) mediaInputRef.current.value = '';
+        shouldScrollBottomRef.current = true;
+        setMessages((prev) => [...prev, res.data]);
+        if (res.data.status === 'PENDING') {
+          setComposerNotice('Submitted for Admin approval before publishing.');
+        }
+        fetchGroups(true);
+        if (isModerator) fetchApprovals();
+      }
+    } catch (err) {
+      setComposerNotice(err?.message || 'Failed to send message.');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleDeleteMessage = async (msg) => {
+    if (!window.confirm('Delete this message?')) return;
+    try {
+      const res = await apiRequest(`/groups/${msg.groupId}/messages/${msg.id}`, { method: 'DELETE' });
+      if (res.success) {
+        setMessages((prev) => prev.filter((m) => m.id !== msg.id));
+        fetchGroups(true);
+      }
+    } catch {}
+  };
+
+  const handleJumpToReply = (targetId) => {
+    const el = document.getElementById(`community-msg-${targetId}`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setHighlightedMsgId(targetId);
+      setTimeout(() => setHighlightedMsgId(null), 1600);
+    }
+  };
+
+  const handleCreateGroup = async (e) => {
+    e.preventDefault();
+    if (!groupForm.name.trim() || savingGroup) return;
+    setSavingGroup(true);
+    try {
+      const res = await apiRequest('/groups', {
+        method: 'POST',
+        body: JSON.stringify(groupForm),
+      });
+      if (res.success) {
+        setCreateGroupOpen(false);
+        setGroupForm({ name: '', type: 'BATCH', description: '', requireApproval: true, allowReplies: true });
+        showToast('Group created!');
+        fetchGroups();
+      }
+    } catch (err) {
+      showToast(err?.message || 'Failed to create group.');
+    } finally {
+      setSavingGroup(false);
+    }
+  };
+
+  const handleDeleteGroup = async (groupId) => {
+    if (!window.confirm('Delete this group and all its messages?')) return;
+    try {
+      const res = await apiRequest(`/groups/${groupId}`, { method: 'DELETE' });
+      if (res.success) {
+        if (selectedGroupId === groupId) {
+          setSelectedGroupId(null);
+          setActiveGroup(null);
+          setMessages([]);
+        }
+        showToast('Group deleted.');
+        fetchGroups();
+      }
+    } catch {}
+  };
+
+  const handleCreateStory = async (e) => {
+    e.preventDefault();
+    if (!storyFile && !storyCaption.trim()) return;
+    setStorySubmitting(true);
+    try {
+      const formData = new FormData();
+      if (storyFile) formData.append('media', storyFile);
+      if (storyCaption.trim()) formData.append('caption', storyCaption.trim());
+
+      const res = await apiRequest('/stories', { method: 'POST', body: formData });
+      if (res.success) {
+        setStoryModalOpen(false);
+        setStoryCaption('');
+        setStoryFile(null);
+        showToast(res.message || 'Story submitted!');
+        fetchStories();
+        if (isModerator) fetchApprovals();
+      }
+    } catch (err) {
+      showToast(err?.message || 'Failed to post story.');
+    } finally {
+      setStorySubmitting(false);
+    }
+  };
+
+  const handleUploadCroppedDp = async (file) => {
+    const formData = new FormData();
+    formData.append('avatar', file);
+    if (dpCropModal.mode === 'GROUP' && dpCropModal.groupId) {
+      const res = await apiRequest(`/groups/${dpCropModal.groupId}/avatar`, {
+        method: 'POST',
+        body: formData,
+      });
+      if (res.success) {
+        showToast('Group DP updated!');
+        fetchGroups(true);
+        if (selectedGroupId === dpCropModal.groupId) {
+          setActiveGroup((prev) => (prev ? { ...prev, avatarUrl: res.data.avatarUrl } : prev));
+        }
+      }
+    } else {
+      const res = await apiRequest('/users/me/avatar', {
+        method: 'POST',
+        body: formData,
+      });
+      if (res.success) {
+        setMyAvatarUrl(res.data.avatarUrl);
+        showToast('Profile picture updated!');
+        fetchStories();
+        if (typeof refreshUser === 'function') refreshUser().catch(() => {});
+      }
+    }
+  };
+
+  const handleReviewApproval = async (type, id, action) => {
+    let rejectionReason = '';
+    if (action === 'reject') {
+      rejectionReason = window.prompt('Optional rejection reason:') || '';
+    }
+    try {
+      const endpoint =
+        type === 'story'
+          ? `/community/approvals/stories/${id}`
+          : `/community/approvals/messages/${id}`;
+      const res = await apiRequest(endpoint, {
+        method: 'PATCH',
+        body: JSON.stringify({ action, rejectionReason }),
+      });
+      if (res.success) {
+        showToast(res.message || `Item ${action}d.`);
+        fetchApprovals();
+        fetchStories();
+        fetchGroups(true);
+        if (selectedGroupId) fetchMessages(selectedGroupId, true);
+      }
+    } catch (err) {
+      showToast(err?.message || 'Action failed.');
+    }
+  };
+
+  const filteredGroups = groups.filter((g) =>
+    g.name.toLowerCase().includes(groupSearch.trim().toLowerCase())
+  );
+
+  const canPostInActiveGroup =
+    activeGroup &&
+    (activeGroup.type !== 'NOTICEBOARD' || isModerator || (activeGroup.allowReplies && Boolean(replyTo)));
+
+  return (
+    <div
+      className={`flex flex-col overflow-hidden bg-white md:rounded-2xl md:border md:border-slate-200 md:shadow-xs ${
+        fillParent ? 'md:flex-1 md:min-h-0' : 'md:h-[calc(100vh-140px)] md:min-h-[560px]'
+      } ${isMobileActiveChat ? 'min-h-0' : 'min-h-[calc(100dvh-132px)] md:min-h-0'}`}
+    >
+      {/* Top Bar (Hidden on mobile while inside an active group chat) */}
+      <div
+        className={`shrink-0 bg-white border-b border-slate-100 md:border-slate-200 px-3 sm:px-4 py-2.5 items-center justify-between gap-2 ${
+          isMobileActiveChat ? 'hidden md:flex' : 'flex'
+        }`}
+      >
+        <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl">
+          <button
+            type="button"
+            onClick={() => setActiveView('GROUPS')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              activeView === 'GROUPS' ? 'bg-white text-emerald-700 shadow-2xs' : 'text-slate-600'
+            }`}
+          >
+            <Users className="w-3.5 h-3.5" />
+            <span>Groups</span>
+          </button>
+
+          {isModerator && (
+            <button
+              type="button"
+              onClick={() => {
+                setActiveView('APPROVALS');
+                fetchApprovals();
+              }}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                activeView === 'APPROVALS' ? 'bg-white text-emerald-700 shadow-2xs' : 'text-slate-600'
+              }`}
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>Pending Approvals</span>
+              {approvals.totalPending > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-bold leading-none">
+                  {approvals.totalPending}
+                </span>
+              )}
+            </button>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() =>
+              setDpCropModal({ open: true, mode: 'USER', groupId: null, title: 'Update My Profile DP' })
+            }
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+            title="Upload Circular Profile DP"
+          >
+            <Camera className="w-3.5 h-3.5 text-emerald-600" />
+            <span className="hidden sm:inline">My DP</span>
+          </button>
+
+          {isModerator && (
+            <button
+              type="button"
+              onClick={() => setCreateGroupOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5 text-[#FFD978]" />
+              <span>New Group</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Toast Notification */}
+      {toast && (
+        <div className="shrink-0 px-4 py-2 bg-emerald-50 border-b border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center justify-between">
+          <span>{toast}</span>
+          <button type="button" onClick={() => setToast('')} className="cursor-pointer">
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* VIEW A: ADMIN / TEACHER PENDING APPROVALS QUEUE           */}
+      {/* ========================================================= */}
+      {activeView === 'APPROVALS' && isModerator ? (
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-6 bg-slate-50/50">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">Community Moderation Queue</h3>
+              <p className="text-xs text-slate-500">
+                Approved media &amp; stories automatically go live for 48 hours from approval time.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={fetchApprovals}
+              className="p-2 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 cursor-pointer"
+            >
+              <RefreshCw className={`w-4 h-4 ${approvalsLoading ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
+
+          {approvals.totalPending === 0 ? (
+            <div className="p-10 bg-white rounded-xl border border-slate-200 text-center space-y-2">
+              <CheckCircle2 className="w-10 h-10 mx-auto text-emerald-500" />
+              <p className="text-sm font-semibold text-slate-800">All caught up!</p>
+              <p className="text-xs text-slate-500">No pending stories or group posts awaiting approval.</p>
+            </div>
+          ) : (
+            <>
+              {/* Pending Stories */}
+              {approvals.stories.length > 0 && (
+                <div className="space-y-2.5">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Pending Stories ({approvals.stories.length})
+                  </h4>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {approvals.stories.map((st) => (
+                      <div key={st.id} className="bg-white rounded-xl border border-slate-200 overflow-hidden flex flex-col">
+                        {st.mediaUrl && (
+                          <div className="h-44 bg-slate-100">
+                            <ProtectedCommunityImage
+                              url={st.mediaUrl}
+                              alt="Pending story"
+                              onClick={() => setLightbox({ url: st.mediaUrl, name: st.caption || 'Story' })}
+                              className="w-full h-full object-cover cursor-pointer"
+                            />
+                          </div>
+                        )}
+                        <div className="p-3.5 space-y-2 flex-1 flex flex-col justify-between">
+                          <div>
+                            <p className="text-xs font-semibold text-slate-900">{st.author?.name}</p>
+                            <p className="text-[11px] text-slate-400">{formatListTime(st.createdAt)}</p>
+                            {st.caption && <p className="text-xs text-slate-700 mt-1.5">{st.caption}</p>}
+                          </div>
+                          <div className="flex items-center gap-2 pt-2 border-t border-slate-100">
+                            <button
+                              type="button"
+                              onClick={() => handleReviewApproval('story', st.id, 'approve')}
+                              className="flex-1 inline-flex items-center justify-center gap-1 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+                            >
+                              <Check className="w-3.5 h-3.5" /> Approve (48h)
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleReviewApproval('story', st.id, 'reject')}
+                              className="flex-1 inline-flex items-center justify-center gap-1 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold cursor-pointer"
+                            >
+                              <XCircle className="w-3.5 h-3.5" /> Reject
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Pending Group Posts */}
+              {approvals.messages.length > 0 && (
+                <div className="space-y-2.5">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Pending Group Posts ({approvals.messages.length})
+                  </h4>
+                  <div className="space-y-2.5">
+                    {approvals.messages.map((m) => (
+                      <div
+                        key={m.id}
+                        className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-2 text-xs">
+                            <span className="font-semibold text-slate-900">{m.sender?.name}</span>
+                            <span className="text-slate-400">in</span>
+                            <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold text-[11px]">
+                              {m.groupName}
+                            </span>
+                            <span className="text-[11px] text-slate-400">{formatListTime(m.createdAt)}</span>
+                          </div>
+                          {m.content && <p className="text-xs text-slate-700 whitespace-pre-wrap">{m.content}</p>}
+                          {m.mediaUrl && m.mediaType === 'IMAGE' && (
+                            <ProtectedCommunityImage
+                              url={m.mediaUrl}
+                              alt={m.mediaName || 'Attachment'}
+                              onClick={() => setLightbox({ url: m.mediaUrl, name: m.mediaName })}
+                              className="h-28 rounded-lg object-cover border border-slate-200 cursor-pointer"
+                            />
+                          )}
+                          {m.mediaUrl && m.mediaType !== 'IMAGE' && (
+                            <p className="text-xs text-indigo-700 font-medium inline-flex items-center gap-1">
+                              <FileText className="w-3.5 h-3.5" /> {m.mediaName || 'Attached File'}
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleReviewApproval('message', m.id, 'approve')}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+                          >
+                            <Check className="w-3.5 h-3.5" /> Approve
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleReviewApproval('message', m.id, 'reject')}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold cursor-pointer"
+                          >
+                            <XCircle className="w-3.5 h-3.5" /> Reject
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      ) : (
+        /* ========================================================= */
+        /* VIEW B: WHATSAPP-STYLE STORIES ROW + GROUPS SPLIT WORKSPACE */
+        /* ========================================================= */
+        <div className="flex-1 min-h-0 flex overflow-hidden">
+          {/* LEFT COLUMN: STORIES ROW + GROUPS LIST */}
+          <aside
+            className={`w-full md:w-80 lg:w-96 shrink-0 flex flex-col min-h-0 md:border-r md:border-slate-200 bg-white ${
+              selectedGroupId ? 'hidden md:flex' : 'flex'
+            }`}
+          >
+            {/* Dedicated Stories / Status Horizontal Row */}
+            <div className="shrink-0 px-3 pt-3 pb-2.5 border-b border-slate-100">
+              <div className="flex items-center gap-3 overflow-x-auto no-scrollbar pb-1">
+                {/* + My Story Button */}
+                <button
+                  type="button"
+                  onClick={() => setStoryModalOpen(true)}
+                  className="flex flex-col items-center gap-1 shrink-0 w-15 cursor-pointer group"
+                >
+                  <div className="relative w-13 h-13 rounded-full bg-slate-100 border-2 border-dashed border-emerald-500 flex items-center justify-center overflow-hidden">
+                    <ProtectedCommunityImage
+                      url={myAvatarUrl || user?.avatarUrl}
+                      alt="My Story"
+                      className="w-full h-full object-cover opacity-85 group-hover:opacity-100"
+                      fallback={<span className="text-sm font-bold text-slate-600">{(user?.name || user?.username || 'M').charAt(0).toUpperCase()}</span>}
+                    />
+                    <span className="absolute bottom-0 right-0 w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center ring-2 ring-white">
+                      <Plus className="w-3 h-3" />
+                    </span>
+                  </div>
+                  <span className="text-[10px] font-semibold text-slate-700 truncate w-full text-center">
+                    My Story
+                  </span>
+                </button>
+
+                {/* Active Story Avatars */}
+                {storyGroups.map((sg, idx) => (
+                  <button
+                    key={sg.user.id}
+                    type="button"
+                    onClick={() => setViewerAuthorIdx(idx)}
+                    className="flex flex-col items-center gap-1 shrink-0 w-15 cursor-pointer"
+                  >
+                    <div
+                      className={`p-0.5 rounded-full ${
+                        sg.hasUnviewed
+                          ? 'ring-2 ring-emerald-500'
+                          : sg.hasPending
+                          ? 'ring-2 ring-amber-400'
+                          : 'ring-2 ring-slate-300'
+                      }`}
+                    >
+                      <div className="w-12 h-12 rounded-full overflow-hidden bg-emerald-700 text-white font-bold text-sm flex items-center justify-center">
+                        <ProtectedCommunityImage
+                          url={sg.user.avatarUrl}
+                          alt={sg.user.name}
+                          className="w-full h-full object-cover"
+                          fallback={<span>{(sg.user.name || 'M').charAt(0).toUpperCase()}</span>}
+                        />
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-medium text-slate-700 truncate w-full text-center">
+                      {sg.isMine ? 'Your Story' : sg.user.name.split(' ')[0]}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Search Input */}
+            <div className="shrink-0 px-3.5 py-2.5 border-b border-slate-100">
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={groupSearch}
+                  onChange={(e) => setGroupSearch(e.target.value)}
+                  placeholder="Search groups..."
+                  className="w-full pl-10 pr-4 py-2 text-xs rounded-full bg-slate-100 border-0 focus:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                />
+              </div>
+            </div>
+
+            {/* Groups List */}
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pb-20 md:pb-2">
+              {groupsLoading ? (
+                <div className="py-12 flex justify-center">
+                  <RefreshCw className="w-5 h-5 animate-spin text-slate-400" />
+                </div>
+              ) : filteredGroups.length === 0 ? (
+                <div className="p-8 text-center text-slate-400 space-y-2">
+                  <Users className="w-9 h-9 mx-auto text-slate-300" />
+                  <p className="text-xs font-semibold text-slate-600">No groups yet</p>
+                  {isModerator && (
+                    <button
+                      type="button"
+                      onClick={() => setCreateGroupOpen(true)}
+                      className="mt-1 px-3.5 py-1.5 rounded-full bg-emerald-600 text-white text-xs font-semibold cursor-pointer"
+                    >
+                      + Create First Group
+                    </button>
+                  )}
+                </div>
+              ) : (
+                filteredGroups.map((g) => {
+                  const meta = GROUP_TYPE_META[g.type] || GROUP_TYPE_META.BATCH;
+                  const TypeIcon = meta.icon;
+                  const isSelected = selectedGroupId === g.id;
+                  return (
+                    <div
+                      key={g.id}
+                      onClick={() => handleSelectGroup(g)}
+                      className={`pl-3.5 cursor-pointer flex items-center gap-3 hover:bg-slate-50 transition-colors ${
+                        isSelected ? 'bg-amber-50/70 border-l-4 border-amber-500 pl-2.5' : ''
+                      }`}
+                    >
+                      <div
+                        className={`w-12 h-12 rounded-full overflow-hidden shrink-0 flex items-center justify-center text-white font-bold ${meta.bg}`}
+                      >
+                        <ProtectedCommunityImage
+                          url={g.avatarUrl}
+                          alt={g.name}
+                          className="w-full h-full object-cover"
+                          fallback={<TypeIcon className="w-5 h-5" />}
+                        />
+                      </div>
+
+                      <div className="flex-1 min-w-0 py-3 pr-3.5 border-b border-slate-100">
+                        <div className="flex items-center justify-between gap-2 mb-0.5">
+                          <h4 className="text-sm font-semibold text-slate-900 truncate">{g.name}</h4>
+                          <span
+                            className={`text-[11px] shrink-0 ${
+                              g.unreadCount > 0 ? 'font-semibold text-emerald-600' : 'text-slate-400'
+                            }`}
+                          >
+                            {formatListTime(g.lastMessage?.createdAt || g.updatedAt)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs text-slate-500 truncate">
+                            {g.lastMessage
+                              ? `${g.lastMessage.senderName}: ${
+                                  g.lastMessage.content ||
+                                  (g.lastMessage.mediaExpired ? 'Media expired' : 'Shared media')
+                                }`
+                              : meta.label}
+                          </p>
+                          {g.unreadCount > 0 && (
+                            <span className="min-w-[20px] h-5 px-1.5 inline-flex items-center justify-center rounded-full bg-emerald-500 text-white text-[10px] font-bold shrink-0">
+                              {g.unreadCount > 99 ? '99+' : g.unreadCount}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </aside>
+
+          {/* RIGHT COLUMN: ACTIVE GROUP CHAT */}
+          <main
+            style={isMobileActiveChat && mobileViewportStyle ? mobileViewportStyle : undefined}
+            className={
+              isMobileActiveChat
+                ? 'fixed inset-x-0 top-0 z-[60] flex flex-col h-[100dvh] overflow-hidden bg-slate-50 md:static md:inset-auto md:z-auto md:h-auto md:flex-1 md:min-w-0 md:min-h-0 md:bg-slate-50/80'
+                : 'hidden md:flex md:flex-1 md:min-w-0 md:min-h-0 md:flex-col md:bg-slate-50/80'
+            }
+          >
+            {selectedGroupId && activeGroup ? (
+              <>
+                {/* Sticky Group Header */}
+                <div className="shrink-0 px-3 sm:px-4 py-2.5 border-b border-slate-200 bg-white flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedGroupId(null);
+                        setActiveGroup(null);
+                        setReplyTo(null);
+                      }}
+                      className="md:hidden p-2 -ml-1 rounded-xl text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0"
+                    >
+                      <ChevronLeft className="w-5 h-5" />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={!isAdmin}
+                      onClick={() =>
+                        isAdmin &&
+                        setDpCropModal({
+                          open: true,
+                          mode: 'GROUP',
+                          groupId: activeGroup.id,
+                          title: `Update ${activeGroup.name} DP`,
+                        })
+                      }
+                      title={isAdmin ? 'Change Group DP' : activeGroup.name}
+                      className={`relative w-10 h-10 rounded-full overflow-hidden shrink-0 flex items-center justify-center text-white font-bold ${
+                        (GROUP_TYPE_META[activeGroup.type] || GROUP_TYPE_META.BATCH).bg
+                      } ${isAdmin ? 'cursor-pointer group' : ''}`}
+                    >
+                      <ProtectedCommunityImage
+                        url={activeGroup.avatarUrl}
+                        alt={activeGroup.name}
+                        className="w-full h-full object-cover"
+                        fallback={<span>{activeGroup.name.charAt(0).toUpperCase()}</span>}
+                      />
+                      {isAdmin && (
+                        <span className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                          <Camera className="w-4 h-4 text-white" />
+                        </span>
+                      )}
+                    </button>
+
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-sm font-semibold text-slate-900 truncate">{activeGroup.name}</h3>
+                      <p className="text-[11px] text-slate-500 truncate">
+                        {(GROUP_TYPE_META[activeGroup.type] || GROUP_TYPE_META.BATCH).label}
+                        {activeGroup.requireApproval ? ' • Moderated' : ''}
+                      </p>
+                    </div>
+                  </div>
+
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteGroup(activeGroup.id)}
+                      title="Delete Group"
+                      className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer shrink-0"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+
+                {/* Inner Scrollable Message Stream */}
+                <div
+                  ref={messageListRef}
+                  className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 sm:px-5 py-4 space-y-2"
+                >
+                  {hasMore && (
+                    <div className="flex justify-center pb-2">
+                      <button
+                        type="button"
+                        onClick={loadOlderMessages}
+                        disabled={loadingOlder}
+                        className="px-3 py-1 rounded-full bg-white border border-slate-200 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                      >
+                        {loadingOlder ? 'Loading...' : 'Load older messages'}
+                      </button>
+                    </div>
+                  )}
+
+                  {messagesLoading ? (
+                    <div className="h-full flex items-center justify-center">
+                      <RefreshCw className="w-5 h-5 animate-spin text-slate-400" />
+                    </div>
+                  ) : messages.length === 0 ? (
+                    <div className="h-full flex flex-col items-center justify-center text-center text-slate-400 text-xs space-y-1">
+                      <p className="font-semibold text-slate-600">No messages in {activeGroup.name} yet</p>
+                      <p>Swipe right on any message to reply cleanly.</p>
+                    </div>
+                  ) : (
+                    messages.map((msg) => (
+                      <SwipeableMessageBubble
+                        key={msg.id}
+                        message={msg}
+                        isHighlighted={highlightedMsgId === msg.id}
+                        canDelete={msg.isMine || isAdmin}
+                        onReply={(m) => setReplyTo(m)}
+                        onJumpToReply={handleJumpToReply}
+                        onOpenImage={(url, name) => setLightbox({ url, name })}
+                        onDownloadMedia={(url, name) =>
+                          downloadAuthenticatedFile(url.replace(/^\/api/, ''), name || 'attachment').catch(() => {})
+                        }
+                        onDelete={handleDeleteMessage}
+                      />
+                    ))
+                  )}
+                </div>
+
+                {/* Pinned Composer */}
+                <div className="shrink-0 px-3 py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] border-t border-slate-200 bg-white space-y-2">
+                  {composerNotice && (
+                    <div className="px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-medium flex items-center justify-between">
+                      <span>{composerNotice}</span>
+                      <button type="button" onClick={() => setComposerNotice('')} className="cursor-pointer">
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+
+                  {replyTo && (
+                    <div className="px-3 py-1.5 rounded-xl bg-slate-100 border-l-2 border-emerald-600 flex items-center justify-between gap-2 text-xs">
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-semibold text-emerald-700">
+                          Replying to {replyTo.sender?.name}
+                        </p>
+                        <p className="text-[11px] text-slate-600 truncate">
+                          {replyTo.content || 'Media attachment'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setReplyTo(null)}
+                        className="p-1 text-slate-500 hover:text-slate-900 cursor-pointer shrink-0"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+
+                  {mediaFile && (
+                    <div className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs flex items-center justify-between gap-2">
+                      <span className="truncate font-medium">
+                        {mediaFile.name} <span className="text-[10px] text-emerald-700">(Auto-deletes after 48h)</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMediaFile(null);
+                          if (mediaInputRef.current) mediaInputRef.current.value = '';
+                        }}
+                        className="cursor-pointer shrink-0"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+
+                  {canPostInActiveGroup ? (
+                    <form onSubmit={handleSendMessage} className="flex items-end gap-2">
+                      <input
+                        ref={mediaInputRef}
+                        type="file"
+                        accept="image/*,application/pdf,.doc,.docx"
+                        onChange={(e) => setMediaFile(e.target.files?.[0] || null)}
+                        className="hidden"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => mediaInputRef.current?.click()}
+                        aria-label="Attach media"
+                        className="p-2.5 rounded-full border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 shrink-0 cursor-pointer"
+                      >
+                        <Paperclip className="w-4 h-4" />
+                      </button>
+                      <input
+                        type="text"
+                        value={text}
+                        onChange={(e) => setText(e.target.value)}
+                        placeholder={
+                          activeGroup.requireApproval && !isAdmin
+                            ? 'Write a message (reviewed by Admin)...'
+                            : 'Type a message...'
+                        }
+                        className="flex-1 min-w-0 px-4 py-2.5 text-[13px] rounded-full bg-slate-100 border border-slate-200 focus:bg-white focus:outline-none focus:border-slate-900"
+                      />
+                      <button
+                        type="submit"
+                        disabled={(!text.trim() && !mediaFile) || sending}
+                        className="p-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-40 shrink-0 cursor-pointer"
+                      >
+                        <Send className="w-4 h-4" />
+                      </button>
+                    </form>
+                  ) : (
+                    <p className="text-center text-xs text-slate-400 py-1.5">
+                      {activeGroup.allowReplies
+                        ? 'Noticeboard: Swipe right on any notice to reply.'
+                        : 'Only Admins & Teachers can post in this Noticeboard.'}
+                    </p>
+                  )}
+                </div>
+              </>
+            ) : (
+              <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-slate-400 space-y-2">
+                <Users className="w-12 h-12 text-slate-300 stroke-[1.5]" />
+                <p className="text-sm font-semibold text-slate-700">Select a Community Group</p>
+                <p className="text-xs text-slate-500 max-w-xs">
+                  View noticeboards, batch discussions, alumni groups, and 48-hour stories.
+                </p>
+              </div>
+            )}
+          </main>
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* CREATE GROUP MODAL (ADMIN / TEACHER)                      */}
+      {/* ========================================================= */}
+      {createGroupOpen && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-900/50">
+          <div className="w-full max-w-md bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-slate-900">Create Community Group</h3>
+              <button type="button" onClick={() => setCreateGroupOpen(false)} className="cursor-pointer">
+                <X className="w-4 h-4 text-slate-400" />
+              </button>
+            </div>
+            <form onSubmit={handleCreateGroup} className="p-5 space-y-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Group Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={groupForm.name}
+                  onChange={(e) => setGroupForm({ ...groupForm, name: e.target.value })}
+                  placeholder="e.g. 2026 A/L Political Science, Old Boys"
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:border-slate-900"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Group Type</label>
+                <select
+                  value={groupForm.type}
+                  onChange={(e) => setGroupForm({ ...groupForm, type: e.target.value })}
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:border-slate-900"
+                >
+                  <option value="BATCH">Batch Group</option>
+                  <option value="NOTICEBOARD">Noticeboard / Announcements</option>
+                  <option value="ALUMNI">Old Boys / Alumni Group</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Description</label>
+                <textarea
+                  rows={2}
+                  value={groupForm.description}
+                  onChange={(e) => setGroupForm({ ...groupForm, description: e.target.value })}
+                  placeholder="Brief purpose of this group..."
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:border-slate-900"
+                />
+              </div>
+              <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={groupForm.requireApproval}
+                  onChange={(e) => setGroupForm({ ...groupForm, requireApproval: e.target.checked })}
+                  className="rounded accent-emerald-600"
+                />
+                <span>Require Admin approval before student posts go live</span>
+              </label>
+              <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={groupForm.allowReplies}
+                  onChange={(e) => setGroupForm({ ...groupForm, allowReplies: e.target.checked })}
+                  className="rounded accent-emerald-600"
+                />
+                <span>Allow student replies (for Noticeboard)</span>
+              </label>
+              <div className="pt-2 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCreateGroupOpen(false)}
+                  className="px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingGroup}
+                  className="px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 cursor-pointer"
+                >
+                  {savingGroup ? 'Creating...' : 'Create Group'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* ADD STORY MODAL                                           */}
+      {/* ========================================================= */}
+      {storyModalOpen && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-900/50">
+          <div className="w-full max-w-sm bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-slate-900">Post to Story (48h)</h3>
+              <button type="button" onClick={() => setStoryModalOpen(false)} className="cursor-pointer">
+                <X className="w-4 h-4 text-slate-400" />
+              </button>
+            </div>
+            <form onSubmit={handleCreateStory} className="p-5 space-y-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Story Image</label>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  onChange={(e) => setStoryFile(e.target.files?.[0] || null)}
+                  className="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-slate-900 file:text-white file:text-xs file:font-semibold"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Caption</label>
+                <textarea
+                  rows={2}
+                  value={storyCaption}
+                  onChange={(e) => setStoryCaption(e.target.value)}
+                  placeholder="Share an update, exam tip, or photo caption..."
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:border-slate-900"
+                />
+              </div>
+              <p className="text-[11px] text-slate-500 flex items-center gap-1">
+                <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                <span>
+                  {isAdmin
+                    ? 'Auto-approved • Auto-deletes after 48 hours.'
+                    : 'Reviewed by Admin first • Live for 48 hours after approval.'}
+                </span>
+              </p>
+              <div className="pt-1 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setStoryModalOpen(false)}
+                  className="px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={(!storyFile && !storyCaption.trim()) || storySubmitting}
+                  className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-40 cursor-pointer"
+                >
+                  {storySubmitting ? 'Uploading...' : 'Submit Story'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Circular DP Crop Modal (User or Group) */}
+      <CircularAvatarCropModal
+        open={dpCropModal.open}
+        title={dpCropModal.title}
+        onClose={() => setDpCropModal({ open: false, mode: 'USER', groupId: null, title: '' })}
+        onUpload={handleUploadCroppedDp}
+      />
+
+      {/* Full-Screen Story Viewer */}
+      {viewerAuthorIdx !== null && (
+        <StoryViewerModal
+          groups={storyGroups}
+          initialAuthorIndex={viewerAuthorIdx}
+          canModerate={isModerator}
+          onClose={() => setViewerAuthorIdx(null)}
+          onStoryDeleted={fetchStories}
+          onViewed={fetchStories}
+        />
+      )}
+
+      {/* Full-Screen Dark Glass Media Lightbox */}
+      {lightbox && (
+        <div
+          onClick={() => setLightbox(null)}
+          className="fixed inset-0 z-[85] bg-slate-950/92 flex items-center justify-center p-4"
+        >
+          <button
+            type="button"
+            onClick={() => setLightbox(null)}
+            className="fixed top-4 right-4 p-2 rounded-full bg-white/10 text-white hover:bg-white/20 cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <div onClick={(e) => e.stopPropagation()} className="max-w-4xl max-h-[88vh]">
+            <ProtectedCommunityImage
+              url={lightbox.url}
+              alt={lightbox.name || 'Preview'}
+              className="max-h-[84vh] max-w-full object-contain rounded-xl"
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

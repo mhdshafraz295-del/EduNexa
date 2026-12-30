@@ -1,0 +1,1066 @@
+import fs from 'fs';
+import path from 'path';
+import prisma from '../config/prisma.js';
+import {
+  COMMUNITY_MEDIA_TTL_MS,
+  COMMUNITY_UPLOADS_ROOT,
+  AVATARS_UPLOADS_ROOT,
+  safeUnlinkCommunityMedia,
+} from '../services/communityMediaCleanup.service.js';
+
+function getStrictInstituteId(req) {
+  const id = Number(req.user?.instituteId || req.instituteId);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+function isInstituteAdminOrTeacher(user) {
+  const role = String(user?.role || '').toUpperCase();
+  return role === 'ADMIN' || role === 'SUPER_ADMIN' || role === 'TEACHER';
+}
+
+function isInstituteAdmin(user) {
+  const role = String(user?.role || '').toUpperCase();
+  return role === 'ADMIN' || role === 'SUPER_ADMIN';
+}
+
+const USER_PROFILE_SELECT = {
+  id: true,
+  username: true,
+  role: true,
+  avatarUrl: true,
+  student: { select: { name: true, firstName: true, lastName: true, studentId: true } },
+  teacher: { select: { name: true } },
+  parent: { select: { name: true } },
+};
+
+function formatSender(u) {
+  if (!u) return { id: null, name: 'Member', role: 'MEMBER', avatarUrl: null };
+  const name =
+    u.student?.name ||
+    [u.student?.firstName, u.student?.lastName].filter(Boolean).join(' ') ||
+    u.teacher?.name ||
+    u.parent?.name ||
+    u.username ||
+    'Member';
+  return {
+    id: u.id,
+    name,
+    role: u.role,
+    avatarUrl: u.avatarUrl || null,
+    studentId: u.student?.studentId || null,
+  };
+}
+
+function computeHoursLeft(expiresAt) {
+  if (!expiresAt) return null;
+  const diffMs = new Date(expiresAt).getTime() - Date.now();
+  if (diffMs <= 0) return 0;
+  return Math.max(1, Math.ceil(diffMs / (60 * 60 * 1000)));
+}
+
+function classifyMediaType(mimetype, originalName) {
+  const mime = (mimetype || '').toLowerCase();
+  const name = (originalName || '').toLowerCase();
+  if (mime.startsWith('image/') || /\.(jpg|jpeg|png|webp|gif)$/.test(name)) return 'IMAGE';
+  if (mime === 'application/pdf' || name.endsWith('.pdf')) return 'PDF';
+  return 'FILE';
+}
+
+// =========================================================================
+// 1. GROUPS CRUD & GROUP AVATAR (STRICTLY TENANT-SCOPED)
+// =========================================================================
+
+export async function listGroups(req, res) {
+  try {
+    const instituteId = getStrictInstituteId(req);
+    if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
+    const userId = req.user.id;
+
+    const groups = await prisma.group.findMany({
+      where: { instituteId },
+      include: {
+        _count: { select: { members: true } },
+        members: {
+          where: { userId, instituteId },
+          select: { id: true, role: true, lastReadAt: true },
+        },
+        messages: {
+          where: { instituteId, status: 'APPROVED' },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          include: { sender: { select: USER_PROFILE_SELECT } },
+        },
+      },
+      orderBy: [{ type: 'asc' }, { updatedAt: 'desc' }],
+    });
+
+    // Compute unread counts efficiently
+    const enriched = await Promise.all(
+      groups.map(async (g) => {
+        const myMembership = g.members?.[0] || null;
+        const lastReadAt = myMembership?.lastReadAt || null;
+        const unreadCount = await prisma.groupMessage.count({
+          where: {
+            instituteId,
+            groupId: g.id,
+            status: 'APPROVED',
+            senderId: { not: userId },
+            ...(lastReadAt ? { createdAt: { gt: lastReadAt } } : {}),
+          },
+        });
+        const lastMsg = g.messages?.[0] || null;
+        return {
+          id: g.id,
+          name: g.name,
+          type: g.type,
+          description: g.description,
+          avatarUrl: g.avatarUrl,
+          requireApproval: g.requireApproval,
+          allowReplies: g.allowReplies,
+          memberCount: g._count?.members || 0,
+          unreadCount,
+          lastMessage: lastMsg
+            ? {
+                id: lastMsg.id,
+                content: lastMsg.content,
+                mediaType: lastMsg.mediaType,
+                mediaExpired: lastMsg.mediaExpired,
+                createdAt: lastMsg.createdAt,
+                senderName: formatSender(lastMsg.sender).name,
+              }
+            : null,
+          updatedAt: g.updatedAt,
+        };
+      })
+    );
+
+    res.json({ success: true, data: enriched });
+  } catch (error) {
+    console.error('[Community] listGroups error:', error.message);
+    res.status(500).json({ success: false, message: 'Failed to load community groups.' });
+  }
+}
+
+export async function createGroup(req, res) {
+  try {
+    const instituteId = getStrictInstituteId(req);
+    if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
+    if (!isInstituteAdminOrTeacher(req.user)) {
+      return res.status(403).json({ success: false, message: 'Only Institute Admins or Teachers can create groups.' });
+    }
+
+    const { name, type = 'BATCH', description = '', requireApproval = true, allowReplies = true } = req.body;
+    if (!name || !String(name).trim()) {
+      return res.status(400).json({ success: false, message: 'Group name is required.' });
+    }
+
+    const validType = ['NOTICEBOARD', 'BATCH', 'ALUMNI'].includes(String(type).toUpperCase())
+      ? String(type).toUpperCase()
+      : 'BATCH';
+
+    const group = await prisma.group.create({
+      data: {
+        instituteId,
+        name: String(name).trim(),
+        type: validType,
+        description: description ? String(description).trim() : null,
+        requireApproval: requireApproval !== false && requireApproval !== 'false',
+        allowReplies: allowReplies !== false && allowReplies !== 'false',
+        createdById: req.user.id,
+        members: {
+          create: {
+            instituteId,
+            userId: req.user.id,
+            role: 'ADMIN',
+            lastReadAt: new Date(),
+          },
+        },
+      },
+    });
+
+    res.status(201).json({ success: true, data: group, message: 'Group created successfully.' });
+  } catch (error) {
+    console.error('[Community] createGroup error:', error.message);
+    res.status(500).json({ success: false, message: 'Failed to create group.' });
+  }
+}
+
+export async function updateGroup(req, res) {
+  try {
+    const instituteId = getStrictInstituteId(req);
+    if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
+    if (!isInstituteAdmin(req.user)) {
+      return res.status(403).json({ success: false, message: 'Only Institute Admins can edit groups.' });
+    }
+
+    const groupId = parseInt(req.params.id, 10);
+    const existing = await prisma.group.findFirst({ where: { id: groupId, instituteId } });
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Group not found in your institute.' });
+    }
+
+    const { name, type, description, requireApproval, allowReplies } = req.body;
+    const data = {};
+    if (name && String(name).trim()) data.name = String(name).trim();
+    if (type && ['NOTICEBOARD', 'BATCH', 'ALUMNI'].includes(String(type).toUpperCase())) {
+      data.type = String(type).toUpperCase();
+    }
+    if (description !== undefined) data.description = description ? String(description).trim() : null;
+    if (requireApproval !== undefined) {
+      data.requireApproval = requireApproval !== false && requireApproval !== 'false';
+    }
+    if (allowReplies !== undefined) {
+      data.allowReplies = allowReplies !== false && allowReplies !== 'false';
+    }
+
+    const updated = await prisma.group.update({
+      where: { id: existing.id },
+      data,
+    });
+
+    res.json({ success: true, data: updated, message: 'Group updated.' });
+  } catch (error) {
+    console.error('[Community] updateGroup error:', error.message);
+    res.status(500).json({ success: false, message: 'Failed to update group.' });
+  }
+}
+
+export async function deleteGroup(req, res) {
+  try {
+    const instituteId = getStrictInstituteId(req);
+    if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
+    if (!isInstituteAdmin(req.user)) {
+      return res.status(403).json({ success: false, message: 'Only Institute Admins can delete groups.' });
+    }
+
+    const groupId = parseInt(req.params.id, 10);
+    const existing = await prisma.group.findFirst({
+      where: { id: groupId, instituteId },
+      include: { messages: { where: { mediaUrl: { not: null } }, select: { mediaUrl: true } } },
+    });
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Group not found in your institute.' });
+    }
+
+    // Clean up physical media files in this group before cascade delete
+    for (const m of existing.messages) {
+      safeUnlinkCommunityMedia(m.mediaUrl);
+    }
+
+    await prisma.group.delete({ where: { id: existing.id } });
+    res.json({ success: true, message: 'Group deleted successfully.' });
+  } catch (error) {
+    console.error('[Community] deleteGroup error:', error.message);
+    res.status(500).json({ success: false, message: 'Failed to delete group.' });
+  }
+}
+
+export async function uploadGroupAvatar(req, res) {
+  try {
+    const instituteId = getStrictInstituteId(req);
+    if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
+    if (!isInstituteAdmin(req.user)) {
+      return res.status(403).json({ success: false, message: 'Only Institute Admins can update group DP.' });
+    }
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'Avatar image file is required.' });
+    }
+
+    const groupId = parseInt(req.params.id, 10);
+    const existing = await prisma.group.findFirst({ where: { id: groupId, instituteId } });
+    if (!existing) {
+      try { fs.unlinkSync(req.file.path); } catch {}
+      return res.status(404).json({ success: false, message: 'Group not found in your institute.' });
+    }
+
+    const avatarUrl = `/api/community/media/avatars/${instituteId}/${path.basename(req.file.path)}`;
+    const updated = await prisma.group.update({
+      where: { id: existing.id },
+      data: { avatarUrl },
+    });
+
+    res.json({ success: true, data: { avatarUrl: updated.avatarUrl }, message: 'Group DP updated.' });
+  } catch (error) {
+    console.error('[Community] uploadGroupAvatar error:', error.message);
+    res.status(500).json({ success: false, message: 'Failed to upload group DP.' });
+  }
+}
+
+// =========================================================================
+// 2. GROUP MESSAGES (PAGINATION, SWIPE-TO-REPLY, MODERATION, 48H MEDIA)
+// =========================================================================
+
+export async function getGroupMessages(req, res) {
+  try {
+    const instituteId = getStrictInstituteId(req);
+    if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
+
+    const groupId = parseInt(req.params.id, 10);
+    const group = await prisma.group.findFirst({ where: { id: groupId, instituteId } });
+    if (!group) {
+      return res.status(404).json({ success: false, message: 'Group not found in your institute.' });
+    }
+
+    const userId = req.user.id;
+    const isMod = isInstituteAdminOrTeacher(req.user);
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 40, 10), 100);
+    const cursorId = req.query.cursor ? parseInt(req.query.cursor, 10) : null;
+
+    // Auto-record membership & update lastReadAt cleanly
+    await prisma.groupMember.upsert({
+      where: { groupId_userId: { groupId, userId } },
+      create: {
+        instituteId,
+        groupId,
+        userId,
+        role: isInstituteAdmin(req.user) ? 'ADMIN' : isMod ? 'MODERATOR' : 'MEMBER',
+        lastReadAt: new Date(),
+      },
+      update: { lastReadAt: new Date() },
+    });
+
+    const whereClause = {
+      instituteId,
+      groupId,
+      ...(cursorId ? { id: { lt: cursorId } } : {}),
+      ...(isMod
+        ? { status: { in: ['APPROVED', 'PENDING'] } }
+        : {
+            OR: [
+              { status: 'APPROVED' },
+              { senderId: userId, status: { in: ['PENDING', 'REJECTED'] } },
+            ],
+          }),
+    };
+
+    const rawMessages = await prisma.groupMessage.findMany({
+      where: whereClause,
+      include: {
+        sender: { select: USER_PROFILE_SELECT },
+        replyTo: {
+          include: { sender: { select: USER_PROFILE_SELECT } },
+        },
+      },
+      orderBy: { id: 'desc' },
+      take: limit + 1,
+    });
+
+    const hasMore = rawMessages.length > limit;
+    const pageRows = hasMore ? rawMessages.slice(0, limit) : rawMessages;
+    const ordered = pageRows.reverse();
+    const nextCursor = hasMore && ordered.length > 0 ? ordered[0].id : null;
+
+    const messages = ordered.map((m) => {
+      const sender = formatSender(m.sender);
+      const isExpired =
+        m.mediaExpired || (m.expiresAt && new Date(m.expiresAt).getTime() <= Date.now());
+      return {
+        id: m.id,
+        groupId: m.groupId,
+        content: m.content,
+        mediaUrl: isExpired ? null : m.mediaUrl,
+        mediaType: m.mediaType,
+        mediaName: m.mediaName,
+        mediaExpired: Boolean(isExpired && (m.mediaType || m.mediaExpired)),
+        status: m.status,
+        rejectionReason: m.rejectionReason,
+        expiresAt: m.expiresAt,
+        hoursLeft: m.mediaUrl && !isExpired ? computeHoursLeft(m.expiresAt) : null,
+        createdAt: m.createdAt,
+        isMine: m.senderId === userId,
+        sender,
+        replyTo: m.replyTo
+          ? {
+              id: m.replyTo.id,
+              content: m.replyTo.content,
+              mediaType: m.replyTo.mediaType,
+              mediaExpired: m.replyTo.mediaExpired,
+              senderName: formatSender(m.replyTo.sender).name,
+            }
+          : null,
+      };
+    });
+
+    res.json({
+      success: true,
+      data: {
+        group: {
+          id: group.id,
+          name: group.name,
+          type: group.type,
+          description: group.description,
+          avatarUrl: group.avatarUrl,
+          requireApproval: group.requireApproval,
+          allowReplies: group.allowReplies,
+        },
+        messages,
+        nextCursor,
+        hasMore,
+      },
+    });
+  } catch (error) {
+    console.error('[Community] getGroupMessages error:', error.message);
+    res.status(500).json({ success: false, message: 'Failed to load messages.' });
+  }
+}
+
+export async function postGroupMessage(req, res) {
+  try {
+    const instituteId = getStrictInstituteId(req);
+    if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
+
+    const groupId = parseInt(req.params.id, 10);
+    const group = await prisma.group.findFirst({ where: { id: groupId, instituteId } });
+    if (!group) {
+      if (req.file) try { fs.unlinkSync(req.file.path); } catch {}
+      return res.status(404).json({ success: false, message: 'Group not found in your institute.' });
+    }
+
+    const userId = req.user.id;
+    const isAdminUser = isInstituteAdmin(req.user);
+    const isStaff = isInstituteAdminOrTeacher(req.user);
+    const content = (req.body.content || '').trim();
+    const replyToId = req.body.replyToId ? parseInt(req.body.replyToId, 10) : null;
+
+    if (!content && !req.file) {
+      return res.status(400).json({ success: false, message: 'Message text or media attachment is required.' });
+    }
+
+    // Noticeboard posting rule
+    if (group.type === 'NOTICEBOARD' && !isStaff) {
+      if (!group.allowReplies || !replyToId) {
+        if (req.file) try { fs.unlinkSync(req.file.path); } catch {}
+        return res.status(403).json({
+          success: false,
+          message: group.allowReplies
+            ? 'Noticeboard is announcement-only. Swipe a notice to reply.'
+            : 'Noticeboard is read-only for students.',
+        });
+      }
+    }
+
+    // Cross-tenant reply check
+    if (replyToId) {
+      const targetReply = await prisma.groupMessage.findFirst({
+        where: { id: replyToId, groupId, instituteId },
+        select: { id: true },
+      });
+      if (!targetReply) {
+        if (req.file) try { fs.unlinkSync(req.file.path); } catch {}
+        return res.status(404).json({ success: false, message: 'Quoted message not found in this group.' });
+      }
+    }
+
+    const hasMedia = Boolean(req.file);
+    const mediaUrl = hasMedia
+      ? `/api/community/media/groups/${instituteId}/${path.basename(req.file.path)}`
+      : null;
+    const mediaType = hasMedia ? classifyMediaType(req.file.mimetype, req.file.originalname) : null;
+    const mediaName = hasMedia ? req.file.originalname : null;
+
+    // Moderation rule: Admin posts auto-approve; others require approval if group.requireApproval is true
+    const autoApprove = isAdminUser || !group.requireApproval;
+    const now = new Date();
+    const status = autoApprove ? 'APPROVED' : 'PENDING';
+    const expiresAt = autoApprove && hasMedia ? new Date(now.getTime() + COMMUNITY_MEDIA_TTL_MS) : null;
+
+    const created = await prisma.groupMessage.create({
+      data: {
+        instituteId,
+        groupId,
+        senderId: userId,
+        content: content || null,
+        replyToId,
+        mediaUrl,
+        mediaType,
+        mediaName,
+        mediaExpired: false,
+        status,
+        reviewedById: autoApprove ? userId : null,
+        reviewedAt: autoApprove ? now : null,
+        expiresAt,
+      },
+      include: {
+        sender: { select: USER_PROFILE_SELECT },
+        replyTo: { include: { sender: { select: USER_PROFILE_SELECT } } },
+      },
+    });
+
+    await prisma.group.update({
+      where: { id: group.id },
+      data: { updatedAt: now },
+    });
+
+    res.status(201).json({
+      success: true,
+      message:
+        status === 'PENDING'
+          ? 'Submitted for Admin approval before publishing.'
+          : 'Message sent.',
+      data: {
+        id: created.id,
+        groupId: created.groupId,
+        content: created.content,
+        mediaUrl: created.mediaUrl,
+        mediaType: created.mediaType,
+        mediaName: created.mediaName,
+        mediaExpired: false,
+        status: created.status,
+        expiresAt: created.expiresAt,
+        hoursLeft: created.mediaUrl ? computeHoursLeft(created.expiresAt) : null,
+        createdAt: created.createdAt,
+        isMine: true,
+        sender: formatSender(created.sender),
+        replyTo: created.replyTo
+          ? {
+              id: created.replyTo.id,
+              content: created.replyTo.content,
+              mediaType: created.replyTo.mediaType,
+              mediaExpired: created.replyTo.mediaExpired,
+              senderName: formatSender(created.replyTo.sender).name,
+            }
+          : null,
+      },
+    });
+  } catch (error) {
+    if (req.file) try { fs.unlinkSync(req.file.path); } catch {}
+    console.error('[Community] postGroupMessage error:', error.message);
+    res.status(500).json({ success: false, message: 'Failed to send message.' });
+  }
+}
+
+export async function deleteGroupMessage(req, res) {
+  try {
+    const instituteId = getStrictInstituteId(req);
+    if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
+
+    const groupId = parseInt(req.params.id, 10);
+    const msgId = parseInt(req.params.msgId, 10);
+    const msg = await prisma.groupMessage.findFirst({
+      where: { id: msgId, groupId, instituteId },
+    });
+    if (!msg) {
+      return res.status(404).json({ success: false, message: 'Message not found in your institute.' });
+    }
+    if (msg.senderId !== req.user.id && !isInstituteAdmin(req.user)) {
+      return res.status(403).json({ success: false, message: 'Not authorized to delete this message.' });
+    }
+
+    if (msg.mediaUrl) safeUnlinkCommunityMedia(msg.mediaUrl);
+    await prisma.groupMessage.delete({ where: { id: msg.id } });
+    res.json({ success: true, message: 'Message deleted.' });
+  } catch (error) {
+    console.error('[Community] deleteGroupMessage error:', error.message);
+    res.status(500).json({ success: false, message: 'Failed to delete message.' });
+  }
+}
+
+// =========================================================================
+// 3. STORIES / STATUS (48H AUTO-DELETE + ADMIN APPROVAL)
+// =========================================================================
+
+export async function listStories(req, res) {
+  try {
+    const instituteId = getStrictInstituteId(req);
+    if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
+
+    const userId = req.user.id;
+    const now = new Date();
+
+    const stories = await prisma.story.findMany({
+      where: {
+        instituteId,
+        mediaExpired: false,
+        OR: [
+          { status: 'APPROVED', expiresAt: { gt: now } },
+          { userId, status: 'PENDING' },
+        ],
+      },
+      include: {
+        user: { select: USER_PROFILE_SELECT },
+        views: {
+          where: { instituteId },
+          select: { viewerId: true, viewedAt: true },
+        },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    // Group stories by author
+    const authorMap = new Map();
+    for (const s of stories) {
+      const author = formatSender(s.user);
+      const viewedByMe = s.views.some((v) => v.viewerId === userId);
+      const item = {
+        id: s.id,
+        mediaUrl: s.mediaUrl,
+        mediaType: s.mediaType,
+        caption: s.caption,
+        status: s.status,
+        expiresAt: s.expiresAt,
+        hoursLeft: s.status === 'APPROVED' ? computeHoursLeft(s.expiresAt) : null,
+        createdAt: s.createdAt,
+        viewedByMe,
+        viewCount: s.views.length,
+        isMine: s.userId === userId,
+      };
+
+      if (!authorMap.has(author.id)) {
+        authorMap.set(author.id, {
+          user: author,
+          isMine: s.userId === userId,
+          hasUnviewed: false,
+          hasPending: false,
+          stories: [],
+        });
+      }
+      const bucket = authorMap.get(author.id);
+      bucket.stories.push(item);
+      if (s.status === 'APPROVED' && !viewedByMe) bucket.hasUnviewed = true;
+      if (s.status === 'PENDING') bucket.hasPending = true;
+    }
+
+    // Put current user's stories first, then unviewed, then viewed
+    const grouped = Array.from(authorMap.values()).sort((a, b) => {
+      if (a.isMine && !b.isMine) return -1;
+      if (!a.isMine && b.isMine) return 1;
+      if (a.hasUnviewed && !b.hasUnviewed) return -1;
+      if (!a.hasUnviewed && b.hasUnviewed) return 1;
+      return 0;
+    });
+
+    res.json({ success: true, data: grouped });
+  } catch (error) {
+    console.error('[Community] listStories error:', error.message);
+    res.status(500).json({ success: false, message: 'Failed to load stories.' });
+  }
+}
+
+export async function createStory(req, res) {
+  try {
+    const instituteId = getStrictInstituteId(req);
+    if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
+
+    const caption = (req.body.caption || '').trim();
+    if (!req.file && !caption) {
+      return res.status(400).json({ success: false, message: 'Please upload an image or enter a story caption.' });
+    }
+
+    const isAdminUser = isInstituteAdmin(req.user);
+    const now = new Date();
+    const status = isAdminUser ? 'APPROVED' : 'PENDING';
+    const expiresAt = isAdminUser ? new Date(now.getTime() + COMMUNITY_MEDIA_TTL_MS) : null;
+
+    const mediaUrl = req.file
+      ? `/api/community/media/stories/${instituteId}/${path.basename(req.file.path)}`
+      : null;
+
+    const story = await prisma.story.create({
+      data: {
+        instituteId,
+        userId: req.user.id,
+        mediaUrl,
+        mediaType: req.file ? 'IMAGE' : 'TEXT',
+        caption: caption || null,
+        status,
+        reviewedById: isAdminUser ? req.user.id : null,
+        reviewedAt: isAdminUser ? now : null,
+        expiresAt,
+        mediaExpired: false,
+      },
+    });
+
+    res.status(201).json({
+      success: true,
+      message:
+        status === 'PENDING'
+          ? 'Story submitted for Admin approval! Once approved, it will stay live for 48 hours.'
+          : 'Story published live for 48 hours!',
+      data: story,
+    });
+  } catch (error) {
+    if (req.file) try { fs.unlinkSync(req.file.path); } catch {}
+    console.error('[Community] createStory error:', error.message);
+    res.status(500).json({ success: false, message: 'Failed to create story.' });
+  }
+}
+
+export async function viewStory(req, res) {
+  try {
+    const instituteId = getStrictInstituteId(req);
+    if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
+
+    const storyId = parseInt(req.params.id, 10);
+    const story = await prisma.story.findFirst({ where: { id: storyId, instituteId } });
+    if (!story) {
+      return res.status(404).json({ success: false, message: 'Story not found in your institute.' });
+    }
+
+    await prisma.storyView.upsert({
+      where: { storyId_viewerId: { storyId: story.id, viewerId: req.user.id } },
+      create: { instituteId, storyId: story.id, viewerId: req.user.id },
+      update: { viewedAt: new Date() },
+    });
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error('[Community] viewStory error:', error.message);
+    res.status(500).json({ success: false, message: 'Failed to record story view.' });
+  }
+}
+
+export async function replyToStory(req, res) {
+  try {
+    const instituteId = getStrictInstituteId(req);
+    if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
+
+    const storyId = parseInt(req.params.id, 10);
+    const replyText = (req.body.message || req.body.content || '').trim();
+    if (!replyText) {
+      return res.status(400).json({ success: false, message: 'Reply message cannot be empty.' });
+    }
+
+    const story = await prisma.story.findFirst({
+      where: { id: storyId, instituteId, status: 'APPROVED' },
+      include: { user: { select: USER_PROFILE_SELECT } },
+    });
+    if (!story) {
+      return res.status(404).json({ success: false, message: 'Story not found in your institute.' });
+    }
+
+    const senderId = req.user.id;
+    const recipientId = story.userId;
+
+    // Create/find direct conversation inside the same institute and post the story-linked reply
+    let conv = await prisma.conversation.findFirst({
+      where: {
+        instituteId,
+        AND: [
+          { participants: { some: { userId: senderId } } },
+          { participants: { some: { userId: recipientId } } },
+        ],
+      },
+    });
+
+    if (!conv) {
+      conv = await prisma.conversation.create({
+        data: {
+          instituteId,
+          createdById: senderId,
+          subject: 'Story Reply',
+          lastMessageAt: new Date(),
+          participants: {
+            create:
+              senderId === recipientId
+                ? [{ instituteId, userId: senderId }]
+                : [
+                    { instituteId, userId: senderId },
+                    { instituteId, userId: recipientId },
+                  ],
+          },
+        },
+      });
+    }
+
+    const prefix = story.caption
+      ? `[Replied to story: "${story.caption.slice(0, 50)}"]\n`
+      : '[Replied to story]\n';
+
+    const dm = await prisma.message.create({
+      data: {
+        instituteId,
+        conversationId: conv.id,
+        senderId,
+        body: `${prefix}${replyText}`,
+      },
+    });
+
+    await prisma.conversation.update({
+      where: { id: conv.id },
+      data: { lastMessageAt: new Date() },
+    });
+
+    res.status(201).json({
+      success: true,
+      message: 'Reply sent to story author.',
+      data: { conversationId: conv.id, messageId: dm.id },
+    });
+  } catch (error) {
+    console.error('[Community] replyToStory error:', error.message);
+    res.status(500).json({ success: false, message: 'Failed to send story reply.' });
+  }
+}
+
+export async function deleteStory(req, res) {
+  try {
+    const instituteId = getStrictInstituteId(req);
+    if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
+
+    const storyId = parseInt(req.params.id, 10);
+    const story = await prisma.story.findFirst({ where: { id: storyId, instituteId } });
+    if (!story) {
+      return res.status(404).json({ success: false, message: 'Story not found in your institute.' });
+    }
+    if (story.userId !== req.user.id && !isInstituteAdmin(req.user)) {
+      return res.status(403).json({ success: false, message: 'Not authorized to delete this story.' });
+    }
+
+    if (story.mediaUrl) safeUnlinkCommunityMedia(story.mediaUrl);
+    await prisma.story.delete({ where: { id: story.id } });
+    res.json({ success: true, message: 'Story deleted.' });
+  } catch (error) {
+    console.error('[Community] deleteStory error:', error.message);
+    res.status(500).json({ success: false, message: 'Failed to delete story.' });
+  }
+}
+
+// =========================================================================
+// 4. MANUAL ADMIN / MODERATOR APPROVAL QUEUE (STRICTLY TENANT-SCOPED)
+// =========================================================================
+
+export async function listPendingApprovals(req, res) {
+  try {
+    const instituteId = getStrictInstituteId(req);
+    if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
+    if (!isInstituteAdminOrTeacher(req.user)) {
+      return res.status(403).json({ success: false, message: 'Admin or Teacher access required.' });
+    }
+
+    const [pendingMessages, pendingStories] = await Promise.all([
+      prisma.groupMessage.findMany({
+        where: { instituteId, status: 'PENDING' },
+        include: {
+          sender: { select: USER_PROFILE_SELECT },
+          group: { select: { id: true, name: true, type: true } },
+        },
+        orderBy: { createdAt: 'asc' },
+      }),
+      prisma.story.findMany({
+        where: { instituteId, status: 'PENDING' },
+        include: {
+          user: { select: USER_PROFILE_SELECT },
+        },
+        orderBy: { createdAt: 'asc' },
+      }),
+    ]);
+
+    res.json({
+      success: true,
+      data: {
+        messages: pendingMessages.map((m) => ({
+          id: m.id,
+          groupId: m.groupId,
+          groupName: m.group?.name || 'Group',
+          groupType: m.group?.type || 'BATCH',
+          content: m.content,
+          mediaUrl: m.mediaUrl,
+          mediaType: m.mediaType,
+          mediaName: m.mediaName,
+          createdAt: m.createdAt,
+          sender: formatSender(m.sender),
+        })),
+        stories: pendingStories.map((s) => ({
+          id: s.id,
+          mediaUrl: s.mediaUrl,
+          mediaType: s.mediaType,
+          caption: s.caption,
+          createdAt: s.createdAt,
+          author: formatSender(s.user),
+        })),
+        totalPending: pendingMessages.length + pendingStories.length,
+      },
+    });
+  } catch (error) {
+    console.error('[Community] listPendingApprovals error:', error.message);
+    res.status(500).json({ success: false, message: 'Failed to load pending approvals.' });
+  }
+}
+
+export async function reviewGroupMessage(req, res) {
+  try {
+    const instituteId = getStrictInstituteId(req);
+    if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
+    if (!isInstituteAdminOrTeacher(req.user)) {
+      return res.status(403).json({ success: false, message: 'Admin or Teacher access required.' });
+    }
+
+    const msgId = parseInt(req.params.id, 10);
+    const { action, rejectionReason = '' } = req.body;
+    if (!['approve', 'reject'].includes(action)) {
+      return res.status(400).json({ success: false, message: 'Action must be "approve" or "reject".' });
+    }
+
+    const msg = await prisma.groupMessage.findFirst({ where: { id: msgId, instituteId } });
+    if (!msg) {
+      return res.status(404).json({ success: false, message: 'Pending message not found in your institute.' });
+    }
+
+    const now = new Date();
+    if (action === 'approve') {
+      const updated = await prisma.groupMessage.update({
+        where: { id: msg.id },
+        data: {
+          status: 'APPROVED',
+          reviewedById: req.user.id,
+          reviewedAt: now,
+          rejectionReason: null,
+          // Start full 48h timer from approval time for media attachments
+          expiresAt: msg.mediaUrl ? new Date(now.getTime() + COMMUNITY_MEDIA_TTL_MS) : null,
+        },
+      });
+      await prisma.group.update({ where: { id: msg.groupId }, data: { updatedAt: now } });
+      return res.json({ success: true, message: 'Post approved and published.', data: updated });
+    }
+
+    // Reject & immediately delete media file if present
+    if (msg.mediaUrl) safeUnlinkCommunityMedia(msg.mediaUrl);
+    const updated = await prisma.groupMessage.update({
+      where: { id: msg.id },
+      data: {
+        status: 'REJECTED',
+        reviewedById: req.user.id,
+        reviewedAt: now,
+        rejectionReason: rejectionReason ? String(rejectionReason).trim() : 'Rejected by moderator',
+        mediaUrl: null,
+        mediaExpired: Boolean(msg.mediaUrl),
+      },
+    });
+
+    res.json({ success: true, message: 'Post rejected.', data: updated });
+  } catch (error) {
+    console.error('[Community] reviewGroupMessage error:', error.message);
+    res.status(500).json({ success: false, message: 'Failed to review message.' });
+  }
+}
+
+export async function reviewStory(req, res) {
+  try {
+    const instituteId = getStrictInstituteId(req);
+    if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
+    if (!isInstituteAdminOrTeacher(req.user)) {
+      return res.status(403).json({ success: false, message: 'Admin or Teacher access required.' });
+    }
+
+    const storyId = parseInt(req.params.id, 10);
+    const { action, rejectionReason = '' } = req.body;
+    if (!['approve', 'reject'].includes(action)) {
+      return res.status(400).json({ success: false, message: 'Action must be "approve" or "reject".' });
+    }
+
+    const story = await prisma.story.findFirst({ where: { id: storyId, instituteId } });
+    if (!story) {
+      return res.status(404).json({ success: false, message: 'Pending story not found in your institute.' });
+    }
+
+    const now = new Date();
+    if (action === 'approve') {
+      const updated = await prisma.story.update({
+        where: { id: story.id },
+        data: {
+          status: 'APPROVED',
+          reviewedById: req.user.id,
+          reviewedAt: now,
+          rejectionReason: null,
+          // Start full 48h expiry timer from approval time
+          expiresAt: new Date(now.getTime() + COMMUNITY_MEDIA_TTL_MS),
+        },
+      });
+      return res.json({ success: true, message: 'Story approved and live for 48 hours.', data: updated });
+    }
+
+    if (story.mediaUrl) safeUnlinkCommunityMedia(story.mediaUrl);
+    const updated = await prisma.story.update({
+      where: { id: story.id },
+      data: {
+        status: 'REJECTED',
+        reviewedById: req.user.id,
+        reviewedAt: now,
+        rejectionReason: rejectionReason ? String(rejectionReason).trim() : 'Rejected by moderator',
+        mediaUrl: null,
+        mediaExpired: true,
+      },
+    });
+
+    res.json({ success: true, message: 'Story rejected.', data: updated });
+  } catch (error) {
+    console.error('[Community] reviewStory error:', error.message);
+    res.status(500).json({ success: false, message: 'Failed to review story.' });
+  }
+}
+
+// =========================================================================
+// 5. USER PROFILE CIRCULAR DP UPLOAD (PERMANENT)
+// =========================================================================
+
+export async function uploadMyAvatar(req, res) {
+  try {
+    const instituteId = getStrictInstituteId(req);
+    if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
+    if (!req.file) {
+      return res.status(400).json({ success: false, message: 'Avatar image file is required.' });
+    }
+
+    const avatarUrl = `/api/community/media/avatars/${instituteId}/${path.basename(req.file.path)}`;
+    await prisma.user.updateMany({
+      where: { id: req.user.id, instituteId },
+      data: { avatarUrl },
+    });
+
+    res.json({ success: true, data: { avatarUrl }, message: 'Profile picture updated.' });
+  } catch (error) {
+    console.error('[Community] uploadMyAvatar error:', error.message);
+    res.status(500).json({ success: false, message: 'Failed to upload profile picture.' });
+  }
+}
+
+// =========================================================================
+// 6. PROTECTED TENANT-ISOLATED MEDIA STREAMING
+// =========================================================================
+
+export async function streamCommunityMedia(req, res) {
+  try {
+    const callerInstituteId = getStrictInstituteId(req);
+    if (!callerInstituteId) {
+      return res.status(403).json({ success: false, message: 'Institute context required.' });
+    }
+
+    const { category, instituteId: rawTargetInstId, filename } = req.params;
+    const targetInstituteId = Number(rawTargetInstId);
+
+    // STRICT MULTI-TENANT GUARD: Block any cross-tenant media access
+    if (!Number.isInteger(targetInstituteId) || targetInstituteId !== callerInstituteId) {
+      return res.status(403).json({ success: false, message: 'Cross-tenant media access denied.' });
+    }
+
+    if (!['groups', 'stories', 'avatars'].includes(category)) {
+      return res.status(404).json({ success: false, message: 'Invalid media category.' });
+    }
+
+    const safeName = path.basename(filename || '');
+    if (!safeName) return res.status(404).json({ success: false, message: 'Media not found.' });
+
+    const baseRoot = category === 'avatars' ? AVATARS_UPLOADS_ROOT : COMMUNITY_UPLOADS_ROOT;
+    const fullPath =
+      category === 'avatars'
+        ? path.resolve(AVATARS_UPLOADS_ROOT, String(targetInstituteId), safeName)
+        : path.resolve(COMMUNITY_UPLOADS_ROOT, String(targetInstituteId), category, safeName);
+
+    if (!fullPath.startsWith(baseRoot)) {
+      return res.status(403).json({ success: false, message: 'Invalid media path.' });
+    }
+
+    if (!fs.existsSync(fullPath)) {
+      return res.status(410).json({
+        success: false,
+        expired: true,
+        message: 'Media expired or deleted after 48 hours.',
+      });
+    }
+
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    return res.sendFile(fullPath);
+  } catch (error) {
+    console.error('[Community] streamCommunityMedia error:', error.message);
+    res.status(500).json({ success: false, message: 'Failed to stream media.' });
+  }
+}

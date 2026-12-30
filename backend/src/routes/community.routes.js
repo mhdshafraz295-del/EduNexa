@@ -1,0 +1,62 @@
+import { Router } from 'express';
+import { authenticate } from '../middleware/auth.middleware.js';
+import { tenantMiddleware } from '../middleware/tenant.middleware.js';
+import {
+  uploadGroupMedia,
+  uploadStoryMedia,
+  uploadTenantAvatar,
+} from '../middleware/communityUpload.middleware.js';
+import {
+  listGroups,
+  createGroup,
+  updateGroup,
+  deleteGroup,
+  uploadGroupAvatar,
+  getGroupMessages,
+  postGroupMessage,
+  deleteGroupMessage,
+  listStories,
+  createStory,
+  viewStory,
+  replyToStory,
+  deleteStory,
+  listPendingApprovals,
+  reviewGroupMessage,
+  reviewStory,
+  uploadMyAvatar,
+  streamCommunityMedia,
+} from '../controllers/community.controller.js';
+
+// 1. /api/groups
+export const groupRouter = Router();
+groupRouter.use(authenticate, tenantMiddleware);
+groupRouter.get('/', listGroups);
+groupRouter.post('/', createGroup);
+groupRouter.patch('/:id', updateGroup);
+groupRouter.delete('/:id', deleteGroup);
+groupRouter.post('/:id/avatar', uploadTenantAvatar.single('avatar'), uploadGroupAvatar);
+groupRouter.get('/:id/messages', getGroupMessages);
+groupRouter.post('/:id/messages', uploadGroupMedia.single('media'), postGroupMessage);
+groupRouter.delete('/:id/messages/:msgId', deleteGroupMessage);
+
+// 2. /api/stories
+export const storyRouter = Router();
+storyRouter.use(authenticate, tenantMiddleware);
+storyRouter.get('/', listStories);
+storyRouter.post('/', uploadStoryMedia.single('media'), createStory);
+storyRouter.post('/:id/view', viewStory);
+storyRouter.post('/:id/reply', replyToStory);
+storyRouter.delete('/:id', deleteStory);
+
+// 3. /api/community (Approvals + Tenant-Scoped Protected Media)
+export const communityRouter = Router();
+communityRouter.use(authenticate, tenantMiddleware);
+communityRouter.get('/approvals', listPendingApprovals);
+communityRouter.patch('/approvals/messages/:id', reviewGroupMessage);
+communityRouter.patch('/approvals/stories/:id', reviewStory);
+communityRouter.get('/media/:category/:instituteId/:filename', streamCommunityMedia);
+
+// 4. /api/users (Permanent Circular User DP)
+export const userAvatarRouter = Router();
+userAvatarRouter.use(authenticate, tenantMiddleware);
+userAvatarRouter.post('/me/avatar', uploadTenantAvatar.single('avatar'), uploadMyAvatar);
