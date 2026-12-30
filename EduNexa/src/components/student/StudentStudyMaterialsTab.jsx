@@ -6,6 +6,7 @@ import {
 } from '../../services/api';
 import GlassCard from '../common/GlassCard';
 import PdfCanvasViewer from '../common/PdfCanvasViewer';
+import PdfThumbnail from '../common/PdfThumbnail';
 import {
  BookOpen,
  Search,
@@ -453,31 +454,35 @@ export default function StudentStudyMaterialsTab({ student, institute }) {
  className="overflow-hidden flex flex-col justify-between bg-white hover:shadow-md transition-all border-slate-200 rounded-2xl"
  padding="p-0"
  >
- {/* Crisp Visual Header Strip */}
- <div className="px-4 py-3 bg-slate-50/90 border-b border-slate-100 flex items-center justify-between gap-2">
- <div className="flex items-center gap-1.5 min-w-0">
- <span className="w-7 h-7 rounded-lg bg-rose-50 border border-rose-200/80 text-rose-600 flex items-center justify-center shrink-0">
- <FileText className="w-3.5 h-3.5" />
- </span>
- <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold border ${langConfig.badge} truncate`}>
+ {/* Real PDF Page-1 Cover Thumbnail with Overlay Badges */}
+ <div
+ onClick={() => isUnlocked && handleViewPdf(m)}
+ className={`relative border-b border-slate-100 ${isUnlocked ? 'cursor-pointer group' : ''}`}
+ >
+ <PdfThumbnail
+ materialId={m.id}
+ locked={!isUnlocked}
+ title={m.title}
+ className="h-40 sm:h-44"
+ />
+ {/* Top-left Language Badge */}
+ <span className={`absolute top-2.5 left-2.5 px-2 py-0.5 rounded-md text-[11px] font-bold border shadow-2xs backdrop-blur-xs ${langConfig.badge}`}>
  {langConfig.label}
  </span>
- </div>
-
- <div className="flex items-center gap-1.5 shrink-0">
- <span className="text-[10px] font-semibold text-slate-400">
- {(m.fileSize / (1024 * 1024)).toFixed(2)} MB
- </span>
+ {/* Top-right Free / Price Badge */}
  {isFree ? (
- <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10px] font-black">
+ <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] font-black shadow-2xs">
  FREE
  </span>
  ) : (
- <span className="px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 text-[10px] font-black font-mono">
+ <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-md bg-amber-400 text-slate-950 text-[10px] font-black font-mono shadow-2xs">
  {m.currency} {parseFloat(m.price || 0).toFixed(2)}
  </span>
  )}
- </div>
+ {/* Bottom-right File Size Pill */}
+ <span className="absolute bottom-2 right-2 px-2 py-0.5 rounded bg-slate-900/70 text-white text-[10px] font-semibold">
+ {(m.fileSize / (1024 * 1024)).toFixed(2)} MB PDF
+ </span>
  </div>
 
  <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between space-y-4">

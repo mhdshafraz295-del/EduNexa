@@ -343,7 +343,7 @@ export async function fetchStudyMaterialPdfAsset(materialId, isAdmin = false) {
   const endpoint = isAdmin
     ? `/study-materials/admin/${materialId}/content`
     : `/study-materials/${materialId}/content`;
-  const token = getAuthToken();
+  const token = localStorage.getItem('edunexa_token');
   const headers = {};
   if (token) {
     headers['Authorization'] = `Bearer ${token}`;

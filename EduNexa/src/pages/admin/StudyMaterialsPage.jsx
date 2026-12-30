@@ -9,6 +9,7 @@ import {
 } from '../../services/api';
 import GlassCard from '../../components/common/GlassCard';
 import PdfCanvasViewer from '../../components/common/PdfCanvasViewer';
+import PdfThumbnail from '../../components/common/PdfThumbnail';
 import {
  BookOpen,
  Plus,
@@ -807,6 +808,16 @@ export default function StudyMaterialsPage() {
 
  {/* Title */}
  <td className="px-4 py-3.5 max-w-xs">
+ <div className="flex items-center gap-3 min-w-0">
+ <button
+ type="button"
+ onClick={() => handlePreviewPdf(m)}
+ title="Preview PDF"
+ className="w-10 h-13 rounded-lg border border-slate-200 overflow-hidden shrink-0 hover:border-slate-400 transition-colors cursor-pointer"
+ >
+ <PdfThumbnail materialId={m.id} isAdmin compact title={m.title} className="w-10 h-13" />
+ </button>
+ <div className="min-w-0 flex-1">
  <div className="font-bold text-slate-900 truncate">{m.title}</div>
  {m.description && (
  <div className="text-xs text-slate-500 line-clamp-1 mt-0.5">{m.description}</div>
@@ -815,6 +826,8 @@ export default function StudyMaterialsPage() {
  <span>{(m.fileSize / (1024 * 1024)).toFixed(2)} MB PDF</span>
  <span>•</span>
  <span>{new Date(m.createdAt).toLocaleDateString()}</span>
+ </div>
+ </div>
  </div>
  </td>
 

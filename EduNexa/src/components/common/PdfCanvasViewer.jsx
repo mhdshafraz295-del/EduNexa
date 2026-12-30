@@ -75,6 +75,7 @@ function PdfPageCanvas({ pdfDoc, pageNumber, containerWidth, zoom, watermarkText
         await renderTask.promise;
       } catch (err) {
         if (!cancelled && err?.name !== 'RenderingCancelledException') {
+          console.error(`[PdfCanvasViewer] Page ${pageNumber} render failed:`, err);
           setPageError(err?.message || 'Failed to render page.');
         }
       }
@@ -188,8 +189,11 @@ export default function PdfCanvasViewer({
       setZoom(1);
       setCurrentPage(1);
       try {
-        // Clone byte array so pdf.js worker transfer doesn't detach caller's buffer
-        const dataCopy = new Uint8Array(pdfData.slice(0));
+        // Clone byte array so pdf.js worker transfer never detaches the caller's ArrayBuffer
+        const dataCopy =
+          pdfData instanceof ArrayBuffer
+            ? new Uint8Array(pdfData.slice(0))
+            : new Uint8Array(pdfData.buffer ? pdfData.buffer.slice(0) : pdfData);
         loadingTask = pdfjsLib.getDocument({ data: dataCopy });
         const doc = await loadingTask.promise;
         if (cancelled) {
@@ -200,6 +204,7 @@ export default function PdfCanvasViewer({
         setPdfDoc(doc);
         setNumPages(doc.numPages || 0);
       } catch (err) {
+        console.error('[PdfCanvasViewer] Failed to load PDF document:', err);
         if (!cancelled) {
           setParseError(err?.message || 'Unable to render this PDF document.');
         }
