@@ -712,6 +712,19 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
   };
 
   // --- ACTIONS ---
+  const handleTriggerReply = useCallback((msg) => {
+    setReplyTo(msg);
+    const focusInput = () => {
+      const el = composerInputRef.current;
+      if (el) {
+        el.focus();
+      }
+    };
+    focusInput();
+    requestAnimationFrame(focusInput);
+    setTimeout(focusInput, 0);
+  }, []);
+
   const handleSelectGroup = (g) => {
     if (isRecording) handleStopRecording('cancel');
     shouldScrollBottomRef.current = true;
@@ -1713,7 +1726,7 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
                             isSameSenderAsPrev={isSameSenderAsPrev}
                             canDelete={msg.isMine || isAdmin}
                             isPinned={activeGroup?.pinnedMessage?.id === msg.id}
-                            onReply={(m) => setReplyTo(m)}
+                            onReply={handleTriggerReply}
                             onReact={handleReactToMessage}
                             onPin={handlePinMessage}
                             onJumpToReply={handleJumpToReply}
