@@ -418,7 +418,7 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
       mediaType: fileToSend ? 'FILE' : null,
       mediaName: fileToSend?.name || null,
       mediaExpired: false,
-      status: activeGroup?.requireApproval && !isAdmin ? 'PENDING' : 'APPROVED',
+      status: 'APPROVED',
       createdAt: new Date().toISOString(),
       isMine: true,
       isOptimistic: true,
@@ -455,11 +455,7 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
 
       if (res.success && res.data) {
         setMessages((prev) => prev.map((m) => (m.id === optimisticId ? res.data : m)));
-        if (res.data.status === 'PENDING') {
-          setComposerNotice('Submitted for Admin approval before publishing.');
-        }
         fetchGroups(true);
-        if (isModerator) fetchApprovals(true);
       } else {
         throw new Error(res.message || 'Failed to send message.');
       }
@@ -1175,7 +1171,6 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
                       <h3 className="text-sm font-semibold text-slate-900 truncate">{activeGroup.name}</h3>
                       <p className="text-[11px] text-slate-500 truncate">
                         {(GROUP_TYPE_META[activeGroup.type] || GROUP_TYPE_META.BATCH).label}
-                        {activeGroup.requireApproval ? ' • Moderated' : ''}
                       </p>
                     </div>
                   </div>

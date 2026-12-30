@@ -92,8 +92,18 @@ export async function listGroups(req, res) {
     if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
     const userId = req.user.id;
 
+    const groupWhere = isInstituteAdmin(req.user)
+      ? { instituteId }
+      : {
+          instituteId,
+          OR: [
+            { members: { some: { userId, instituteId } } },
+            { classId: null, subjectId: null },
+          ],
+        };
+
     const groups = await prisma.group.findMany({
-      where: { instituteId },
+      where: groupWhere,
       include: {
         class: { select: { id: true, name: true, section: true } },
         subject: { select: { id: true, name: true, code: true } },
@@ -103,7 +113,7 @@ export async function listGroups(req, res) {
           select: { id: true, role: true, lastReadAt: true },
         },
         messages: {
-          where: { instituteId, status: 'APPROVED' },
+          where: { instituteId, status: { in: ['APPROVED', 'PENDING'] } },
           orderBy: { createdAt: 'desc' },
           take: 1,
           include: { sender: { select: USER_PROFILE_SELECT } },
@@ -492,6 +502,17 @@ export async function getGroupMessages(req, res) {
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 40, 10), 100);
     const cursorId = req.query.cursor ? parseInt(req.query.cursor, 10) : null;
 
+    // Enforce strict membership visibility for Batch/Subject-scoped groups
+    if (!isInstituteAdmin(req.user) && (group.classId || group.subjectId)) {
+      const membership = await prisma.groupMember.findUnique({
+        where: { groupId_userId: { groupId, userId } },
+        select: { id: true },
+      });
+      if (!membership) {
+        return res.status(403).json({ success: false, message: 'You are not a member of this batch/subject group.' });
+      }
+    }
+
     // Auto-record membership & update lastReadAt cleanly
     await prisma.groupMember.upsert({
       where: { groupId_userId: { groupId, userId } },
@@ -509,14 +530,7 @@ export async function getGroupMessages(req, res) {
       instituteId,
       groupId,
       ...(cursorId ? { id: { lt: cursorId } } : {}),
-      ...(isMod
-        ? { status: { in: ['APPROVED', 'PENDING'] } }
-        : {
-            OR: [
-              { status: 'APPROVED' },
-              { senderId: userId, status: { in: ['PENDING', 'REJECTED'] } },
-            ],
-          }),
+      status: { in: ['APPROVED', 'PENDING'] },
     };
 
     const rawMessages = await prisma.groupMessage.findMany({
@@ -552,8 +566,8 @@ export async function getGroupMessages(req, res) {
         mediaType: m.mediaType,
         mediaName: m.mediaName,
         mediaExpired: Boolean(isExpired && (m.mediaType || m.mediaExpired)),
-        status: m.status,
-        rejectionReason: m.rejectionReason,
+        status: 'APPROVED',
+        rejectionReason: null,
         expiresAt: m.expiresAt,
         hoursLeft: m.mediaUrl && !isExpired ? computeHoursLeft(m.expiresAt) : null,
         createdAt: m.createdAt,
@@ -651,11 +665,10 @@ export async function postGroupMessage(req, res) {
     const mediaType = hasMedia ? classifyMediaType(req.file.mimetype, req.file.originalname) : null;
     const mediaName = hasMedia ? req.file.originalname : null;
 
-    // Moderation rule: Admin posts auto-approve; others require approval if group.requireApproval is true
-    const autoApprove = isAdminUser || !group.requireApproval;
+    // Always publish messages immediately as APPROVED (no pending approval delay)
     const now = new Date();
-    const status = autoApprove ? 'APPROVED' : 'PENDING';
-    const expiresAt = autoApprove && hasMedia ? new Date(now.getTime() + COMMUNITY_MEDIA_TTL_MS) : null;
+    const status = 'APPROVED';
+    const expiresAt = hasMedia ? new Date(now.getTime() + COMMUNITY_MEDIA_TTL_MS) : null;
 
     const created = await prisma.groupMessage.create({
       data: {
@@ -669,8 +682,8 @@ export async function postGroupMessage(req, res) {
         mediaName,
         mediaExpired: false,
         status,
-        reviewedById: autoApprove ? userId : null,
-        reviewedAt: autoApprove ? now : null,
+        reviewedById: userId,
+        reviewedAt: now,
         expiresAt,
       },
       include: {
