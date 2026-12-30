@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Reply, Trash2, Clock, FileText, ImageOff, SmilePlus } from 'lucide-react';
+import { Reply, Trash2, Clock, FileText, ImageOff, SmilePlus, Check, CheckCheck } from 'lucide-react';
 import ProtectedCommunityImage from './ProtectedCommunityImage';
 
 const QUICK_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
@@ -59,6 +59,7 @@ function getRemainingHours(expiresAt, fallbackHoursLeft = null) {
 export default function SwipeableMessageBubble({
   message,
   isHighlighted = false,
+  isSameSenderAsPrev = false,
   canDelete = false,
   onReply,
   onReact,
@@ -165,6 +166,40 @@ export default function SwipeableMessageBubble({
   const iconOpacity = Math.min(1, dragX / TRIGGER_THRESHOLD);
   const iconScale = 0.7 + 0.3 * iconOpacity;
   const reactions = Array.isArray(message.reactions) ? message.reactions : [];
+  const showSenderHeader = !isMine && !isSameSenderAsPrev;
+  const spacingClass = isSameSenderAsPrev ? 'mt-1' : 'mt-2.5';
+
+  const renderInlineMeta = (extraClass = '') => (
+    <span
+      className={`inline-flex items-center gap-1 text-[10.5px] leading-none select-none whitespace-nowrap ${
+        isMine ? 'text-[#54656F]' : 'text-[#667781]'
+      } ${extraClass}`}
+    >
+      {message.status === 'PENDING' && (
+        <span className="px-1 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold text-[9px]">
+          Pending
+        </span>
+      )}
+      {message.status === 'REJECTED' && (
+        <span className="px-1 py-0.5 rounded bg-rose-100 text-rose-700 font-semibold text-[9px]">
+          Rejected
+        </span>
+      )}
+      {message.isEdited && <span className="italic text-[10px]">edited</span>}
+      <span>{message.isOptimistic ? 'Sending' : formatShortTime(message.createdAt)}</span>
+      {isMine && (
+        <span className="inline-flex items-center">
+          {message.isOptimistic ? (
+            <Clock className="w-3 h-3 text-[#667781] animate-pulse" />
+          ) : message.status === 'READ' ? (
+            <CheckCheck className="w-3.5 h-3.5 text-[#53BDEB]" />
+          ) : (
+            <CheckCheck className="w-3.5 h-3.5 text-[#667781]" />
+          )}
+        </span>
+      )}
+    </span>
+  );
 
   return (
     <div
@@ -173,9 +208,9 @@ export default function SwipeableMessageBubble({
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
       onTouchCancel={handleTouchEnd}
-      className={`relative flex flex-col ${isMine ? 'items-end' : 'items-start'} group transition-colors duration-300 rounded-xl px-1 py-0.5 ${
+      className={`relative flex flex-col ${isMine ? 'items-end' : 'items-start'} group transition-colors duration-200 rounded-lg px-0.5 ${spacingClass} ${
         isHighlighted ? 'bg-amber-100/70' : ''
-      } ${reactions.length > 0 ? 'mb-2.5' : ''}`}
+      } ${reactions.length > 0 ? 'mb-3' : ''}`}
     >
       {/* Circular Reply Indicator revealed behind the bubble during swipe */}
       {dragX > 4 && (
@@ -184,9 +219,9 @@ export default function SwipeableMessageBubble({
             opacity: iconOpacity,
             transform: `translateY(-50%) scale(${iconScale})`,
           }}
-          className="pointer-events-none absolute left-1.5 top-1/2 w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center shadow-sm"
+          className="pointer-events-none absolute left-1 top-1/2 w-7 h-7 rounded-full bg-slate-900 text-white flex items-center justify-center shadow-sm"
         >
-          <Reply className="w-4 h-4" />
+          <Reply className="w-3.5 h-3.5" />
         </div>
       )}
 
@@ -195,8 +230,8 @@ export default function SwipeableMessageBubble({
         <div
           ref={reactionBarRef}
           className={`absolute -top-11 z-30 ${
-            isMine ? 'right-2' : 'left-10'
-          } flex items-center gap-1 px-2 py-1 rounded-full bg-white border border-slate-200 shadow-lg`}
+            isMine ? 'right-1' : 'left-8'
+          } flex items-center gap-0.5 px-2 py-1 rounded-full bg-white border border-slate-200 shadow-md`}
         >
           {QUICK_REACTIONS.map((emoji) => (
             <button
@@ -205,7 +240,7 @@ export default function SwipeableMessageBubble({
               onClick={() => handleSelectReaction(emoji)}
               className="w-8 h-8 rounded-full hover:bg-slate-100 active:scale-125 text-lg flex items-center justify-center transition-transform cursor-pointer"
             >
-              {emoji}
+              <span className="emoji-glyph">{emoji}</span>
             </button>
           ))}
         </div>
@@ -215,43 +250,50 @@ export default function SwipeableMessageBubble({
       <div
         style={{
           transform: dragX > 0 ? `translateX(${dragX}px)` : 'translateX(0px)',
-          transition: dragX === 0 ? 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
+          transition: dragX === 0 ? 'transform 160ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
         }}
-        className={`flex items-start gap-2 max-w-[90%] md:max-w-[72%] ${isMine ? 'flex-row-reverse' : 'flex-row'}`}
+        className={`flex items-start gap-1.5 max-w-[88%] md:max-w-[72%] ${isMine ? 'flex-row-reverse' : 'flex-row'}`}
       >
-        {/* Small Circular Sender DP top-aligned beside incoming group messages */}
-        {!isMine && (
-          <div
-            className={`mt-0.5 w-7 h-7 rounded-full overflow-hidden shrink-0 flex items-center justify-center text-white text-[11px] font-bold shadow-2xs ${getAvatarBg(
-              message.sender?.id
-            )}`}
-            title={message.sender?.name || 'Member'}
-          >
-            <ProtectedCommunityImage
-              url={message.sender?.avatarUrl}
-              alt={message.sender?.name || 'Member'}
-              className="w-7 h-7 rounded-full object-cover"
-              fallback={<span>{(message.sender?.name || 'M').charAt(0).toUpperCase()}</span>}
-            />
-          </div>
-        )}
+        {/* Compact Circular Sender DP on first message of a sender's burst */}
+        {!isMine &&
+          (showSenderHeader ? (
+            <div
+              className={`mt-0.5 w-6 h-6 rounded-full overflow-hidden shrink-0 flex items-center justify-center text-white text-[10px] font-bold ${getAvatarBg(
+                message.sender?.id
+              )}`}
+              title={message.sender?.name || 'Member'}
+            >
+              <ProtectedCommunityImage
+                url={message.sender?.avatarUrl}
+                alt={message.sender?.name || 'Member'}
+                className="w-6 h-6 rounded-full object-cover"
+                fallback={<span>{(message.sender?.name || 'M').charAt(0).toUpperCase()}</span>}
+              />
+            </div>
+          ) : (
+            <div className="w-6 shrink-0" aria-hidden="true" />
+          ))}
 
         <div className="relative min-w-0">
-          {/* Bubble */}
+          {/* Compact WhatsApp-Style Bubble */}
           <div
-            className={`relative rounded-2xl text-[13px] leading-relaxed ${
-              isImageBubble ? 'p-1.5' : 'px-3.5 py-2'
+            className={`relative rounded-lg chat-emoji-font text-[14.5px] leading-[1.35] ${
+              isImageBubble ? 'p-1' : 'px-2.5 py-1.5'
             } ${
               isMine
-                ? 'bg-emerald-50 border border-emerald-200/70 text-slate-900 rounded-tr-sm'
-                : 'bg-white border border-slate-200/80 text-slate-900 rounded-tl-sm'
+                ? `bg-[#D9FDD3] text-[#111B21] shadow-[0_1px_0.5px_rgba(11,20,26,0.13)] ${
+                    !isSameSenderAsPrev ? 'rounded-tr-[2px]' : ''
+                  }`
+                : `bg-white border border-slate-200/75 text-[#111B21] shadow-[0_1px_0.5px_rgba(11,20,26,0.1)] ${
+                    !isSameSenderAsPrev ? 'rounded-tl-[2px]' : ''
+                  }`
             } ${message.isOptimistic ? 'opacity-75' : ''}`}
           >
-            {/* Minimal Sender Name (for incoming messages, subtle color) */}
-            {!isMine && (
+            {/* Sender Name (shown only on first bubble in a sender burst) */}
+            {showSenderHeader && (
               <p
-                className={`text-[11px] font-semibold ${
-                  isImageBubble ? 'px-2 pt-0.5 pb-1' : 'mb-0.5'
+                className={`text-[12px] font-semibold leading-tight ${
+                  isImageBubble ? 'px-1.5 pt-0.5 pb-1' : 'mb-0.5'
                 } ${getSenderColor(message.sender?.id)}`}
               >
                 {message.sender?.name || 'Member'}
@@ -263,12 +305,12 @@ export default function SwipeableMessageBubble({
               <button
                 type="button"
                 onClick={() => onJumpToReply && onJumpToReply(message.replyTo.id)}
-                className="w-full text-left mb-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900/5 border-l-2 border-emerald-600 hover:bg-slate-900/10 transition-colors cursor-pointer"
+                className="w-full text-left mb-1 px-2 py-1 rounded-md bg-black/[0.04] border-l-[3px] border-emerald-600 hover:bg-black/[0.07] transition-colors cursor-pointer"
               >
-                <p className="text-[10px] font-semibold text-emerald-800 truncate">
+                <p className="text-[11px] font-semibold text-emerald-800 truncate leading-tight">
                   {message.replyTo.senderName}
                 </p>
-                <p className="text-[11px] text-slate-600 truncate">
+                <p className="text-[12px] text-slate-600 truncate leading-snug">
                   {message.replyTo.content ||
                     (message.replyTo.mediaExpired
                       ? 'Media expired'
@@ -281,14 +323,14 @@ export default function SwipeableMessageBubble({
 
             {/* Media Content or 48h Expired Placeholder */}
             {message.mediaExpired ? (
-              <div className="my-1 px-3 py-2 rounded-xl bg-slate-100 border border-slate-200/80 flex items-center gap-2 text-[11px] text-slate-500">
+              <div className="my-0.5 px-2.5 py-1.5 rounded-md bg-slate-100 border border-slate-200/80 flex items-center gap-1.5 text-[12px] text-slate-500">
                 <ImageOff className="w-3.5 h-3.5 shrink-0 text-slate-400" />
                 <span>Media expired • Deleted after 48h</span>
               </div>
             ) : message.mediaUrl ? (
-              <div className="my-1 space-y-1">
+              <div className="my-0.5">
                 {message.mediaType === 'IMAGE' ? (
-                  <div className="relative rounded-xl overflow-hidden bg-slate-100 w-[220px] sm:w-[260px] max-w-full">
+                  <div className="relative rounded-md overflow-hidden bg-slate-100 w-[230px] sm:w-[270px] max-w-full">
                     <ProtectedCommunityImage
                       url={message.mediaUrl}
                       alt={message.mediaName || 'Shared image'}
@@ -301,9 +343,15 @@ export default function SwipeableMessageBubble({
                       }
                     />
                     {remainingHours !== null && (
-                      <span className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-slate-900/70 text-white text-[9px] font-medium inline-flex items-center gap-0.5">
+                      <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/60 text-white text-[9.5px] font-medium inline-flex items-center gap-0.5">
                         <Clock className="w-2.5 h-2.5" />
-                        {remainingHours}h left
+                        {remainingHours}h
+                      </span>
+                    )}
+                    {!message.content && (
+                      <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/55 text-white text-[10px] leading-none inline-flex items-center gap-1">
+                        <span>{message.isOptimistic ? 'Sending' : formatShortTime(message.createdAt)}</span>
+                        {isMine && <CheckCheck className="w-3 h-3 text-white/90" />}
                       </span>
                     )}
                   </div>
@@ -311,15 +359,15 @@ export default function SwipeableMessageBubble({
                   <button
                     type="button"
                     onClick={() => onDownloadMedia && onDownloadMedia(message.mediaUrl, message.mediaName)}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 transition-colors text-left cursor-pointer"
+                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md bg-black/[0.04] border border-black/[0.06] hover:bg-black/[0.07] transition-colors text-left cursor-pointer"
                   >
                     <FileText className="w-4 h-4 text-rose-600 shrink-0" />
                     <div className="min-w-0 flex-1">
-                      <p className="text-xs font-semibold text-slate-800 truncate">
+                      <p className="text-[12.5px] font-semibold text-slate-800 truncate leading-tight">
                         {message.mediaName || 'Document'}
                       </p>
                       {remainingHours !== null && (
-                        <p className="text-[10px] text-slate-400">{remainingHours}h left</p>
+                        <p className="text-[10px] text-slate-500">{remainingHours}h left</p>
                       )}
                     </div>
                   </button>
@@ -327,41 +375,25 @@ export default function SwipeableMessageBubble({
               </div>
             ) : null}
 
-            {/* Text Content */}
-            {message.content && (
-              <p
-                className={`whitespace-pre-wrap break-words text-slate-900 ${
-                  isImageBubble ? 'px-2 pt-1.5' : ''
+            {/* Text Content with Inline Right-Aligned Timestamp & Ticks */}
+            {message.content ? (
+              <div
+                className={`flow-root whitespace-pre-wrap break-words text-[#111B21] ${
+                  isImageBubble ? 'px-1.5 pt-1 pb-0.5' : ''
                 }`}
               >
-                {message.content}
-              </p>
-            )}
-
-            {/* Footer: Approval Tag + Time */}
-            <div
-              className={`mt-1 flex items-center justify-end gap-1.5 text-[10px] text-slate-400 leading-none ${
-                isImageBubble ? 'px-2 pb-0.5' : ''
-              }`}
-            >
-              {message.status === 'PENDING' && (
-                <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold text-[9px]">
-                  Pending Approval
-                </span>
-              )}
-              {message.status === 'REJECTED' && (
-                <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-semibold text-[9px]">
-                  Rejected
-                </span>
-              )}
-              <span>{message.isOptimistic ? 'Sending...' : formatShortTime(message.createdAt)}</span>
-            </div>
+                <span>{message.content}</span>
+                {renderInlineMeta('float-right ml-2.5 mt-[4px] -mb-[1px]')}
+              </div>
+            ) : !isImageBubble ? (
+              <div className="mt-0.5 flex justify-end">{renderInlineMeta()}</div>
+            ) : null}
 
             {/* Desktop Hover Actions (React / Reply / Delete) */}
             {!message.isOptimistic && (
               <div
-                className={`hidden md:flex items-center gap-0.5 absolute top-1 ${
-                  isMine ? '-left-[84px]' : '-right-[84px]'
+                className={`hidden md:flex items-center gap-0.5 absolute top-0.5 ${
+                  isMine ? '-left-[82px]' : '-right-[82px]'
                 } opacity-0 group-hover:opacity-100 transition-opacity`}
               >
                 {onReact && (
@@ -396,11 +428,11 @@ export default function SwipeableMessageBubble({
             )}
           </div>
 
-          {/* Reaction Pills directly under bottom corner of bubble */}
+          {/* Compact Floating Reaction Pills tucked tightly at bottom edge */}
           {reactions.length > 0 && (
             <div
-              className={`flex flex-wrap items-center gap-1 -mt-2 relative z-10 px-2 ${
-                isMine ? 'justify-end' : 'justify-start'
+              className={`absolute -bottom-2.5 z-10 flex items-center gap-0.5 ${
+                isMine ? 'right-1.5' : 'left-1.5'
               }`}
             >
               {reactions.map((r) => (
@@ -408,14 +440,14 @@ export default function SwipeableMessageBubble({
                   key={r.emoji}
                   type="button"
                   onClick={() => handleSelectReaction(r.emoji)}
-                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[11px] leading-none border shadow-sm transition-transform active:scale-95 cursor-pointer ${
+                  className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[12px] leading-none border shadow-sm transition-transform active:scale-95 cursor-pointer ${
                     r.reactedByMe
-                      ? 'bg-emerald-50 border-emerald-300 text-emerald-800 font-semibold'
-                      : 'bg-white border-slate-200 text-slate-700'
+                      ? 'bg-[#E7FCE3] border-emerald-300 text-emerald-900 font-semibold'
+                      : 'bg-white border-slate-200/90 text-slate-700'
                   }`}
                 >
-                  <span>{r.emoji}</span>
-                  {r.count > 1 && <span className="text-[10px]">{r.count}</span>}
+                  <span className="emoji-glyph text-[13px]">{r.emoji}</span>
+                  {r.count > 1 && <span className="text-[10.5px] font-medium pl-0.5">{r.count}</span>}
                 </button>
               ))}
             </div>

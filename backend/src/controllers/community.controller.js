@@ -1136,7 +1136,7 @@ export async function listStories(req, res) {
         hoursLeft: s.status === 'APPROVED' ? computeHoursLeft(s.expiresAt) : null,
         createdAt: s.createdAt,
         viewedByMe,
-        viewCount: s.views.length,
+        viewCount: s.views.filter((v) => v.viewerId !== s.userId).length,
         isMine: s.userId === userId,
       };
 
@@ -1227,6 +1227,10 @@ export async function viewStory(req, res) {
       return res.status(404).json({ success: false, message: 'Story not found in your institute.' });
     }
 
+    if (story.userId === req.user.id) {
+      return res.json({ success: true });
+    }
+
     await prisma.storyView.upsert({
       where: { storyId_viewerId: { storyId: story.id, viewerId: req.user.id } },
       create: { instituteId, storyId: story.id, viewerId: req.user.id },
@@ -1237,6 +1241,52 @@ export async function viewStory(req, res) {
   } catch (error) {
     console.error('[Community] viewStory error:', error.message);
     res.status(500).json({ success: false, message: 'Failed to record story view.' });
+  }
+}
+
+export async function listStoryViews(req, res) {
+  try {
+    const instituteId = getStrictInstituteId(req);
+    if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
+
+    const storyId = parseInt(req.params.id, 10);
+    const story = await prisma.story.findFirst({ where: { id: storyId, instituteId } });
+    if (!story) {
+      return res.status(404).json({ success: false, message: 'Story not found in your institute.' });
+    }
+
+    const canInspect = story.userId === req.user.id || ['ADMIN', 'TEACHER'].includes(req.user.role);
+    if (!canInspect) {
+      return res.status(403).json({ success: false, message: 'Only the story author can view the viewers list.' });
+    }
+
+    const views = await prisma.storyView.findMany({
+      where: {
+        storyId: story.id,
+        instituteId,
+        viewerId: { not: story.userId },
+      },
+      include: {
+        viewer: { select: USER_PROFILE_SELECT },
+      },
+      orderBy: { viewedAt: 'desc' },
+    });
+
+    const viewers = views.map((v) => ({
+      ...formatSender(v.viewer),
+      viewedAt: v.viewedAt,
+    }));
+
+    res.json({
+      success: true,
+      data: {
+        count: viewers.length,
+        viewers,
+      },
+    });
+  } catch (error) {
+    console.error('[Community] listStoryViews error:', error.message);
+    res.status(500).json({ success: false, message: 'Failed to load story views.' });
   }
 }
 

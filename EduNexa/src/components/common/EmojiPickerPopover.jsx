@@ -89,7 +89,7 @@ export default function EmojiPickerPopover({ open, onSelect, onClose }) {
                 activeCategory === cat.key ? 'bg-white shadow-2xs ring-1 ring-slate-200' : 'hover:bg-slate-200/60'
               }`}
             >
-              {cat.label}
+              <span className="emoji-glyph">{cat.label}</span>
             </button>
           ))}
         </div>
@@ -106,7 +106,7 @@ export default function EmojiPickerPopover({ open, onSelect, onClose }) {
             onClick={() => onSelect && onSelect(emoji)}
             className="w-8 h-8 rounded-lg hover:bg-slate-100 active:scale-90 text-lg flex items-center justify-center transition-transform cursor-pointer"
           >
-            {emoji}
+            <span className="emoji-glyph">{emoji}</span>
           </button>
         ))}
       </div>

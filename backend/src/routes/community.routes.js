@@ -22,6 +22,7 @@ import {
   listStories,
   createStory,
   viewStory,
+  listStoryViews,
   replyToStory,
   deleteStory,
   listPendingApprovals,
@@ -53,6 +54,7 @@ storyRouter.use(authenticate, tenantMiddleware);
 storyRouter.get('/', listStories);
 storyRouter.post('/', uploadStoryMedia.single('media'), createStory);
 storyRouter.post('/:id/view', viewStory);
+storyRouter.get('/:id/views', listStoryViews);
 storyRouter.post('/:id/reply', replyToStory);
 storyRouter.delete('/:id', deleteStory);
 

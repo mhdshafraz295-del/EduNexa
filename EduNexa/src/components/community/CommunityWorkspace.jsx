@@ -21,6 +21,7 @@ import {
   Image as ImageIcon,
   FileText,
   ArrowDown,
+  ChevronDown,
   UserPlus,
   Smile,
 } from 'lucide-react';
@@ -133,6 +134,7 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
   const hasLoadedGroupsRef = useRef(false);
   const prevMsgCountRef = useRef(0);
   const [hasNewMessagePill, setHasNewMessagePill] = useState(false);
+  const [showScrollBottom, setShowScrollBottom] = useState(false);
 
   // Sync myAvatarUrl whenever AuthContext user hydrates or changes
   useEffect(() => {
@@ -1326,16 +1328,20 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
                   )}
                 </div>
 
-                {/* Inner Scrollable Message Stream + Floating "New message" Pill */}
-                <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden">
+                {/* Inner Scrollable Message Stream + Floating Scroll-to-Bottom Button */}
+                <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden bg-[#EFEAE2]/75">
                 <div
                   ref={messageListRef}
-                  onScroll={() => {
-                    if (hasNewMessagePill && isNearBottom()) {
+                  onScroll={(e) => {
+                    const el = e.currentTarget;
+                    const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+                    const scrolledUp = distFromBottom > 180;
+                    setShowScrollBottom(scrolledUp);
+                    if (hasNewMessagePill && distFromBottom <= 120) {
                       setHasNewMessagePill(false);
                     }
                   }}
-                  className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 sm:px-5 py-4 space-y-2"
+                  className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-2.5 sm:px-4 py-2.5"
                 >
                   {hasMore && (
                     <div className="flex justify-center pb-2">
@@ -1343,7 +1349,7 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
                         type="button"
                         onClick={loadOlderMessages}
                         disabled={loadingOlder}
-                        className="px-3 py-1 rounded-full bg-white border border-slate-200 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                        className="px-3 py-1 rounded-full bg-white border border-slate-200 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer shadow-2xs"
                       >
                         {loadingOlder ? 'Loading...' : 'Load older messages'}
                       </button>
@@ -1355,49 +1361,66 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
                       <RefreshCw className="w-5 h-5 animate-spin text-slate-400" />
                     </div>
                   ) : messages.length === 0 ? (
-                    <div className="h-full flex flex-col items-center justify-center text-center text-slate-400 text-xs space-y-1">
-                      <p className="font-semibold text-slate-600">No messages in {activeGroup.name} yet</p>
+                    <div className="h-full flex flex-col items-center justify-center text-center text-slate-500 text-xs space-y-1">
+                      <p className="font-semibold text-slate-700">No messages in {activeGroup.name} yet</p>
                       <p>Swipe right on any message to reply cleanly.</p>
                     </div>
                   ) : (
-                    messages.map((msg) => (
-                      <SwipeableMessageBubble
-                        key={msg.id}
-                        message={msg}
-                        isHighlighted={highlightedMsgId === msg.id}
-                        canDelete={msg.isMine || isAdmin}
-                        onReply={(m) => setReplyTo(m)}
-                        onReact={handleReactToMessage}
-                        onJumpToReply={handleJumpToReply}
-                        onOpenImage={(url, name) => setLightbox({ url, name })}
-                        onDownloadMedia={(url, name) =>
-                          downloadAuthenticatedFile(url.replace(/^\/api/, ''), name || 'attachment').catch(() => {})
-                        }
-                        onDelete={handleDeleteMessage}
-                      />
-                    ))
+                    messages.map((msg, idx) => {
+                      const prevMsg = idx > 0 ? messages[idx - 1] : null;
+                      const isSameSenderAsPrev = Boolean(
+                        prevMsg &&
+                          prevMsg.isMine === msg.isMine &&
+                          prevMsg.sender?.id &&
+                          prevMsg.sender?.id === msg.sender?.id
+                      );
+                      return (
+                        <SwipeableMessageBubble
+                          key={msg.id}
+                          message={msg}
+                          isHighlighted={highlightedMsgId === msg.id}
+                          isSameSenderAsPrev={isSameSenderAsPrev}
+                          canDelete={msg.isMine || isAdmin}
+                          onReply={(m) => setReplyTo(m)}
+                          onReact={handleReactToMessage}
+                          onJumpToReply={handleJumpToReply}
+                          onOpenImage={(url, name) => setLightbox({ url, name })}
+                          onDownloadMedia={(url, name) =>
+                            downloadAuthenticatedFile(url.replace(/^\/api/, ''), name || 'attachment').catch(() => {})
+                          }
+                          onDelete={handleDeleteMessage}
+                        />
+                      );
+                    })
                   )}
                 </div>
 
-                {hasNewMessagePill && (
+                {/* Floating Scroll-to-Bottom (v) Pill Button when scrolled up */}
+                {(showScrollBottom || hasNewMessagePill) && (
                   <button
                     type="button"
                     onClick={() => {
                       setHasNewMessagePill(false);
+                      setShowScrollBottom(false);
                       scrollToBottom(true);
                     }}
-                    className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-md transition-all active:scale-95 cursor-pointer"
+                    aria-label="Scroll to bottom"
+                    className={`absolute bottom-3 right-3 z-20 inline-flex items-center justify-center gap-1 rounded-full shadow-md border transition-all active:scale-95 cursor-pointer ${
+                      hasNewMessagePill
+                        ? 'px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700/20 text-xs font-semibold'
+                        : 'w-9 h-9 bg-white hover:bg-slate-50 text-slate-600 border-slate-200/90'
+                    }`}
                   >
-                    <ArrowDown className="w-3.5 h-3.5" />
-                    <span>New message</span>
+                    <ChevronDown className="w-4 h-4" />
+                    {hasNewMessagePill && <span>New</span>}
                   </button>
                 )}
                 </div>
 
-                {/* Pinned Composer */}
-                <div className="shrink-0 px-3 py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] border-t border-slate-200 bg-white space-y-2">
+                {/* Compact WhatsApp-Style Pinned Input Bar */}
+                <div className="shrink-0 px-2.5 py-1.5 pb-[calc(0.45rem+env(safe-area-inset-bottom))] border-t border-slate-200/80 bg-[#F0F2F5] space-y-1.5">
                   {composerNotice && (
-                    <div className="px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-medium flex items-center justify-between">
+                    <div className="px-3 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-medium flex items-center justify-between">
                       <span>{composerNotice}</span>
                       <button type="button" onClick={() => setComposerNotice('')} className="cursor-pointer">
                         <X className="w-3.5 h-3.5" />
@@ -1406,12 +1429,12 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
                   )}
 
                   {replyTo && (
-                    <div className="px-3 py-1.5 rounded-xl bg-slate-100 border-l-2 border-emerald-600 flex items-center justify-between gap-2 text-xs">
+                    <div className="px-2.5 py-1.5 rounded-lg bg-white border-l-[3px] border-emerald-600 flex items-center justify-between gap-2 text-xs shadow-2xs">
                       <div className="min-w-0">
-                        <p className="text-[10px] font-semibold text-emerald-700">
+                        <p className="text-[11px] font-semibold text-emerald-700 leading-tight">
                           Replying to {replyTo.sender?.name}
                         </p>
-                        <p className="text-[11px] text-slate-600 truncate">
+                        <p className="text-[12px] text-slate-600 truncate">
                           {replyTo.content || 'Media attachment'}
                         </p>
                       </div>
@@ -1426,7 +1449,7 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
                   )}
 
                   {mediaFile && (
-                    <div className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs flex items-center justify-between gap-2">
+                    <div className="px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs flex items-center justify-between gap-2">
                       <span className="truncate font-medium">
                         {mediaFile.name} <span className="text-[10px] text-emerald-700">(Auto-deletes after 48h)</span>
                       </span>
@@ -1444,7 +1467,7 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
                   )}
 
                   {canPostInActiveGroup ? (
-                    <form onSubmit={handleSendMessage} className="relative flex items-end gap-1.5 sm:gap-2">
+                    <form onSubmit={handleSendMessage} className="relative flex items-center gap-1.5">
                       <EmojiPickerPopover
                         open={emojiPickerOpen}
                         onSelect={handleInsertEmoji}
@@ -1457,45 +1480,48 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
                         onChange={(e) => setMediaFile(e.target.files?.[0] || null)}
                         className="hidden"
                       />
-                      <button
-                        type="button"
-                        onClick={() => mediaInputRef.current?.click()}
-                        aria-label="Attach media"
-                        className="p-2.5 rounded-full border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 shrink-0 cursor-pointer"
-                      >
-                        <Paperclip className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => setEmojiPickerOpen((prev) => !prev)}
-                        aria-label="Insert emoji"
-                        className={`p-2.5 rounded-full border shrink-0 cursor-pointer transition-colors ${
-                          emojiPickerOpen
-                            ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
-                            : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
-                        }`}
-                      >
-                        <Smile className="w-4 h-4" />
-                      </button>
-                      <input
-                        ref={composerInputRef}
-                        type="text"
-                        value={text}
-                        onChange={(e) => setText(e.target.value)}
-                        placeholder="Type a message..."
-                        className="flex-1 min-w-0 px-4 py-2.5 text-[13px] rounded-full bg-slate-100 border border-slate-200 focus:bg-white focus:outline-none focus:border-slate-900"
-                      />
+                      <div className="flex-1 min-w-0 flex items-center gap-1 bg-white border border-slate-200/90 rounded-full px-1.5 py-1 shadow-2xs focus-within:border-emerald-500/60">
+                        <button
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => setEmojiPickerOpen((prev) => !prev)}
+                          aria-label="Insert emoji"
+                          className={`p-1.5 rounded-full shrink-0 cursor-pointer transition-colors ${
+                            emojiPickerOpen
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : 'text-slate-500 hover:bg-slate-100 hover:text-slate-700'
+                          }`}
+                        >
+                          <Smile className="w-5 h-5" />
+                        </button>
+                        <input
+                          ref={composerInputRef}
+                          type="text"
+                          value={text}
+                          onChange={(e) => setText(e.target.value)}
+                          placeholder="Type a message..."
+                          className="flex-1 min-w-0 px-1.5 py-1 text-[14.5px] leading-snug chat-emoji-font bg-transparent text-[#111B21] placeholder:text-slate-400 focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => mediaInputRef.current?.click()}
+                          aria-label="Attach media"
+                          className="p-1.5 rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-700 shrink-0 cursor-pointer transition-colors"
+                        >
+                          <Paperclip className="w-5 h-5" />
+                        </button>
+                      </div>
                       <button
                         type="submit"
                         disabled={(!text.trim() && !mediaFile) || sending}
-                        className="p-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-40 shrink-0 cursor-pointer"
+                        aria-label="Send message"
+                        className="w-10 h-10 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-45 flex items-center justify-center shrink-0 shadow-xs active:scale-95 transition-all cursor-pointer"
                       >
-                        <Send className="w-4 h-4" />
+                        <Send className="w-4 h-4 translate-x-[0.5px]" />
                       </button>
                     </form>
                   ) : (
-                    <p className="text-center text-xs text-slate-400 py-1.5">
+                    <p className="text-center text-xs text-slate-500 py-1.5">
                       {activeGroup.allowReplies
                         ? 'Noticeboard: Swipe right on any notice to reply.'
                         : 'Only Admins & Teachers can post in this Noticeboard.'}

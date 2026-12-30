@@ -1,7 +1,19 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { X, Send, Trash2, Clock, ChevronLeft, ChevronRight, CheckCircle2 } from 'lucide-react';
+import { X, Send, Trash2, Clock, ChevronLeft, ChevronRight, CheckCircle2, Eye, ChevronUp } from 'lucide-react';
 import { apiRequest } from '../../services/api';
 import ProtectedCommunityImage from './ProtectedCommunityImage';
+
+function formatRelativeViewTime(dateStr) {
+  if (!dateStr) return '';
+  const diffSec = Math.max(0, Math.floor((Date.now() - new Date(dateStr).getTime()) / 1000));
+  if (diffSec < 60) return 'Just now';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDays = Math.floor(diffHr / 24);
+  return `${diffDays}d ago`;
+}
 
 function getRemainingHours(expiresAt, fallbackHoursLeft = null) {
   if (expiresAt) {
@@ -34,6 +46,10 @@ export default function StoryViewerModal({
   const [replyText, setReplyText] = useState('');
   const [sendingReply, setSendingReply] = useState(false);
   const [replySent, setReplySent] = useState(false);
+  const [viewersOpen, setViewersOpen] = useState(false);
+  const [viewers, setViewers] = useState([]);
+  const [viewersLoading, setViewersLoading] = useState(false);
+  const [liveViewCount, setLiveViewCount] = useState(null);
   const touchStartXRef = useRef(null);
   const closedByPopstateRef = useRef(false);
   const onCloseRef = useRef(onClose);
@@ -93,17 +109,43 @@ export default function StoryViewerModal({
     }
   };
 
+  // Reset viewers sheet when switching stories
+  useEffect(() => {
+    setViewersOpen(false);
+    setViewers([]);
+    setLiveViewCount(null);
+  }, [currentStory?.id]);
+
   // Mark story viewed
   useEffect(() => {
-    if (!currentStory || currentStory.status !== 'APPROVED') return;
+    if (!currentStory || currentStory.status !== 'APPROVED' || currentStory.isMine) return;
     apiRequest(`/stories/${currentStory.id}/view`, { method: 'POST' })
       .then(() => onViewed && onViewed(currentStory.id))
       .catch(() => {});
   }, [currentStory?.id]);
 
-  // Smooth 6-second auto-advance progress bar (pauses while typing reply)
+  const handleOpenViewers = async () => {
+    if (!currentStory) return;
+    setViewersOpen(true);
+    setViewersLoading(true);
+    try {
+      const res = await apiRequest(`/stories/${currentStory.id}/views`);
+      if (res.success && res.data) {
+        setViewers(Array.isArray(res.data.viewers) ? res.data.viewers : []);
+        if (typeof res.data.count === 'number') {
+          setLiveViewCount(res.data.count);
+        }
+      }
+    } catch {
+      // non-blocking
+    } finally {
+      setViewersLoading(false);
+    }
+  };
+
+  // Smooth 6-second auto-advance progress bar (pauses while typing reply or inspecting viewers)
   useEffect(() => {
-    if (!currentStory || paused) return;
+    if (!currentStory || paused || viewersOpen) return;
     setProgress(0);
     const DURATION = 6000;
     const STEP = 50;
@@ -120,7 +162,7 @@ export default function StoryViewerModal({
     }, STEP);
 
     return () => clearInterval(timer);
-  }, [authorIdx, storyIdx, paused]);
+  }, [authorIdx, storyIdx, paused, viewersOpen]);
 
   const handleSendReply = async (e) => {
     e.preventDefault();
@@ -160,6 +202,7 @@ export default function StoryViewerModal({
 
   const author = currentAuthorGroup.user;
   const remainingHours = getRemainingHours(currentStory.expiresAt, currentStory.hoursLeft);
+  const displayViewCount = liveViewCount ?? currentStory.viewCount ?? 0;
 
   return (
     <div
@@ -275,21 +318,118 @@ export default function StoryViewerModal({
             </div>
           )}
 
-          {/* Bottom-Anchored Caption Overlay (sits cleanly at bottom / right above reply bar) */}
+          {/* Bottom-Anchored Caption Overlay (sits cleanly at bottom / right above reply or views bar) */}
           {currentStory.mediaUrl && currentStory.caption && (
             <div
               className={`pointer-events-none absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/85 via-black/45 to-transparent pt-10 px-4 ${
                 currentStory.status === 'APPROVED' && !currentStory.isMine
                   ? 'pb-4'
+                  : currentStory.isMine
+                  ? 'pb-14'
                   : 'pb-[calc(1rem+env(safe-area-inset-bottom))]'
               }`}
             >
-              <p className="text-sm text-white text-center leading-relaxed drop-shadow-xs">
+              <p className="text-sm text-white text-center leading-relaxed drop-shadow-xs chat-emoji-font">
                 {currentStory.caption}
               </p>
             </div>
           )}
+
+          {/* Story Author Views Pill at Bottom-Center */}
+          {currentStory.isMine && (
+            <div className="absolute inset-x-0 bottom-3 pb-[env(safe-area-inset-bottom)] z-30 flex justify-center pointer-events-none">
+              <button
+                type="button"
+                onClick={handleOpenViewers}
+                className="pointer-events-auto inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-black/65 hover:bg-black/80 border border-white/15 text-white text-xs font-semibold shadow-md transition-all active:scale-95 cursor-pointer"
+              >
+                <Eye className="w-4 h-4 text-white/90" />
+                <span>{displayViewCount}</span>
+                <ChevronUp className="w-3.5 h-3.5 text-white/70" />
+              </button>
+            </div>
+          )}
         </div>
+
+        {/* Smooth Slide-Up Story Views Sheet (Author Only) */}
+        {viewersOpen && currentStory.isMine && (
+          <div
+            onClick={() => setViewersOpen(false)}
+            className="absolute inset-0 z-40 bg-black/55 flex items-end"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-h-[68%] bg-white rounded-t-2xl shadow-2xl flex flex-col overflow-hidden animate-slide-up-sheet"
+            >
+              {/* Drag Handle & Header */}
+              <div className="shrink-0 pt-2 pb-2.5 px-4 border-b border-slate-100">
+                <div className="w-9 h-1 rounded-full bg-slate-300 mx-auto mb-2.5" />
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-slate-900">
+                    <Eye className="w-4 h-4 text-emerald-600" />
+                    <h4 className="text-sm font-semibold">
+                      Viewed by {displayViewCount}
+                    </h4>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setViewersOpen(false)}
+                    aria-label="Close viewers list"
+                    className="p-1.5 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Viewers List */}
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-2 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+                {viewersLoading ? (
+                  <div className="py-10 flex items-center justify-center">
+                    <div className="w-5 h-5 border-2 border-slate-200 border-t-emerald-600 rounded-full animate-spin" />
+                  </div>
+                ) : viewers.length === 0 ? (
+                  <div className="py-10 text-center text-xs text-slate-500">
+                    No views yet. Members who view your story will appear here.
+                  </div>
+                ) : (
+                  <ul className="divide-y divide-slate-100">
+                    {viewers.map((viewer) => (
+                      <li
+                        key={viewer.id}
+                        className="py-2.5 px-1 flex items-center justify-between gap-3"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-9 h-9 rounded-full overflow-hidden bg-emerald-700 text-white text-xs font-bold flex items-center justify-center shrink-0">
+                            <ProtectedCommunityImage
+                              url={viewer.avatarUrl}
+                              alt={viewer.name}
+                              className="w-full h-full object-cover"
+                              fallback={<span>{(viewer.name || 'M').charAt(0).toUpperCase()}</span>}
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-[13.5px] font-semibold text-slate-900 truncate leading-tight">
+                              {viewer.name}
+                            </p>
+                            {viewer.role && (
+                              <p className="text-[10.5px] text-slate-500 uppercase tracking-wide mt-0.5">
+                                {viewer.role}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                        <span className="text-[11px] text-slate-400 shrink-0 whitespace-nowrap">
+                          {formatRelativeViewTime(viewer.viewedAt)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Bottom Direct Story Reply Bar */}
         {currentStory.status === 'APPROVED' && !currentStory.isMine && (
