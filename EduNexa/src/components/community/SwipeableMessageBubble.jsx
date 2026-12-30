@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Reply, Trash2, Clock, FileText, ImageOff, SmilePlus, Check, CheckCheck, Pin, Play, Pause, Mic, Copy, Edit2, Ban, BarChart2 } from 'lucide-react';
 import ProtectedCommunityImage, { useProtectedMediaUrl } from './ProtectedCommunityImage';
+import QuizTierAvatar from './QuizTierAvatar';
 
 const EDIT_WINDOW_MS = 15 * 60 * 1000;
 
@@ -557,22 +558,18 @@ export default function SwipeableMessageBubble({
         }}
         className={`flex items-start gap-1.5 max-w-[88%] md:max-w-[72%] ${isMine ? 'flex-row-reverse' : 'flex-row'}`}
       >
-        {/* Compact Circular Sender DP on first message of a sender's burst */}
+        {/* Compact Circular Sender DP with Daily Quiz Tier Glow Ring */}
         {!isMine &&
           (showSenderHeader ? (
-            <div
-              className={`mt-0.5 w-6 h-6 rounded-full overflow-hidden shrink-0 flex items-center justify-center text-white text-[10px] font-bold ${getAvatarBg(
-                message.sender?.id
-              )}`}
-              title={message.sender?.name || 'Member'}
-            >
-              <ProtectedCommunityImage
-                url={message.sender?.avatarUrl}
-                alt={message.sender?.name || 'Member'}
-                className="w-6 h-6 rounded-full object-cover"
-                fallback={<span>{(message.sender?.name || 'M').charAt(0).toUpperCase()}</span>}
-              />
-            </div>
+            <QuizTierAvatar
+              url={message.sender?.avatarUrl}
+              name={message.sender?.name || 'Member'}
+              size="xs"
+              dailyQuizScore={message.sender?.dailyQuizScore || 0}
+              dailyStreak={message.sender?.dailyStreak || 0}
+              bgClass={getAvatarBg(message.sender?.id)}
+              className="mt-0.5"
+            />
           ) : (
             <div className="w-6 shrink-0" aria-hidden="true" />
           ))}

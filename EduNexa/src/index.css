@@ -209,3 +209,18 @@ textarea {
 .animate-slide-up-sheet {
   animation: slideUpSheet 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+
+/* Daily Quiz Tier Glowing Gold Ring (4/4 today or Top Streak) */
+@keyframes quizGoldGlow {
+  0%, 100% {
+    box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.45), 0 0 10px 1px rgba(255, 215, 0, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 0 2px rgba(255, 215, 0, 0.75), 0 0 16px 3px rgba(245, 158, 11, 0.75);
+  }
+}
+
+.quiz-ring-gold {
+  background: linear-gradient(135deg, #FFD700 0%, #F59E0B 50%, #FDE047 100%);
+  animation: quizGoldGlow 2.4s ease-in-out infinite;
+}

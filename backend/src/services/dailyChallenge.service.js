@@ -1,0 +1,408 @@
+import prisma from '../config/prisma.js';
+
+const DAILY_QUIZ_SETS = [
+  {
+    title: 'STEM & Logic Sprint',
+    questions: [
+      {
+        id: 'q1',
+        question: 'Which planet in our solar system has the highest surface gravity?',
+        options: ['Saturn', 'Jupiter', 'Neptune', 'Earth'],
+        correctIndex: 1,
+      },
+      {
+        id: 'q2',
+        question: 'If 3x + 7 = 22, what is the value of 2x - 1?',
+        options: ['7', '9', '11', '13'],
+        correctIndex: 1,
+      },
+      {
+        id: 'q3',
+        question: 'Which organelle is primarily responsible for producing ATP in eukaryotic cells?',
+        options: ['Golgi apparatus', 'Ribosome', 'Mitochondrion', 'Lysosome'],
+        correctIndex: 2,
+      },
+      {
+        id: 'q4',
+        question: 'In binary, what decimal number does 10110 represent?',
+        options: ['20', '22', '24', '26'],
+        correctIndex: 1,
+      },
+    ],
+  },
+  {
+    title: 'Physics, Math & Computing',
+    questions: [
+      {
+        id: 'q1',
+        question: 'What is the SI unit of electrical resistance?',
+        options: ['Volt', 'Ampere', 'Ohm', 'Watt'],
+        correctIndex: 2,
+      },
+      {
+        id: 'q2',
+        question: 'What is the derivative of f(x) = 4x³ with respect to x?',
+        options: ['4x²', '12x²', '12x³', '8x²'],
+        correctIndex: 1,
+      },
+      {
+        id: 'q3',
+        question: 'Which data structure follows the Last-In, First-Out (LIFO) principle?',
+        options: ['Queue', 'Linked List', 'Stack', 'Hash Map'],
+        correctIndex: 2,
+      },
+      {
+        id: 'q4',
+        question: 'Light travels fastest through which of the following media?',
+        options: ['Water', 'Glass', 'Vacuum', 'Diamond'],
+        correctIndex: 2,
+      },
+    ],
+  },
+  {
+    title: 'Chemistry & Analytical Thinking',
+    questions: [
+      {
+        id: 'q1',
+        question: 'What is the chemical symbol for Potassium?',
+        options: ['P', 'Pt', 'K', 'Po'],
+        correctIndex: 2,
+      },
+      {
+        id: 'q2',
+        question: 'A triangle has angles 45° and 65°. What is the third angle?',
+        options: ['60°', '70°', '75°', '80°'],
+        correctIndex: 1,
+      },
+      {
+        id: 'q3',
+        question: 'What is the pH value of pure neutral water at 25°C?',
+        options: ['5', '6', '7', '8'],
+        correctIndex: 2,
+      },
+      {
+        id: 'q4',
+        question: 'Which gas makes up approximately 78% of Earth’s atmosphere?',
+        options: ['Oxygen', 'Carbon Dioxide', 'Argon', 'Nitrogen'],
+        correctIndex: 3,
+      },
+    ],
+  },
+];
+
+export function getTodayDateKey(date = new Date()) {
+  const y = date.getUTCFullYear();
+  const m = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(date.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getYesterdayDateKey() {
+  const d = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  return getTodayDateKey(d);
+}
+
+/**
+ * Batch lookup of today's Daily Quiz scores + streaks for a list of userIds inside an institute.
+ * Returns Map<userId, { dailyQuizScore: number, dailyStreak: number }>.
+ */
+export async function getDailyQuizScoreMap(instituteId, userIds = []) {
+  const result = new Map();
+  const cleanIds = Array.from(new Set(userIds.filter((id) => Number.isInteger(Number(id))).map(Number)));
+  if (!instituteId || cleanIds.length === 0) return result;
+
+  const todayKey = getTodayDateKey();
+  try {
+    const [users, challenge] = await Promise.all([
+      prisma.user.findMany({
+        where: { id: { in: cleanIds } },
+        select: { id: true, dailyStreak: true },
+      }),
+      prisma.dailyChallenge.findUnique({
+        where: { instituteId_dateKey: { instituteId, dateKey: todayKey } },
+        select: { id: true },
+      }),
+    ]);
+
+    for (const u of users) {
+      result.set(u.id, { dailyQuizScore: 0, dailyStreak: u.dailyStreak || 0 });
+    }
+
+    if (challenge) {
+      const attempts = await prisma.dailyChallengeAttempt.findMany({
+        where: {
+          instituteId,
+          challengeId: challenge.id,
+          userId: { in: cleanIds },
+        },
+        select: { userId: true, score: true },
+      });
+      for (const att of attempts) {
+        const entry = result.get(att.userId) || { dailyQuizScore: 0, dailyStreak: 0 };
+        entry.dailyQuizScore = att.score || 0;
+        result.set(att.userId, entry);
+      }
+    }
+  } catch (err) {
+    console.warn('[DailyChallenge] getDailyQuizScoreMap warning:', err.message);
+  }
+  return result;
+}
+
+/**
+ * Gets or auto-creates today's 4-question Daily Challenge for the institute.
+ */
+export async function getOrCreateTodayChallenge(instituteId) {
+  const dateKey = getTodayDateKey();
+  let challenge = await prisma.dailyChallenge.findUnique({
+    where: { instituteId_dateKey: { instituteId, dateKey } },
+  });
+
+  if (!challenge) {
+    const dayNum = Math.floor(Date.now() / (24 * 60 * 60 * 1000));
+    const chosen = DAILY_QUIZ_SETS[dayNum % DAILY_QUIZ_SETS.length];
+    try {
+      challenge = await prisma.dailyChallenge.create({
+        data: {
+          instituteId,
+          dateKey,
+          title: chosen.title,
+          questions: chosen.questions,
+        },
+      });
+    } catch {
+      // Handle race condition if two users open at the exact same millisecond
+      challenge = await prisma.dailyChallenge.findUnique({
+        where: { instituteId_dateKey: { instituteId, dateKey } },
+      });
+    }
+  }
+
+  return challenge;
+}
+
+/**
+ * Returns today's Daily Challenge payload + user's attempt state (hiding unanswered correctIndex).
+ */
+export async function getDailyChallengeForUser(instituteId, userId) {
+  const challenge = await getOrCreateTodayChallenge(instituteId);
+  const rawQuestions = Array.isArray(challenge.questions) ? challenge.questions : [];
+
+  const [attempt, userRow] = await Promise.all([
+    prisma.dailyChallengeAttempt.findUnique({
+      where: { challengeId_userId: { challengeId: challenge.id, userId } },
+    }),
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: { dailyStreak: true, lastQuizDate: true },
+    }),
+  ]);
+
+  const answersMap = attempt?.answers && typeof attempt.answers === 'object' ? attempt.answers : {};
+  const isCompleted = Boolean(attempt?.completedAt);
+
+  // Strip correctIndex for unanswered questions so answers cannot be inspected in DevTools
+  const safeQuestions = rawQuestions.map((q, idx) => {
+    const recorded = answersMap[String(idx)];
+    return {
+      id: q.id || `q${idx + 1}`,
+      question: q.question,
+      options: q.options || [],
+      ...(isCompleted || recorded ? { correctIndex: q.correctIndex } : {}),
+    };
+  });
+
+  // Determine next unanswered index
+  let nextQuestionIndex = 0;
+  for (let i = 0; i < rawQuestions.length; i += 1) {
+    if (!answersMap[String(i)]) {
+      nextQuestionIndex = i;
+      break;
+    }
+    nextQuestionIndex = i + 1;
+  }
+
+  return {
+    challenge: {
+      id: challenge.id,
+      dateKey: challenge.dateKey,
+      title: challenge.title,
+      totalQuestions: rawQuestions.length,
+      questions: safeQuestions,
+    },
+    attempt: attempt
+      ? {
+          id: attempt.id,
+          score: attempt.score,
+          totalQuestions: attempt.totalQuestions,
+          answers: answersMap,
+          disqualified: Boolean(attempt.disqualified),
+          disqualifiedCount: attempt.disqualifiedCount || 0,
+          completedAt: attempt.completedAt,
+          nextQuestionIndex: isCompleted ? rawQuestions.length : nextQuestionIndex,
+        }
+      : null,
+    dailyStreak: userRow?.dailyStreak || 0,
+  };
+}
+
+/**
+ * Records a single question answer, timeout, or anti-cheat disqualification immediately on the server
+ * so refreshing the page never allows retrying a locked or answered question.
+ */
+export async function recordDailyChallengeAttempt(instituteId, userId, challengeId, payload = {}) {
+  const cId = parseInt(challengeId, 10);
+  const challenge = await prisma.dailyChallenge.findFirst({
+    where: { id: cId, instituteId },
+  });
+  if (!challenge) {
+    const err = new Error('Daily challenge not found in your institute.');
+    err.status = 404;
+    throw err;
+  }
+
+  const rawQuestions = Array.isArray(challenge.questions) ? challenge.questions : [];
+  const totalQuestions = rawQuestions.length;
+  const qIdx = parseInt(payload.questionIndex, 10);
+
+  if (isNaN(qIdx) || qIdx < 0 || qIdx >= totalQuestions) {
+    const err = new Error('Invalid question index.');
+    err.status = 400;
+    throw err;
+  }
+
+  let attempt = await prisma.dailyChallengeAttempt.findUnique({
+    where: { challengeId_userId: { challengeId: challenge.id, userId } },
+  });
+
+  if (attempt?.completedAt) {
+    return {
+      alreadyCompleted: true,
+      attempt,
+      questionResult: null,
+    };
+  }
+
+  const answersMap =
+    attempt?.answers && typeof attempt.answers === 'object' ? { ...attempt.answers } : {};
+
+  // Do not allow overwriting an already answered or disqualified question
+  if (answersMap[String(qIdx)]) {
+    return {
+      alreadyRecorded: true,
+      attempt,
+      questionResult: answersMap[String(qIdx)],
+    };
+  }
+
+  const targetQ = rawQuestions[qIdx];
+  const isDisqualified = Boolean(payload.disqualified);
+  const isTimedOut = Boolean(payload.timedOut);
+  const selectedOpt =
+    payload.selectedOptionIndex !== undefined && payload.selectedOptionIndex !== null
+      ? parseInt(payload.selectedOptionIndex, 10)
+      : null;
+
+  let questionResult;
+  if (isDisqualified) {
+    questionResult = {
+      status: 'DISQUALIFIED',
+      selectedOptionIndex: null,
+      isCorrect: false,
+      correctIndex: targetQ.correctIndex,
+      recordedAt: new Date().toISOString(),
+    };
+  } else if (isTimedOut || selectedOpt === null || isNaN(selectedOpt)) {
+    questionResult = {
+      status: 'TIMEOUT',
+      selectedOptionIndex: null,
+      isCorrect: false,
+      correctIndex: targetQ.correctIndex,
+      recordedAt: new Date().toISOString(),
+    };
+  } else {
+    const isCorrect = selectedOpt === targetQ.correctIndex;
+    questionResult = {
+      status: 'ANSWERED',
+      selectedOptionIndex: selectedOpt,
+      isCorrect,
+      correctIndex: targetQ.correctIndex,
+      recordedAt: new Date().toISOString(),
+    };
+  }
+
+  answersMap[String(qIdx)] = questionResult;
+
+  const answeredKeys = Object.keys(answersMap);
+  const newScore = answeredKeys.reduce((sum, k) => sum + (answersMap[k]?.isCorrect ? 1 : 0), 0);
+  const newDisqCount = answeredKeys.reduce(
+    (sum, k) => sum + (answersMap[k]?.status === 'DISQUALIFIED' ? 1 : 0),
+    0
+  );
+  const allDone = answeredKeys.length >= totalQuestions || Boolean(payload.finish);
+  const completedAt = allDone ? new Date() : null;
+
+  const savedAttempt = await prisma.dailyChallengeAttempt.upsert({
+    where: { challengeId_userId: { challengeId: challenge.id, userId } },
+    create: {
+      instituteId,
+      challengeId: challenge.id,
+      userId,
+      score: newScore,
+      totalQuestions,
+      answers: answersMap,
+      disqualified: newDisqCount > 0,
+      disqualifiedCount: newDisqCount,
+      completedAt,
+    },
+    update: {
+      score: newScore,
+      answers: answersMap,
+      disqualified: newDisqCount > 0,
+      disqualifiedCount: newDisqCount,
+      completedAt,
+    },
+  });
+
+  // Update daily streak once all questions are completed
+  let dailyStreak = 0;
+  if (allDone) {
+    const userRow = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { dailyStreak: true, lastQuizDate: true },
+    });
+    const yesterdayKey = getYesterdayDateKey();
+    if (userRow?.lastQuizDate === challenge.dateKey) {
+      dailyStreak = userRow.dailyStreak || 0;
+    } else if (newScore >= 1) {
+      dailyStreak = userRow?.lastQuizDate === yesterdayKey ? (userRow.dailyStreak || 0) + 1 : 1;
+    } else {
+      dailyStreak = 0;
+    }
+    await prisma.user.update({
+      where: { id: userId },
+      data: { dailyStreak, lastQuizDate: challenge.dateKey },
+    });
+  } else {
+    const userRow = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { dailyStreak: true },
+    });
+    dailyStreak = userRow?.dailyStreak || 0;
+  }
+
+  return {
+    attempt: {
+      id: savedAttempt.id,
+      score: savedAttempt.score,
+      totalQuestions: savedAttempt.totalQuestions,
+      answers: answersMap,
+      disqualified: Boolean(savedAttempt.disqualified),
+      disqualifiedCount: savedAttempt.disqualifiedCount || 0,
+      completedAt: savedAttempt.completedAt,
+      nextQuestionIndex: allDone ? totalQuestions : qIdx + 1,
+    },
+    dailyStreak,
+    questionResult,
+  };
+}

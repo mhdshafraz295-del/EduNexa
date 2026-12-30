@@ -20,6 +20,11 @@ import {
   setGroupTyping,
   getGroupTypingUsers,
 } from '../services/chatPresence.service.js';
+import {
+  getDailyQuizScoreMap,
+  getDailyChallengeForUser,
+  recordDailyChallengeAttempt,
+} from '../services/dailyChallenge.service.js';
 
 function serializeGroupPoll(poll, currentUserId = null) {
   if (!poll) return null;
@@ -901,8 +906,17 @@ export async function getGroupMessages(req, res) {
     const ordered = pageRows.reverse();
     const nextCursor = hasMore && ordered.length > 0 ? ordered[0].id : null;
 
+    const senderIds = ordered.map((m) => m.senderId).filter(Boolean);
+    const quizScoreMap = await getDailyQuizScoreMap(instituteId, senderIds);
+
     const messages = ordered.map((m) => {
-      const sender = formatSender(m.sender);
+      const baseSender = formatSender(m.sender);
+      const qStats = quizScoreMap.get(baseSender.id) || { dailyQuizScore: 0, dailyStreak: 0 };
+      const sender = {
+        ...baseSender,
+        dailyQuizScore: qStats.dailyQuizScore,
+        dailyStreak: qStats.dailyStreak,
+      };
       const isDeleted = Boolean(m.isDeletedForAll);
       const isExpired =
         m.mediaExpired || (m.expiresAt && new Date(m.expiresAt).getTime() <= Date.now());
@@ -1573,14 +1587,45 @@ export async function listGroupMembers(req, res) {
       }
     }
 
-    const members = Array.from(memberMap.values()).sort((a, b) =>
-      String(a.name || '').localeCompare(String(b.name || ''))
-    );
+    const memberIds = Array.from(memberMap.keys());
+    const quizScoreMap = await getDailyQuizScoreMap(instituteId, memberIds);
+    const members = Array.from(memberMap.values())
+      .map((m) => {
+        const qStats = quizScoreMap.get(m.id) || { dailyQuizScore: 0, dailyStreak: 0 };
+        return { ...m, dailyQuizScore: qStats.dailyQuizScore, dailyStreak: qStats.dailyStreak };
+      })
+      .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
 
     res.json({ success: true, data: members });
   } catch (error) {
     console.error('[Community] listGroupMembers error:', error.message);
     res.status(500).json({ success: false, message: 'Failed to load group members.' });
+  }
+}
+
+export async function getDailyChallenge(req, res) {
+  try {
+    const instituteId = getStrictInstituteId(req);
+    if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
+    touchUserPresence(req.user.id);
+    const data = await getDailyChallengeForUser(instituteId, req.user.id);
+    res.json({ success: true, data });
+  } catch (error) {
+    console.error('[Community] getDailyChallenge error:', error.message);
+    res.status(error.status || 500).json({ success: false, message: error.message || 'Failed to load daily challenge.' });
+  }
+}
+
+export async function submitDailyChallengeAttempt(req, res) {
+  try {
+    const instituteId = getStrictInstituteId(req);
+    if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
+    touchUserPresence(req.user.id);
+    const data = await recordDailyChallengeAttempt(instituteId, req.user.id, req.params.id, req.body || {});
+    res.json({ success: true, data });
+  } catch (error) {
+    console.error('[Community] submitDailyChallengeAttempt error:', error.message);
+    res.status(error.status || 500).json({ success: false, message: error.message || 'Failed to record quiz attempt.' });
   }
 }
 
@@ -1736,12 +1781,20 @@ export async function listStories(req, res) {
 
     // Group stories by author (double-check exact UTC ms expiry so items never expire early or stay past expiry)
     const nowMs = Date.now();
+    const storyAuthorIds = stories.map((s) => s.userId).filter(Boolean);
+    const storyQuizMap = await getDailyQuizScoreMap(instituteId, storyAuthorIds);
     const authorMap = new Map();
     for (const s of stories) {
       if (s.status === 'APPROVED' && s.expiresAt && new Date(s.expiresAt).getTime() <= nowMs) {
         continue;
       }
-      const author = formatSender(s.user);
+      const baseAuthor = formatSender(s.user);
+      const qStats = storyQuizMap.get(baseAuthor.id) || { dailyQuizScore: 0, dailyStreak: 0 };
+      const author = {
+        ...baseAuthor,
+        dailyQuizScore: qStats.dailyQuizScore,
+        dailyStreak: qStats.dailyStreak,
+      };
       const viewedByMe = s.views.some((v) => v.viewerId === userId);
       const item = {
         id: s.id,

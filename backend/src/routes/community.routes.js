@@ -35,6 +35,8 @@ import {
   listPendingApprovals,
   reviewGroupMessage,
   reviewStory,
+  getDailyChallenge,
+  submitDailyChallengeAttempt,
   uploadMyAvatar,
   streamCommunityMedia,
 } from '../controllers/community.controller.js';
@@ -78,6 +80,8 @@ communityRouter.use(authenticate, tenantMiddleware);
 communityRouter.get('/approvals', listPendingApprovals);
 communityRouter.patch('/approvals/messages/:id', reviewGroupMessage);
 communityRouter.patch('/approvals/stories/:id', reviewStory);
+communityRouter.get('/daily-challenge', getDailyChallenge);
+communityRouter.post('/daily-challenge/:id/attempt', submitDailyChallengeAttempt);
 communityRouter.get('/media/:category/:instituteId/:filename', streamCommunityMedia);
 
 // 4. /api/users (Permanent Circular User DP)

@@ -433,6 +433,8 @@ model Institute {
   communityGroupMessages      GroupMessage[]
   communityMessageReactions   GroupMessageReaction[]
   communityGroupPolls         GroupPoll[]
+  communityDailyChallenges    DailyChallenge[]
+  communityDailyAttempts      DailyChallengeAttempt[]
   communityStories            Story[]
   communityStoryViews         StoryView[]
 
@@ -447,6 +449,8 @@ model User {
   role          Role
   isActive      Boolean        @default(true)
   lastSeenAt    DateTime?
+  dailyStreak   Int            @default(0)
+  lastQuizDate  String?        @db.VarChar(16)
   avatarUrl     String?        @db.LongText
   instituteId   Int?
   institute     Institute?     @relation(fields: [instituteId], references: [id], onDelete: Cascade)
@@ -495,6 +499,7 @@ model User {
   reviewedCommunityMessages    GroupMessage[]                @relation("CommunityMessageReviewer")
   communityMessageReactions    GroupMessageReaction[]        @relation("CommunityMessageReactor")
   communityPollVotes           GroupPollVote[]               @relation("CommunityPollVoter")
+  dailyChallengeAttempts       DailyChallengeAttempt[]       @relation("UserDailyChallengeAttempts")
   communityStories             Story[]                       @relation("CommunityStoryAuthor")
   reviewedCommunityStories     Story[]                       @relation("CommunityStoryReviewer")
   communityStoryViews          StoryView[]                   @relation("CommunityStoryViewer")
@@ -2760,6 +2765,46 @@ model GroupPollVote {
   @@index([optionId])
   @@index([userId])
   @@map("communitygrouppollvote")
+}
+
+model DailyChallenge {
+  id          Int                     @id @default(autoincrement())
+  instituteId Int
+  institute   Institute               @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+  dateKey     String                  @db.VarChar(16)
+  title       String                  @db.VarChar(160)
+  questions   Json
+  createdById Int?
+  createdAt   DateTime                @default(now())
+
+  attempts    DailyChallengeAttempt[]
+
+  @@unique([instituteId, dateKey])
+  @@index([instituteId])
+  @@map("communitydailychallenge")
+}
+
+model DailyChallengeAttempt {
+  id                Int            @id @default(autoincrement())
+  instituteId       Int
+  institute         Institute      @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+  challengeId       Int
+  challenge         DailyChallenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  userId            Int
+  user              User           @relation("UserDailyChallengeAttempts", fields: [userId], references: [id], onDelete: Cascade)
+  score             Int            @default(0)
+  totalQuestions    Int            @default(4)
+  answers           Json?
+  disqualified      Boolean        @default(false)
+  disqualifiedCount Int            @default(0)
+  completedAt       DateTime?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  @@unique([challengeId, userId])
+  @@index([instituteId])
+  @@index([userId])
+  @@map("communitydailychallengeattempt")
 }
 
 model Story {

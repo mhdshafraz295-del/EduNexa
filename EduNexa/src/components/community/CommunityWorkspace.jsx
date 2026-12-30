@@ -27,10 +27,13 @@ import {
   Pin,
   Mic,
   BarChart2,
+  Flame,
 } from 'lucide-react';
 import { apiRequest, downloadAuthenticatedFile } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import ProtectedCommunityImage from './ProtectedCommunityImage';
+import QuizTierAvatar from './QuizTierAvatar';
+import DailyQuizModal from './DailyQuizModal';
 import CircularAvatarCropModal from './CircularAvatarCropModal';
 import StoryViewerModal from './StoryViewerModal';
 import SwipeableMessageBubble from './SwipeableMessageBubble';
@@ -118,6 +121,24 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
   const [pollOptions, setPollOptions] = useState(['', '']);
   const [pollAllowMultiple, setPollAllowMultiple] = useState(false);
   const [pollSubmitting, setPollSubmitting] = useState(false);
+
+  // Daily Quiz + Streak Challenge State
+  const [dailyQuizOpen, setDailyQuizOpen] = useState(false);
+  const [myQuizStats, setMyQuizStats] = useState({ score: 0, streak: 0, completed: false });
+
+  useEffect(() => {
+    apiRequest('/community/daily-challenge')
+      .then((res) => {
+        if (res?.success && res.data) {
+          setMyQuizStats({
+            score: res.data.attempt?.score || 0,
+            streak: res.data.dailyStreak || 0,
+            completed: Boolean(res.data.attempt?.completedAt),
+          });
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (!moderationMenuOpen) return;
@@ -1562,6 +1583,18 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
             <span>Groups</span>
           </button>
 
+          <button
+            type="button"
+            onClick={() => setDailyQuizOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0B1120] hover:bg-slate-800 text-[#FFD978] transition-all cursor-pointer shadow-2xs"
+          >
+            <Flame className="w-3.5 h-3.5 text-[#F5B841]" />
+            <span>Daily Quiz</span>
+            <span className="px-1.5 py-0.5 rounded-full bg-white/15 text-[10px] font-bold text-white leading-none">
+              {myQuizStats.completed ? `${myQuizStats.score}/4` : myQuizStats.streak > 0 ? `${myQuizStats.streak}d` : 'Play'}
+            </span>
+          </button>
+
           {isModerator && approvals.totalPending > 0 && (
             <button
               type="button"
@@ -1803,35 +1836,51 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
                   </span>
                 </button>
 
-                {/* Active Story Avatars */}
-                {storyGroups.map((sg, idx) => (
-                  <button
-                    key={sg.user.id}
-                    type="button"
-                    onClick={() => setViewerAuthorIdx(idx)}
-                    className="flex flex-col items-center gap-1.5 shrink-0 w-16 cursor-pointer group"
-                  >
-                    <div
-                      className={`w-14 h-14 rounded-full overflow-hidden bg-emerald-700 text-white font-bold text-sm flex items-center justify-center shrink-0 transition-transform group-active:scale-95 ${
-                        sg.hasUnviewed
-                          ? 'ring-2 ring-emerald-500 ring-offset-2'
-                          : sg.hasPending
-                          ? 'ring-2 ring-amber-400 ring-offset-2'
-                          : 'ring-1 ring-slate-300 ring-offset-2'
-                      }`}
+                {/* Active Story Avatars (with Daily Quiz Tier Glow Rings) */}
+                {storyGroups.map((sg, idx) => {
+                  const hasQuizTier =
+                    (sg.user?.dailyQuizScore || 0) > 0 || (sg.user?.dailyStreak || 0) >= 7;
+                  return (
+                    <button
+                      key={sg.user.id}
+                      type="button"
+                      onClick={() => setViewerAuthorIdx(idx)}
+                      className="flex flex-col items-center gap-1.5 shrink-0 w-16 cursor-pointer group"
                     >
-                      <ProtectedCommunityImage
-                        url={sg.user.avatarUrl}
-                        alt={sg.user.name}
-                        className="w-14 h-14 rounded-full object-cover"
-                        fallback={<span>{(sg.user.name || 'M').charAt(0).toUpperCase()}</span>}
-                      />
-                    </div>
-                    <span className="text-[11px] font-medium text-slate-700 truncate w-full text-center leading-tight">
-                      {sg.isMine ? 'Your Story' : sg.user.name.split(' ')[0]}
-                    </span>
-                  </button>
-                ))}
+                      {hasQuizTier ? (
+                        <QuizTierAvatar
+                          url={sg.user.avatarUrl}
+                          name={sg.user.name}
+                          size="lg"
+                          dailyQuizScore={sg.user.dailyQuizScore || 0}
+                          dailyStreak={sg.user.dailyStreak || 0}
+                          bgClass="bg-emerald-700"
+                          className="transition-transform group-active:scale-95"
+                        />
+                      ) : (
+                        <div
+                          className={`w-14 h-14 rounded-full overflow-hidden bg-emerald-700 text-white font-bold text-sm flex items-center justify-center shrink-0 transition-transform group-active:scale-95 ${
+                            sg.hasUnviewed
+                              ? 'ring-2 ring-emerald-500 ring-offset-2'
+                              : sg.hasPending
+                              ? 'ring-2 ring-amber-400 ring-offset-2'
+                              : 'ring-1 ring-slate-300 ring-offset-2'
+                          }`}
+                        >
+                          <ProtectedCommunityImage
+                            url={sg.user.avatarUrl}
+                            alt={sg.user.name}
+                            className="w-14 h-14 rounded-full object-cover"
+                            fallback={<span>{(sg.user.name || 'M').charAt(0).toUpperCase()}</span>}
+                          />
+                        </div>
+                      )}
+                      <span className="text-[11px] font-medium text-slate-700 truncate w-full text-center leading-tight">
+                        {sg.isMine ? 'Your Story' : sg.user.name.split(' ')[0]}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -2436,14 +2485,14 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
                                 }`}
                               >
                                 <div className="flex items-center gap-2 min-w-0">
-                                  <div className="w-7 h-7 rounded-full overflow-hidden bg-emerald-700 text-white text-[11px] font-bold flex items-center justify-center shrink-0">
-                                    <ProtectedCommunityImage
-                                      url={member.avatarUrl}
-                                      alt={member.name}
-                                      className="w-7 h-7 rounded-full object-cover"
-                                      fallback={<span>{(member.name || 'M').charAt(0).toUpperCase()}</span>}
-                                    />
-                                  </div>
+                                  <QuizTierAvatar
+                                    url={member.avatarUrl}
+                                    name={member.name}
+                                    size="sm"
+                                    dailyQuizScore={member.dailyQuizScore || 0}
+                                    dailyStreak={member.dailyStreak || 0}
+                                    bgClass="bg-emerald-700"
+                                  />
                                   <span className="text-xs font-semibold text-slate-900 truncate">
                                     {member.name}
                                   </span>
@@ -2836,6 +2885,22 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
           </div>
         </div>
       )}
+
+      {/* Daily Quiz + Streak Challenge Modal (Anti-Cheat Focus Mode) */}
+      <DailyQuizModal
+        open={dailyQuizOpen}
+        userAvatarUrl={myAvatarUrl || user?.avatarUrl}
+        userName={user?.name || user?.username || 'You'}
+        onClose={() => setDailyQuizOpen(false)}
+        onCompleted={({ score, dailyStreak }) => {
+          setMyQuizStats({ score, streak: dailyStreak, completed: true });
+          fetchStories();
+          if (selectedGroupId) {
+            fetchMessages(selectedGroupId, true);
+            fetchGroupMembers(selectedGroupId);
+          }
+        }}
+      />
 
       {/* Quick Create Group Poll Modal */}
       {pollModalOpen && (
