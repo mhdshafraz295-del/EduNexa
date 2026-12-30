@@ -56,22 +56,34 @@ function PdfPageCanvas({ pdfDoc, pageNumber, containerWidth, zoom, watermarkText
         const availableWidth = Math.max(260, (containerWidth || 720) - 16);
         const fitScale = Math.min(availableWidth / unscaledViewport.width, 1.6);
         const effectiveScale = Math.max(0.5, fitScale * zoom);
-        const viewport = page.getViewport({ scale: effectiveScale });
+        const displayViewport = page.getViewport({ scale: effectiveScale });
 
         const canvas = canvasRef.current;
         if (!canvas || cancelled) return;
 
-        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-        canvas.width = Math.floor(viewport.width * dpr);
-        canvas.height = Math.floor(viewport.height * dpr);
-        canvas.style.width = `${Math.floor(viewport.width)}px`;
-        canvas.style.height = `${Math.floor(viewport.height)}px`;
+        // Minimum 2x supersampling (capped at 3x) for razor-sharp text on high-DPI mobile & desktop screens
+        const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 2), 3);
+        const displayWidth = Math.floor(displayViewport.width);
+        const displayHeight = Math.floor(displayViewport.height);
 
-        const ctx = canvas.getContext('2d');
+        canvas.width = Math.floor(displayViewport.width * dpr);
+        canvas.height = Math.floor(displayViewport.height * dpr);
+        canvas.style.width = zoom > 1 ? `${displayWidth}px` : '100%';
+        canvas.style.height = 'auto';
+        canvas.style.maxWidth = `${displayWidth}px`;
+        canvas.style.aspectRatio = `${displayWidth} / ${displayHeight}`;
+
+        const ctx = canvas.getContext('2d', { alpha: false });
         if (!ctx) return;
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-        renderTask = page.render({ canvasContext: ctx, viewport });
+        renderTask = page.render({
+          canvasContext: ctx,
+          viewport: displayViewport,
+          transform: [dpr, 0, 0, dpr, 0, 0],
+        });
         await renderTask.promise;
       } catch (err) {
         if (!cancelled && err?.name !== 'RenderingCancelledException') {
