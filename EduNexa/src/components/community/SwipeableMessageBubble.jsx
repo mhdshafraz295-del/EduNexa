@@ -728,8 +728,13 @@ export default function SwipeableMessageBubble({
                       <button
                         key={opt.id}
                         type="button"
-                        onClick={() => onVotePoll && onVotePoll(message.poll.id, opt.id)}
-                        className={`w-full text-left rounded-lg border px-2.5 py-1.5 transition-all cursor-pointer relative overflow-hidden ${
+                        onTouchStart={(e) => e.stopPropagation()}
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onVotePoll && onVotePoll(message.poll.id, opt.id);
+                        }}
+                        className={`w-full text-left rounded-lg border px-2.5 py-1.5 transition-all active:scale-[0.985] cursor-pointer relative overflow-hidden ${
                           opt.hasVoted
                             ? 'border-emerald-500/60 bg-emerald-500/[0.08]'
                             : 'border-black/10 bg-black/[0.025] hover:bg-black/[0.05]'
@@ -737,7 +742,7 @@ export default function SwipeableMessageBubble({
                       >
                         {/* Live animated emerald percentage fill bar */}
                         <div
-                          className={`absolute inset-y-0 left-0 transition-[width] duration-300 ease-out pointer-events-none ${
+                          className={`absolute inset-y-0 left-0 transition-[width] duration-150 ease-out pointer-events-none ${
                             opt.hasVoted ? 'bg-emerald-500/20' : 'bg-emerald-500/10'
                           }`}
                           style={{ width: `${pct}%` }}

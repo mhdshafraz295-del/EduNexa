@@ -109,6 +109,10 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
   // Live Typing Indicator & Quick Group Polls State
   const [typingUsers, setTypingUsers] = useState([]);
   const lastTypingPingRef = useRef(0);
+  const inFlightPollVotesRef = useRef(new Map()); // pollId -> { seq }
+  const pollVoteLockUntilRef = useRef(new Map()); // pollId -> timestampMs (blocks stale silent polls)
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
   const [pollModalOpen, setPollModalOpen] = useState(false);
   const [pollQuestion, setPollQuestion] = useState('');
   const [pollOptions, setPollOptions] = useState(['', '']);
@@ -461,6 +465,7 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
 
   const fetchMessages = useCallback(async (groupId, silent = false) => {
     if (!groupId) return;
+    const fetchStartedAt = Date.now();
     if (!silent) setMessagesLoading(true);
     try {
       const res = await apiRequest(`/groups/${groupId}/messages?limit=40`);
@@ -478,12 +483,27 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
             firstMessageId: res.data.firstUnreadMessageId || null,
           });
         } else {
-          // Smoothly merge latest messages without flickering or discarding older scrolled-up messages
+          // Smoothly merge latest messages without flickering, discarding older messages, or overwriting in-flight optimistic poll votes
           setMessages((prev) => {
-            const incomingIds = new Set(incoming.map((m) => m.id));
-            const olderKept = prev.filter((m) => !m.isOptimistic && !incomingIds.has(m.id) && incoming.length > 0 && m.id < incoming[0].id);
+            const prevById = new Map(prev.map((m) => [m.id, m]));
+            const reconciledIncoming = incoming.map((m) => {
+              if (!m.poll?.id) return m;
+              const prevMatch = prevById.get(m.id);
+              if (!prevMatch?.poll) return m;
+              const isInFlight = inFlightPollVotesRef.current.has(m.poll.id);
+              const lockedUntil = pollVoteLockUntilRef.current.get(m.poll.id) || 0;
+              if (isInFlight || fetchStartedAt < lockedUntil) {
+                return { ...m, poll: prevMatch.poll };
+              }
+              return m;
+            });
+
+            const incomingIds = new Set(reconciledIncoming.map((m) => m.id));
+            const olderKept = prev.filter(
+              (m) => !m.isOptimistic && !incomingIds.has(m.id) && reconciledIncoming.length > 0 && m.id < reconciledIncoming[0].id
+            );
             const pendingOptimistic = prev.filter((m) => m.isOptimistic);
-            const merged = [...olderKept, ...incoming, ...pendingOptimistic];
+            const merged = [...olderKept, ...reconciledIncoming, ...pendingOptimistic];
             if (
               merged.length === prev.length &&
               merged.every(
@@ -957,19 +977,31 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
   const handleVotePoll = async (pollId, optionId) => {
     if (!selectedGroupId || !pollId || !optionId) return;
 
-    // Capture previous poll state for clean rollback on error
-    let previousPoll = null;
+    const targetPollId = Number(pollId);
+    const targetOptionId = Number(optionId);
+
+    // Track per-poll sequence & lock stale silent fetches started before this click
+    const prevSeq = inFlightPollVotesRef.current.get(targetPollId)?.seq || 0;
+    const mySeq = prevSeq + 1;
+    inFlightPollVotesRef.current.set(targetPollId, { seq: mySeq });
+    pollVoteLockUntilRef.current.set(targetPollId, Date.now() + 5000);
+
+    // Synchronously snapshot previous poll state from ref for clean rollback
+    const snapshotMsg = messagesRef.current.find((m) => Number(m.poll?.id) === targetPollId);
+    const previousPoll = snapshotMsg?.poll || null;
+
+    // 0ms synchronous optimistic update BEFORE network request
     setMessages((prev) =>
       prev.map((m) => {
-        if (m.poll?.id !== pollId) return m;
-        previousPoll = m.poll;
+        if (Number(m.poll?.id) !== targetPollId) return m;
         const currentPoll = m.poll;
-        const clickedOpt = (currentPoll.options || []).find((o) => o.id === optionId);
+        const clickedOpt = (currentPoll.options || []).find((o) => Number(o.id) === targetOptionId);
         if (!clickedOpt) return m;
 
         const nextOptions = (currentPoll.options || []).map((opt) => {
+          const isClicked = Number(opt.id) === targetOptionId;
           if (currentPoll.allowMultiple) {
-            if (opt.id !== optionId) return opt;
+            if (!isClicked) return opt;
             const nextVoted = !opt.hasVoted;
             return {
               ...opt,
@@ -977,8 +1009,7 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
               voteCount: Math.max(0, (opt.voteCount || 0) + (nextVoted ? 1 : -1)),
             };
           } else {
-            // Single choice: toggle clicked option and uncheck any previously voted option
-            if (opt.id === optionId) {
+            if (isClicked) {
               const nextVoted = !opt.hasVoted;
               return {
                 ...opt,
@@ -1013,14 +1044,19 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
     );
 
     try {
-      const res = await apiRequest(`/groups/${selectedGroupId}/polls/${pollId}/vote`, {
+      const res = await apiRequest(`/groups/${selectedGroupId}/polls/${targetPollId}/vote`, {
         method: 'POST',
-        body: JSON.stringify({ optionId }),
+        body: JSON.stringify({ optionId: targetOptionId }),
       });
+      // Ignore stale responses if the user clicked again while this request was in flight
+      if (inFlightPollVotesRef.current.get(targetPollId)?.seq !== mySeq) return;
+
       if (res.success && res.data?.poll) {
+        inFlightPollVotesRef.current.delete(targetPollId);
+        pollVoteLockUntilRef.current.set(targetPollId, Date.now());
         setMessages((prev) =>
           prev.map((m) =>
-            m.id === res.data.messageId || m.poll?.id === pollId
+            m.id === res.data.messageId || Number(m.poll?.id) === targetPollId
               ? { ...m, poll: res.data.poll }
               : m
           )
@@ -1029,10 +1065,12 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
         throw new Error(res.message || 'Vote failed.');
       }
     } catch {
-      // Revert cleanly to previous poll state and show subtle error toast
+      if (inFlightPollVotesRef.current.get(targetPollId)?.seq !== mySeq) return;
+      inFlightPollVotesRef.current.delete(targetPollId);
+      pollVoteLockUntilRef.current.delete(targetPollId);
       if (previousPoll) {
         setMessages((prev) =>
-          prev.map((m) => (m.poll?.id === pollId ? { ...m, poll: previousPoll } : m))
+          prev.map((m) => (Number(m.poll?.id) === targetPollId ? { ...m, poll: previousPoll } : m))
         );
       }
       setToast('Could not save vote. Please try again.');
