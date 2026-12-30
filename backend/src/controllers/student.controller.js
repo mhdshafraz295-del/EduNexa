@@ -407,23 +407,34 @@ export const updateStudent = async (req, res) => {
       },
     });
 
-    // Synchronize StudentSubject relationships if subject selection was submitted
+    // Synchronize StudentSubject relationships inside a Prisma $transaction (full sync: removes unticked, adds ticked)
     if (isSubjectSelectionProvided) {
-      // Remove existing student subject links for this student
-      await prisma.studentSubject.deleteMany({
-        where: { studentId: id, instituteId: req.instituteId },
-      });
-
-      // Add newly selected student subject links
-      if (numericSubjectIds.length > 0) {
-        await prisma.studentSubject.createMany({
-          data: numericSubjectIds.map((sid) => ({
-            instituteId: req.instituteId,
+      const uniqueSubjectIds = Array.from(new Set(numericSubjectIds));
+      await prisma.$transaction(async (tx) => {
+        await tx.studentSubject.deleteMany({
+          where: {
             studentId: id,
-            subjectId: sid,
-          })),
+            instituteId: req.instituteId,
+            ...(uniqueSubjectIds.length > 0 ? { subjectId: { notIn: uniqueSubjectIds } } : {}),
+          },
         });
-      }
+
+        for (const sid of uniqueSubjectIds) {
+          const exists = await tx.studentSubject.findFirst({
+            where: { instituteId: req.instituteId, studentId: id, subjectId: sid },
+            select: { id: true },
+          });
+          if (!exists) {
+            await tx.studentSubject.create({
+              data: {
+                instituteId: req.instituteId,
+                studentId: id,
+                subjectId: sid,
+              },
+            });
+          }
+        }
+      });
     }
 
     const updatedStudent = await prisma.student.findUnique({
@@ -1280,6 +1291,90 @@ export const deleteStudentPermanently = async (req, res) => {
     return res.status(200).json({
       success: true,
       message: `Permanently deleted ${existing.name || 'student'} and associated records.`,
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// =========================================================================
+// INDIVIDUAL STUDENT SUBJECTS FULL-SYNC (Strictly ADMIN + instituteId)
+// =========================================================================
+
+export const syncStudentSubjects = async (req, res) => {
+  try {
+    const instituteId = req.user?.instituteId || req.instituteId;
+    const studentId = parseInt(req.params.id, 10);
+    const { subjectIds } = req.body || {};
+
+    if (!instituteId || isNaN(studentId)) {
+      return res.status(400).json({ success: false, message: 'Invalid student ID.' });
+    }
+    if (!Array.isArray(subjectIds)) {
+      return res.status(400).json({ success: false, message: 'subjectIds array is required.' });
+    }
+
+    const student = await prisma.student.findFirst({
+      where: { id: studentId, instituteId },
+      select: { id: true, name: true },
+    });
+    if (!student) {
+      return res.status(404).json({ success: false, message: 'Student not found in your institute.' });
+    }
+
+    const normalizedIds = Array.from(
+      new Set(subjectIds.map((v) => parseInt(v, 10)).filter((v) => !isNaN(v)))
+    );
+
+    if (normalizedIds.length > 0) {
+      const validSubjects = await prisma.subject.findMany({
+        where: { id: { in: normalizedIds }, instituteId },
+        select: { id: true },
+      });
+      if (validSubjects.length !== normalizedIds.length) {
+        return res.status(404).json({
+          success: false,
+          message: 'One or more subjects do not belong to your institute.',
+        });
+      }
+    }
+
+    const synced = await prisma.$transaction(async (tx) => {
+      await tx.studentSubject.deleteMany({
+        where: {
+          studentId,
+          instituteId,
+          ...(normalizedIds.length > 0 ? { subjectId: { notIn: normalizedIds } } : {}),
+        },
+      });
+
+      for (const sid of normalizedIds) {
+        const exists = await tx.studentSubject.findFirst({
+          where: { instituteId, studentId, subjectId: sid },
+          select: { id: true },
+        });
+        if (!exists) {
+          await tx.studentSubject.create({
+            data: { instituteId, studentId, subjectId: sid },
+          });
+        }
+      }
+
+      await tx.student.update({
+        where: { id: studentId },
+        data: { subjectsConfigured: true },
+      });
+
+      return tx.studentSubject.findMany({
+        where: { studentId, instituteId },
+        include: { subject: true },
+      });
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: `Updated individual subjects for ${student.name || 'student'}.`,
+      data: synced,
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });

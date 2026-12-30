@@ -1,8 +1,21 @@
 import React, { useState, useEffect } from 'react';
 import { apiRequest } from '../../../services/api';
-import { GraduationCap, Plus, Search, CheckSquare, Square, AlertCircle, CheckCircle2, UserCheck, Filter } from 'lucide-react';
+import {
+  GraduationCap,
+  Plus,
+  Search,
+  CheckSquare,
+  Square,
+  AlertCircle,
+  CheckCircle2,
+  UserCheck,
+  Filter,
+  BookOpen,
+  Check,
+  X,
+} from 'lucide-react';
 
-export default function StudentEnrollmentTab({ years, classes }) {
+export default function StudentEnrollmentTab({ years, classes, subjects = [] }) {
   const [enrollments, setEnrollments] = useState([]);
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -18,6 +31,78 @@ export default function StudentEnrollmentTab({ years, classes }) {
   const [submittingBulk, setSubmittingBulk] = useState(false);
   const [error, setError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
+
+  // Individual Student Custom Subjects Modal State
+  const [subjectModalStudent, setSubjectModalStudent] = useState(null);
+  const [studentSubjectIds, setStudentSubjectIds] = useState([]);
+  const [availableClassSubjects, setAvailableClassSubjects] = useState([]);
+  const [loadingStudentSubjects, setLoadingStudentSubjects] = useState(false);
+  const [savingStudentSubjects, setSavingStudentSubjects] = useState(false);
+  const [studentSubjectsError, setStudentSubjectsError] = useState('');
+
+  const openStudentSubjectsModal = async (enr) => {
+    const student = enr.student;
+    if (!student?.id) return;
+    setSubjectModalStudent({ ...student, enrolledClass: enr.class });
+    setStudentSubjectsError('');
+    setLoadingStudentSubjects(true);
+    try {
+      const [stDetailRes, clsSubRes] = await Promise.all([
+        apiRequest(`/students/${student.id}`),
+        enr.class?.id
+          ? apiRequest(`/academic/classes/${enr.class.id}/subjects`).catch(() => ({ success: false }))
+          : Promise.resolve({ success: false }),
+      ]);
+
+      const classSubs =
+        clsSubRes.success && Array.isArray(clsSubRes.data) && clsSubRes.data.length > 0
+          ? clsSubRes.data.map((cs) => cs.subject).filter(Boolean)
+          : subjects;
+      setAvailableClassSubjects(classSubs);
+
+      if (stDetailRes.success && stDetailRes.data) {
+        const currentIds = (stDetailRes.data.studentSubjects || []).map((ss) => Number(ss.subjectId));
+        setStudentSubjectIds(currentIds);
+      } else {
+        setStudentSubjectIds([]);
+      }
+    } catch (err) {
+      setStudentSubjectsError(err.message || 'Failed to load student subjects.');
+    } finally {
+      setLoadingStudentSubjects(false);
+    }
+  };
+
+  const toggleIndividualSubject = (subId) => {
+    const numId = Number(subId);
+    setStudentSubjectIds((prev) =>
+      prev.includes(numId) ? prev.filter((id) => id !== numId) : [...prev, numId]
+    );
+  };
+
+  const handleSaveStudentSubjects = async () => {
+    if (!subjectModalStudent?.id) return;
+    try {
+      setSavingStudentSubjects(true);
+      setStudentSubjectsError('');
+      const res = await apiRequest(`/students/${subjectModalStudent.id}/subjects`, {
+        method: 'PUT',
+        body: JSON.stringify({ subjectIds: studentSubjectIds }),
+      });
+      if (res.success) {
+        if (Array.isArray(res.data)) {
+          setStudentSubjectIds(res.data.map((ss) => Number(ss.subjectId)));
+        }
+        setSuccessMessage(res.message || 'Updated student individual subjects.');
+        setSubjectModalStudent(null);
+        fetchEnrollments(selectedYearId, selectedClassId);
+      }
+    } catch (err) {
+      setStudentSubjectsError(err.message || 'Failed to save student subjects.');
+    } finally {
+      setSavingStudentSubjects(false);
+    }
+  };
 
   const fetchEnrollments = async (yearId = selectedYearId, classId = selectedClassId) => {
     try {
@@ -222,6 +307,7 @@ export default function StudentEnrollmentTab({ years, classes }) {
                   <th className="px-6 py-3.5">Enrolled Class</th>
                   <th className="px-6 py-3.5">Date</th>
                   <th className="px-6 py-3.5">Status</th>
+                  <th className="px-6 py-3.5 text-right">Subjects</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -240,24 +326,34 @@ export default function StudentEnrollmentTab({ years, classes }) {
                         </div>
                       </div>
                     </td>
-                    <td className="px-6 py-3.5 font-mono text-slate-600 font-bold">
-                      {enr.student?.admissionNumber || 'N/A'}
+                    <td className="px-6 py-3.5 font-mono text-slate-600 font-bold whitespace-nowrap">
+                      {enr.student?.studentId || enr.student?.admissionNumber || 'N/A'}
                     </td>
-                    <td className="px-6 py-3.5 font-semibold text-slate-800">
+                    <td className="px-6 py-3.5 font-semibold text-slate-800 whitespace-nowrap">
                       {enr.academicYear?.name || 'Current'}
                     </td>
-                    <td className="px-6 py-3.5">
+                    <td className="px-6 py-3.5 whitespace-nowrap">
                       <span className="font-bold text-slate-900 bg-slate-100 px-2.5 py-1 rounded-lg">
                         {enr.class?.name} {enr.class?.section ? `(${enr.class?.section})` : ''}
                       </span>
                     </td>
-                    <td className="px-6 py-3.5 text-slate-500">
+                    <td className="px-6 py-3.5 text-slate-500 whitespace-nowrap">
                       {new Date(enr.enrollmentDate).toLocaleDateString()}
                     </td>
-                    <td className="px-6 py-3.5">
+                    <td className="px-6 py-3.5 whitespace-nowrap">
                       <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                         {enr.status}
                       </span>
+                    </td>
+                    <td className="px-6 py-3.5 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => openStudentSubjectsModal(enr)}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-bold text-[11px] cursor-pointer"
+                      >
+                        <BookOpen className="w-3.5 h-3.5" />
+                        <span>Manage Subjects</span>
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -266,6 +362,126 @@ export default function StudentEnrollmentTab({ years, classes }) {
           </div>
         )}
       </div>
+
+      {/* Individual Student Subjects Modal (Full Sync) */}
+      {subjectModalStudent && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 overflow-hidden">
+          <div className="relative w-full max-w-lg max-h-[90vh] flex flex-col bg-white rounded-xl border border-slate-200 shadow-lg overflow-hidden">
+            <div className="shrink-0 px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-white">
+              <div className="min-w-0">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Individual Subject Enrollment
+                </span>
+                <h3 className="text-base font-bold text-slate-900 truncate">
+                  {subjectModalStudent.name || `${subjectModalStudent.firstName || ''} ${subjectModalStudent.lastName || ''}`}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSubjectModalStudent(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 space-y-4">
+              {studentSubjectsError && (
+                <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 font-semibold">
+                  {studentSubjectsError}
+                </div>
+              )}
+
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs text-slate-500">
+                  Tick or untick subjects specifically for this student.
+                </p>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setStudentSubjectIds(availableClassSubjects.map((s) => Number(s.id)))}
+                    className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold"
+                  >
+                    Select All
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStudentSubjectIds([])}
+                    className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-bold"
+                  >
+                    Clear All
+                  </button>
+                </div>
+              </div>
+
+              {loadingStudentSubjects ? (
+                <div className="py-8 flex justify-center">
+                  <div className="w-6 h-6 border-3 border-slate-900 border-t-[#FFD978] rounded-full animate-spin" />
+                </div>
+              ) : availableClassSubjects.length === 0 ? (
+                <p className="text-xs text-slate-400 text-center py-6">
+                  No subjects available for this class yet.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {availableClassSubjects.map((sub) => {
+                    const isChecked = studentSubjectIds.includes(Number(sub.id));
+                    return (
+                      <button
+                        type="button"
+                        key={sub.id}
+                        onClick={() => toggleIndividualSubject(sub.id)}
+                        className={`w-full flex items-center justify-between p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                          isChecked
+                            ? 'border-slate-900 bg-slate-900 text-white'
+                            : 'border-slate-200 bg-white hover:border-slate-300 text-slate-800'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className={`px-2 py-0.5 rounded font-mono text-[10px] font-bold shrink-0 ${
+                            isChecked ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-700'
+                          }`}>
+                            {sub.code || 'SUB'}
+                          </span>
+                          <span className="text-xs font-bold truncate">{sub.name}</span>
+                        </div>
+                        <div className={`w-5 h-5 rounded-md flex items-center justify-center border shrink-0 ${
+                          isChecked ? 'bg-[#FFD978] border-[#FFD978] text-slate-950' : 'border-slate-300'
+                        }`}>
+                          {isChecked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="shrink-0 px-6 py-4 border-t border-slate-100 bg-white flex items-center justify-between gap-3">
+              <span className="text-xs font-semibold text-slate-600">
+                {studentSubjectIds.length} Selected
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSubjectModalStudent(null)}
+                  className="px-4 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={savingStudentSubjects}
+                  onClick={handleSaveStudentSubjects}
+                  className="px-5 py-2 rounded-lg bg-slate-900 text-[#FFD978] text-xs font-bold hover:bg-slate-800 disabled:opacity-50"
+                >
+                  {savingStudentSubjects ? 'Saving...' : 'Save Subjects'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Bulk Enrollment Modal */}
       {isBulkModalOpen && (

@@ -690,6 +690,7 @@ export const getClassSubjects = async (req, res) => {
 
 export const assignClassSubjects = async (req, res) => {
   try {
+    const instituteId = req.user?.instituteId || req.instituteId;
     const classId = parseInt(req.params.id, 10);
     const { subjectIds } = req.body; // array of subject IDs
 
@@ -698,46 +699,108 @@ export const assignClassSubjects = async (req, res) => {
     }
 
     const cls = await prisma.class.findFirst({
-      where: { id: classId, instituteId: req.instituteId },
+      where: { id: classId, instituteId },
     });
     if (!cls) return res.status(404).json({ success: false, message: 'Class not found in your institute.' });
 
-    // Validate all subjects belong to this institute
-    const validSubjects = await prisma.subject.findMany({
-      where: { id: { in: subjectIds.map(Number) }, instituteId: req.instituteId },
-    });
+    const normalizedIds = Array.from(
+      new Set(subjectIds.map((v) => parseInt(v, 10)).filter((v) => !isNaN(v)))
+    );
 
-    if (validSubjects.length !== subjectIds.length) {
-      return res.status(404).json({
-        success: false,
-        message: 'One or more subjects do not belong to your institute.',
+    // Validate all submitted subjects belong to this institute
+    if (normalizedIds.length > 0) {
+      const validSubjects = await prisma.subject.findMany({
+        where: { id: { in: normalizedIds }, instituteId },
+        select: { id: true },
       });
+
+      if (validSubjects.length !== normalizedIds.length) {
+        return res.status(404).json({
+          success: false,
+          message: 'One or more subjects do not belong to your institute.',
+        });
+      }
     }
 
-    // Upsert mappings safely
-    for (const sid of subjectIds.map(Number)) {
-      await prisma.classSubject.upsert({
+    // Full-sync inside a Prisma $transaction: delete unticked links + upsert ticked links
+    const updatedSubjects = await prisma.$transaction(async (tx) => {
+      await tx.classSubject.deleteMany({
         where: {
-          classId_subjectId: { classId, subjectId: sid },
-        },
-        create: {
-          instituteId: req.instituteId,
           classId,
-          subjectId: sid,
+          instituteId,
+          ...(normalizedIds.length > 0 ? { subjectId: { notIn: normalizedIds } } : {}),
         },
-        update: {},
       });
-    }
 
-    const updatedSubjects = await prisma.classSubject.findMany({
-      where: { classId, instituteId: req.instituteId },
-      include: { subject: true },
+      for (const sid of normalizedIds) {
+        await tx.classSubject.upsert({
+          where: {
+            classId_subjectId: { classId, subjectId: sid },
+          },
+          create: {
+            instituteId,
+            classId,
+            subjectId: sid,
+          },
+          update: {},
+        });
+      }
+
+      return tx.classSubject.findMany({
+        where: { classId, instituteId },
+        include: { subject: true },
+        orderBy: { subject: { name: 'asc' } },
+      });
     });
 
     return res.status(200).json({
       success: true,
-      message: 'Subjects successfully assigned to class.',
+      message: 'Class subjects synchronized successfully.',
       data: updatedSubjects,
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const toggleClassArchiveStatus = async (req, res) => {
+  try {
+    const instituteId = req.user?.instituteId || req.instituteId;
+    const classId = parseInt(req.params.id, 10);
+
+    const existing = await prisma.class.findFirst({
+      where: { id: classId, instituteId },
+    });
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Class not found in your institute.' });
+    }
+
+    const nextIsActive =
+      req.body?.isActive !== undefined ? Boolean(req.body.isActive) : !existing.isActive;
+
+    const updated = await prisma.class.update({
+      where: { id: existing.id },
+      data: { isActive: nextIsActive },
+      include: {
+        academicLevel: true,
+        academicYear: true,
+        classTeacher: true,
+        classSubjects: { include: { subject: true } },
+        _count: {
+          select: {
+            students: true,
+            studentEnrollments: true,
+            teacherAssignments: true,
+            timetableSessions: true,
+          },
+        },
+      },
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: nextIsActive ? 'Class restored to Active.' : 'Class archived successfully.',
+      data: updated,
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });

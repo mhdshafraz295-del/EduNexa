@@ -18,6 +18,7 @@ import {
   createClass,
   updateClass,
   deleteClass,
+  toggleClassArchiveStatus,
 
   // Subjects & Class-Subjects
   getSubjects,
@@ -66,6 +67,7 @@ router.delete('/levels/:id', requireAdminOrTeacher, deleteAcademicLevel);
 router.get('/classes', getClasses);
 router.post('/classes', requireAdminOrTeacher, checkLimit('classes'), createClass);
 router.put('/classes/:id', requireAdminOrTeacher, updateClass);
+router.patch('/classes/:id/status', requireAdminOrTeacher, toggleClassArchiveStatus);
 router.delete('/classes/:id', requireAdminOrTeacher, deleteClass);
 
 // Subjects & Curriculum
