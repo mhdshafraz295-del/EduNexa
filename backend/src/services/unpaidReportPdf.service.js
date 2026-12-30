@@ -14,6 +14,11 @@ function truncateText(str, maxLen) {
   return clean.length > maxLen ? `${clean.slice(0, maxLen - 1)}…` : clean;
 }
 
+function pluralizeStudent(count) {
+  const n = Number(count) || 0;
+  return `${n.toLocaleString()} ${n === 1 ? 'Student' : 'Students'}`;
+}
+
 const STATUS_COLORS = {
   'Missing Slip': '#b91c1c',     // rose-700
   'Overdue': '#dc2626',          // red-600
@@ -23,11 +28,12 @@ const STATUS_COLORS = {
 
 /**
  * Stream an auto-paginated A4 Landscape Unpaid & Missing Slip Students PDF directly to Express `res`.
- * Built with PDFKit + bufferPages so 1,000+ rows render cleanly with repeating table headers
- * and accurate "Page X of Y" footers.
+ * Built with PDFKit + bufferPages so 1,000+ rows render cleanly with repeating table headers,
+ * corporate print styling, optional institute logo, and accurate "Page X of Y" footers (zero blank pages).
  */
 export function streamUnpaidStudentsPdf(res, {
   instituteName = 'Institute',
+  logoBuffer = null,
   periodLabel = 'This Month',
   classLabel = 'All Classes',
   filterLabel = 'All Unpaid',
@@ -71,10 +77,16 @@ export function streamUnpaidStudentsPdf(res, {
     { key: 'slipStatus', label: 'Status', width: 86, align: 'left' },
   ];
 
-  // Summary metrics
-  const totalDefaulters = rows.length;
+  // Accurate unique student count + summary metrics
+  const uniqueDefaulterIds = new Set(rows.map((r, idx) => r.studentId ?? r.studentCode ?? idx));
+  const totalDefaulters = uniqueDefaulterIds.size;
   const totalPendingLkr = rows.reduce((sum, r) => sum + (Number(r.balanceAmount) || 0), 0);
-  const missingSlipCount = rows.filter((r) => r.slipStatus === 'Missing Slip').length;
+  const missingSlipStudentIds = new Set(
+    rows
+      .filter((r) => r.slipStatus === 'Missing Slip')
+      .map((r, idx) => r.studentId ?? r.studentCode ?? idx)
+  );
+  const missingSlipCount = missingSlipStudentIds.size;
 
   const generatedAt = new Date().toLocaleString('en-GB', {
     year: 'numeric',
@@ -84,19 +96,35 @@ export function streamUnpaidStudentsPdf(res, {
     minute: '2-digit',
   });
 
-  // --- PAGE 1 HEADER ---
+  // --- PAGE 1 CORPORATE HEADER ---
   let y = 26;
 
-  // Top Navy Accent Bar
-  doc.rect(marginX, y, contentWidth, 4).fill('#0f172a');
-  y += 12;
+  // Top Navy Rule
+  doc.rect(marginX, y, contentWidth, 3).fill('#0f172a');
+  y += 10;
 
-  // Institute Name & Report Title
+  let textStartX = marginX;
+  let hasLogo = false;
+  if (logoBuffer && Buffer.isBuffer(logoBuffer) && logoBuffer.length > 0) {
+    try {
+      doc.image(logoBuffer, marginX, y, { fit: [44, 44], align: 'center', valign: 'center' });
+      textStartX = marginX + 54;
+      hasLogo = true;
+    } catch {
+      hasLogo = false;
+    }
+  }
+
+  const headerTextWidth = contentWidth - (textStartX - marginX) - 180;
+
   doc
     .font('Helvetica-Bold')
-    .fontSize(15)
+    .fontSize(14.5)
     .fillColor('#0f172a')
-    .text(String(instituteName).toUpperCase(), marginX, y, { width: contentWidth - 180 });
+    .text(String(instituteName).toUpperCase(), textStartX, y + 1, {
+      width: headerTextWidth,
+      lineBreak: false,
+    });
 
   doc
     .font('Helvetica')
@@ -105,72 +133,77 @@ export function streamUnpaidStudentsPdf(res, {
     .text(`Generated: ${generatedAt}`, marginX + contentWidth - 180, y + 3, {
       width: 180,
       align: 'right',
+      lineBreak: false,
     });
 
-  y += 19;
   doc
     .font('Helvetica-Bold')
-    .fontSize(11)
+    .fontSize(10.5)
     .fillColor('#334155')
-    .text('Unpaid & Missing Slip Students Report', marginX, y);
+    .text('Unpaid & Missing Slip Students Report', textStartX, y + 18, {
+      width: headerTextWidth,
+      lineBreak: false,
+    });
 
-  y += 15;
   doc
     .font('Helvetica')
-    .fontSize(8.5)
+    .fontSize(8.2)
     .fillColor('#475569')
     .text(
       `Period: ${periodLabel}   |   Class: ${classLabel}   |   Filter: ${filterLabel}`,
-      marginX,
-      y
+      textStartX,
+      y + 32,
+      { width: contentWidth - (textStartX - marginX), lineBreak: false }
     );
 
-  y += 18;
+  y += hasLogo ? 52 : 48;
 
-  // --- SUMMARY STRIP (3 Clean KPI Boxes) ---
-  const boxGap = 10;
-  const boxW = (contentWidth - boxGap * 2) / 3;
-  const boxH = 38;
-  const summaryBoxes = [
+  // --- CRISP CORPORATE BORDERED SUMMARY BAR ---
+  const barH = 34;
+  const colW = contentWidth / 3;
+  doc.rect(marginX, y, contentWidth, barH).fillAndStroke('#f8fafc', '#cbd5e1');
+
+  const summaryItems = [
     {
       label: 'TOTAL DEFAULTERS',
-      value: `${totalDefaulters.toLocaleString()} Students`,
-      bg: '#f8fafc',
-      border: '#cbd5e1',
+      value: pluralizeStudent(totalDefaulters),
       valColor: '#0f172a',
     },
     {
       label: 'TOTAL PENDING AMOUNT',
       value: `LKR ${formatLkr(totalPendingLkr)}`,
-      bg: '#fffbeb',
-      border: '#fde68a',
-      valColor: '#b45309',
+      valColor: '#b91c1c',
     },
     {
       label: 'MISSING SLIP COUNT',
-      value: `${missingSlipCount.toLocaleString()} Students`,
-      bg: '#fef2f2',
-      border: '#fecaca',
-      valColor: '#b91c1c',
+      value: pluralizeStudent(missingSlipCount),
+      valColor: '#b45309',
     },
   ];
 
-  summaryBoxes.forEach((box, idx) => {
-    const bx = marginX + idx * (boxW + boxGap);
-    doc.roundedRect(bx, y, boxW, boxH, 5).fillAndStroke(box.bg, box.border);
+  summaryItems.forEach((item, idx) => {
+    const bx = marginX + idx * colW;
+    if (idx > 0) {
+      doc
+        .moveTo(bx, y + 5)
+        .lineTo(bx, y + barH - 5)
+        .lineWidth(0.75)
+        .strokeColor('#cbd5e1')
+        .stroke();
+    }
     doc
       .font('Helvetica-Bold')
-      .fontSize(7)
+      .fontSize(6.8)
       .fillColor('#64748b')
-      .text(box.label, bx + 10, y + 7, { width: boxW - 20 });
+      .text(item.label, bx + 12, y + 6, { width: colW - 24, lineBreak: false });
     doc
       .font('Helvetica-Bold')
-      .fontSize(11)
-      .fillColor(box.valColor)
-      .text(box.value, bx + 10, y + 18, { width: boxW - 20 });
+      .fontSize(10.5)
+      .fillColor(item.valColor)
+      .text(item.value, bx + 12, y + 16, { width: colW - 24, lineBreak: false });
   });
 
-  y += boxH + 14;
+  y += barH + 12;
 
   // --- TABLE HEADER RENDERER (Called on Page 1 & every subsequent page) ---
   const drawTableHeader = (startY) => {
@@ -197,25 +230,25 @@ export function streamUnpaidStudentsPdf(res, {
   for (let i = 0; i < rows.length; i++) {
     if (y + rowH > bottomLimit) {
       doc.addPage();
-      // Compact continuation header
       doc
         .font('Helvetica-Bold')
         .fontSize(9)
         .fillColor('#0f172a')
-        .text(`${String(instituteName).toUpperCase()} — Unpaid & Missing Slip Report (${periodLabel})`, marginX, 20, {
-          width: contentWidth,
-        });
+        .text(
+          `${String(instituteName).toUpperCase()} — Unpaid & Missing Slip Report (${periodLabel})`,
+          marginX,
+          20,
+          { width: contentWidth, lineBreak: false }
+        );
       y = drawTableHeader(35);
     }
 
     const r = rows[i];
 
-    // Subtle zebra striping
     if (i % 2 === 1) {
       doc.rect(marginX, y, contentWidth, rowH).fill('#f8fafc');
     }
 
-    // Bottom divider
     doc
       .moveTo(marginX, y + rowH)
       .lineTo(marginX + contentWidth, y + rowH)
@@ -277,7 +310,10 @@ export function streamUnpaidStudentsPdf(res, {
 
   const dueX = marginX + 28 + 78 + 142 + 118 + 96;
   doc.font('Helvetica-Bold').fontSize(8).fillColor('#0f172a');
-  doc.text(`TOTAL (${totalDefaulters} Students)`, marginX + 6, y + 7, { width: 350, lineBreak: false });
+  doc.text(`TOTAL (${pluralizeStudent(totalDefaulters)})`, marginX + 6, y + 7, {
+    width: 350,
+    lineBreak: false,
+  });
   doc.text(formatLkr(totalDue), dueX + 4, y + 7, { width: 70, align: 'right', lineBreak: false });
   doc.text(formatLkr(totalPaid), dueX + 78 + 4, y + 7, { width: 68, align: 'right', lineBreak: false });
   doc.fillColor('#b91c1c').text(formatLkr(totalPendingLkr), dueX + 78 + 76 + 4, y + 7, {
@@ -286,15 +322,18 @@ export function streamUnpaidStudentsPdf(res, {
     lineBreak: false,
   });
 
-  // --- PAGE X OF Y FOOTERS ACROSS ALL PAGES ---
+  // --- PAGE X OF Y FOOTERS ACROSS ALL PAGES (Temporarily zero bottom margin to prevent extra blank pages!) ---
   const range = doc.bufferedPageRange();
   const totalPages = range.count;
   for (let p = range.start; p < range.start + totalPages; p++) {
     doc.switchToPage(p);
-    const footerY = pageHeight - 24;
+    const prevBottomMargin = doc.page.margins.bottom;
+    doc.page.margins.bottom = 0;
+
+    const footerY = pageHeight - 22;
     doc
-      .moveTo(marginX, footerY - 4)
-      .lineTo(marginX + contentWidth, footerY - 4)
+      .moveTo(marginX, footerY - 5)
+      .lineTo(marginX + contentWidth, footerY - 5)
       .lineWidth(0.4)
       .strokeColor('#e2e8f0')
       .stroke();
@@ -311,6 +350,8 @@ export function streamUnpaidStudentsPdf(res, {
       align: 'right',
       lineBreak: false,
     });
+
+    doc.page.margins.bottom = prevBottomMargin;
   }
 
   doc.end();

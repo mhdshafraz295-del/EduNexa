@@ -10,6 +10,74 @@ import {
   getDateRange,
 } from '../services/invoiceAnalytics.service.js';
 import { streamUnpaidStudentsPdf } from '../services/unpaidReportPdf.service.js';
+import { getStorageResource } from '../services/storage/storageResolver.js';
+
+/**
+ * Safely load an institute logo (local file, R2 storage ref, or HTTPS URL) into a PNG/JPEG Buffer
+ * for PDFKit. Returns null cleanly if missing, unsupported format, or unreachable.
+ */
+async function loadInstituteLogoBuffer(rawLogo) {
+  if (!rawLogo || typeof rawLogo !== 'string') return null;
+  const trimmed = rawLogo.trim();
+  if (!trimmed) return null;
+
+  const isSupportedImageBuffer = (buf) => {
+    if (!buf || buf.length < 8) return false;
+    // PNG magic bytes: 89 50 4E 47
+    const isPng = buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+    // JPEG magic bytes: FF D8
+    const isJpg = buf[0] === 0xff && buf[1] === 0xd8;
+    return isPng || isJpg;
+  };
+
+  try {
+    // 1. Cloudflare R2 ref
+    if (trimmed.startsWith('r2://')) {
+      const res = await getStorageResource(trimmed);
+      if (res?.stream) {
+        const chunks = [];
+        for await (const chunk of res.stream) {
+          chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+        }
+        const buf = Buffer.concat(chunks);
+        return isSupportedImageBuffer(buf) ? buf : null;
+      }
+      return null;
+    }
+
+    // 2. Remote HTTP(S) URL with short 3s timeout
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3000);
+      try {
+        const resp = await fetch(trimmed, { signal: controller.signal });
+        if (!resp.ok) return null;
+        const buf = Buffer.from(await resp.arrayBuffer());
+        return isSupportedImageBuffer(buf) ? buf : null;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    // 3. Local filesystem path
+    const cleanedRel = trimmed.replace(/^\/+/, '');
+    const candidates = [
+      path.isAbsolute(trimmed) ? trimmed : null,
+      path.resolve(process.cwd(), cleanedRel),
+      path.resolve(process.cwd(), 'uploads', cleanedRel),
+    ].filter(Boolean);
+
+    for (const candidate of candidates) {
+      if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+        const buf = fs.readFileSync(candidate);
+        if (isSupportedImageBuffer(buf)) return buf;
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
 
 /**
  * List Invoices with Search, Status, Class, and Period Filters
@@ -1026,7 +1094,13 @@ export const exportUnpaidStudentsPdf = async (req, res) => {
       endDate,
       classId,
       filter = 'all_unpaid',
+      defaultFee,
     } = req.query;
+
+    const parsedDefaultFee =
+      defaultFee !== undefined && defaultFee !== '' && Number.isFinite(Number(defaultFee)) && Number(defaultFee) > 0
+        ? Math.round(Number(defaultFee) * 100) / 100
+        : null;
 
     let rangeStart = null;
     let rangeEnd = null;
@@ -1068,7 +1142,7 @@ export const exportUnpaidStudentsPdf = async (req, res) => {
     const [institute, targetClass, activeStudents] = await Promise.all([
       prisma.institute.findUnique({
         where: { id: instituteId },
-        select: { id: true, name: true },
+        select: { id: true, name: true, logo: true },
       }),
       parsedClassId
         ? prisma.class.findFirst({
@@ -1127,6 +1201,17 @@ export const exportUnpaidStudentsPdf = async (req, res) => {
     const now = new Date();
     const rows = [];
 
+    // Fallback fee map per class inferred from existing invoices if defaultFee query param is omitted
+    const classFallbackFeeMap = new Map();
+    if (!parsedDefaultFee) {
+      for (const st of activeStudents) {
+        if (st.classId && st.invoices?.length > 0 && !classFallbackFeeMap.has(st.classId)) {
+          const sampleAmt = parseFloat(st.invoices[0].totalAmount) || 0;
+          if (sampleAmt > 0) classFallbackFeeMap.set(st.classId, sampleAmt);
+        }
+      }
+    }
+
     for (const st of activeStudents) {
       const studentCode = st.studentId || st.admissionNumber || st.rollNo || `STU-${st.id}`;
       const fullName =
@@ -1141,14 +1226,19 @@ export const exportUnpaidStudentsPdf = async (req, res) => {
         '—';
 
       if (!st.invoices || st.invoices.length === 0) {
+        const fallbackDue =
+          parsedDefaultFee !== null
+            ? parsedDefaultFee
+            : classFallbackFeeMap.get(st.classId) || 0;
         rows.push({
+          studentId: st.id,
           studentCode,
           fullName,
           className,
           phone,
-          invoiceAmount: 0,
+          invoiceAmount: fallbackDue,
           paidAmount: 0,
-          balanceAmount: 0,
+          balanceAmount: fallbackDue,
           slipStatus: 'Missing Slip',
         });
         continue;
@@ -1160,7 +1250,8 @@ export const exportUnpaidStudentsPdf = async (req, res) => {
           .filter((t) => t.status === 'VERIFIED')
           .reduce((sum, t) => sum + (parseFloat(t.amount) || 0), 0);
         const hasPendingSlip = txs.some((t) => t.status === 'PENDING');
-        const total = parseFloat(inv.totalAmount) || 0;
+        const rawTotal = parseFloat(inv.totalAmount) || 0;
+        const total = rawTotal > 0 ? rawTotal : parsedDefaultFee || 0;
         const balance = Math.max(total - verifiedPaid, 0);
 
         if (balance <= 0) continue;
@@ -1176,6 +1267,7 @@ export const exportUnpaidStudentsPdf = async (req, res) => {
         }
 
         rows.push({
+          studentId: st.id,
           studentCode,
           fullName,
           className,
@@ -1202,9 +1294,11 @@ export const exportUnpaidStudentsPdf = async (req, res) => {
       });
     }
 
+    const logoBuffer = await loadInstituteLogoBuffer(institute?.logo);
     const safePeriodSlug = String(period || 'report').replace(/[^a-zA-Z0-9_-]/g, '_');
     return streamUnpaidStudentsPdf(res, {
       instituteName: institute?.name || 'Institute',
+      logoBuffer,
       periodLabel,
       classLabel: targetClass
         ? `${targetClass.name}${targetClass.section ? ` (${targetClass.section})` : ''}`

@@ -138,13 +138,25 @@ export default function InvoicesPage() {
   const [unpaidMonth, setUnpaidMonth] = useState('');
   const [exportingUnpaidPdf, setExportingUnpaidPdf] = useState(false);
   const [unpaidPdfFilter, setUnpaidPdfFilter] = useState('all_unpaid');
+  const [unpaidDefaultFee, setUnpaidDefaultFee] = useState('');
   const [downloadingUnpaidPdf, setDownloadingUnpaidPdf] = useState(false);
+  const [unpaidPdfNotice, setUnpaidPdfNotice] = useState(null); // { type: 'error' | 'info' | 'success', message: string }
+
+  // Pre-fill default monthly fee when a class with a configured fee is selected
+  useEffect(() => {
+    if (!selectedClassFilter) return;
+    const matchedClass = classes.find((c) => String(c.id) === String(selectedClassFilter));
+    const classFee = matchedClass?.monthlyFee ?? matchedClass?.defaultFee ?? matchedClass?.feeAmount;
+    if (classFee && Number(classFee) > 0) {
+      setUnpaidDefaultFee(String(classFee));
+    }
+  }, [selectedClassFilter, classes]);
 
   // 1-Click Backend Streaming Unpaid & Missing Slip PDF Export (1,000+ rows safe)
   const handleDownloadUnpaidPdf = async () => {
     try {
       setDownloadingUnpaidPdf(true);
-      setError('');
+      setUnpaidPdfNotice(null);
       const effectivePeriod = unpaidMonth || period || 'this_month';
       const params = new URLSearchParams();
       params.set('period', effectivePeriod);
@@ -155,6 +167,10 @@ export default function InvoicesPage() {
       }
       if (selectedClassFilter) {
         params.set('classId', selectedClassFilter);
+      }
+      const trimmedFee = String(unpaidDefaultFee || '').trim();
+      if (trimmedFee && Number(trimmedFee) > 0) {
+        params.set('defaultFee', trimmedFee);
       }
 
       const token = localStorage.getItem('edunexa_token');
@@ -172,7 +188,11 @@ export default function InvoicesPage() {
         } catch {
           // ignore
         }
-        setError(message);
+        // Keep PDF export notices separate from dashboard analytics errors
+        setUnpaidPdfNotice({
+          type: response.status === 404 ? 'info' : 'error',
+          message,
+        });
         return;
       }
 
@@ -189,7 +209,10 @@ export default function InvoicesPage() {
       setActionToast(`Downloaded Unpaid_Students_${effectivePeriod}.pdf`);
       setTimeout(() => setActionToast(''), 4000);
     } catch (err) {
-      setError(err?.message || 'Failed to download Unpaid Students PDF.');
+      setUnpaidPdfNotice({
+        type: 'error',
+        message: err?.message || 'Failed to download Unpaid Students PDF.',
+      });
     } finally {
       setDownloadingUnpaidPdf(false);
     }
@@ -771,24 +794,37 @@ export default function InvoicesPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* 1-Click Unpaid & Missing Slip PDF Export with Filter */}
-          <div className="inline-flex items-center rounded-2xl bg-white border border-rose-200 shadow-xs overflow-hidden">
+          {/* 1-Click Unpaid & Missing Slip PDF Export with Filter + Optional Monthly Fee Fallback */}
+          <div className="inline-flex items-center rounded-2xl bg-white border border-rose-200 shadow-xs overflow-hidden max-w-full">
             <select
               value={unpaidPdfFilter}
               onChange={(e) => setUnpaidPdfFilter(e.target.value)}
               aria-label="Unpaid PDF filter"
-              className="pl-3 pr-2 py-2.5 text-xs font-semibold text-slate-700 bg-rose-50/60 border-r border-rose-200 focus:outline-none cursor-pointer"
+              className="pl-3 pr-2 py-2.5 text-xs font-semibold text-slate-700 bg-rose-50/60 border-r border-rose-200 focus:outline-none cursor-pointer whitespace-nowrap"
             >
               <option value="all_unpaid">All Unpaid</option>
               <option value="missing_slip">Slip Missing Only</option>
               <option value="overdue">Overdue Only</option>
               <option value="pending_approval">Pending Approval</option>
             </select>
+            <div className="flex items-center bg-white border-r border-rose-200 px-2.5 py-1.5 whitespace-nowrap">
+              <span className="text-[10px] font-bold text-slate-400 mr-1.5 uppercase">Fee (LKR)</span>
+              <input
+                type="number"
+                min="0"
+                step="50"
+                value={unpaidDefaultFee}
+                onChange={(e) => setUnpaidDefaultFee(e.target.value)}
+                placeholder="e.g. 2500"
+                aria-label="Default monthly fee in LKR"
+                className="w-20 text-xs font-semibold text-slate-900 placeholder:text-slate-300 focus:outline-none bg-transparent"
+              />
+            </div>
             <button
               type="button"
               onClick={handleDownloadUnpaidPdf}
               disabled={downloadingUnpaidPdf}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white font-bold text-xs transition-all active:scale-95 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white font-bold text-xs transition-all active:scale-95 cursor-pointer whitespace-nowrap"
               title="Download Auto-Paginated Unpaid & Missing Slip Students PDF"
             >
               {downloadingUnpaidPdf ? (
@@ -922,6 +958,30 @@ export default function InvoicesPage() {
           </div>
         )}
       </div>
+
+      {/* Inline PDF Export Notice (kept strictly separate from Dashboard Analytics errors) */}
+      {unpaidPdfNotice && (
+        <div
+          className={`p-3.5 rounded-xl border text-xs font-semibold flex items-center justify-between gap-3 ${
+            unpaidPdfNotice.type === 'info'
+              ? 'bg-amber-50 border-amber-200 text-amber-900'
+              : 'bg-rose-50 border-rose-200 text-rose-700'
+          }`}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span className="truncate">{unpaidPdfNotice.message}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setUnpaidPdfNotice(null)}
+            className="p-1 rounded-lg hover:bg-black/5 shrink-0 cursor-pointer"
+            aria-label="Dismiss notice"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Error state if analytics failed */}
       {error && (
