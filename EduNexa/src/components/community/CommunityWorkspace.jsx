@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   RefreshCw,
   Trash2,
+  Edit2,
   Search,
   Image as ImageIcon,
   FileText,
@@ -44,7 +45,7 @@ function formatListTime(dateStr) {
 }
 
 export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent = false }) {
-  const { user, refreshUser } = useAuth();
+  const { user, updateUserContext, refreshUser } = useAuth();
   const isAdmin = portalRole === 'ADMIN' || user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN';
   const isModerator = isAdmin || portalRole === 'TEACHER' || user?.role === 'TEACHER';
 
@@ -83,8 +84,9 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
   const [approvals, setApprovals] = useState({ messages: [], stories: [], totalPending: 0 });
   const [approvalsLoading, setApprovalsLoading] = useState(false);
 
-  // Modals: Create Group, Circular DP Cropper, Dark Glass Lightbox
+  // Modals: Create/Edit Group, Circular DP Cropper, Dark Glass Lightbox
   const [createGroupOpen, setCreateGroupOpen] = useState(false);
+  const [editingGroupId, setEditingGroupId] = useState(null);
   const [groupForm, setGroupForm] = useState({
     name: '',
     type: 'BATCH',
@@ -95,6 +97,24 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
   const [savingGroup, setSavingGroup] = useState(false);
   const [dpCropModal, setDpCropModal] = useState({ open: false, mode: 'USER', groupId: null, title: '' });
   const [myAvatarUrl, setMyAvatarUrl] = useState(user?.avatarUrl || null);
+
+  // Sync myAvatarUrl whenever AuthContext user hydrates or changes
+  useEffect(() => {
+    if (user?.avatarUrl) {
+      setMyAvatarUrl(user.avatarUrl);
+    }
+  }, [user?.avatarUrl]);
+
+  // Fetch fresh user profile on mount so permanent circular DP always appears after logout/re-login
+  useEffect(() => {
+    if (typeof refreshUser === 'function') {
+      refreshUser()
+        .then((fresh) => {
+          if (fresh?.avatarUrl) setMyAvatarUrl(fresh.avatarUrl);
+        })
+        .catch(() => {});
+    }
+  }, []);
   const [lightbox, setLightbox] = useState(null);
   const [toast, setToast] = useState('');
 
@@ -309,23 +329,48 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
     }
   };
 
-  const handleCreateGroup = async (e) => {
+  const openCreateGroupModal = () => {
+    setEditingGroupId(null);
+    setGroupForm({ name: '', type: 'BATCH', description: '', requireApproval: true, allowReplies: true });
+    setCreateGroupOpen(true);
+  };
+
+  const openEditGroupModal = (grp) => {
+    if (!grp) return;
+    setEditingGroupId(grp.id);
+    setGroupForm({
+      name: grp.name || '',
+      type: grp.type || 'BATCH',
+      description: grp.description || '',
+      requireApproval: grp.requireApproval !== false,
+      allowReplies: grp.allowReplies !== false,
+    });
+    setCreateGroupOpen(true);
+  };
+
+  const handleCreateOrUpdateGroup = async (e) => {
     e.preventDefault();
     if (!groupForm.name.trim() || savingGroup) return;
     setSavingGroup(true);
     try {
-      const res = await apiRequest('/groups', {
-        method: 'POST',
+      const isEditing = Boolean(editingGroupId);
+      const res = await apiRequest(isEditing ? `/groups/${editingGroupId}` : '/groups', {
+        method: isEditing ? 'PATCH' : 'POST',
         body: JSON.stringify(groupForm),
       });
       if (res.success) {
         setCreateGroupOpen(false);
+        setEditingGroupId(null);
         setGroupForm({ name: '', type: 'BATCH', description: '', requireApproval: true, allowReplies: true });
-        showToast('Group created!');
-        fetchGroups();
+        if (isEditing && res.data) {
+          setActiveGroup((prev) => (prev && prev.id === res.data.id ? { ...prev, ...res.data } : prev));
+          setGroups((prev) => prev.map((g) => (g.id === res.data.id ? { ...g, ...res.data } : g)));
+        }
+        showToast(isEditing ? 'Group updated!' : 'Group created!');
+        fetchGroups(true);
       }
     } catch (err) {
-      showToast(err?.message || 'Failed to create group.');
+      showToast(err?.message || 'Failed to save group.');
     } finally {
       setSavingGroup(false);
     }
@@ -394,6 +439,9 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
       });
       if (res.success) {
         setMyAvatarUrl(res.data.avatarUrl);
+        if (typeof updateUserContext === 'function') {
+          updateUserContext({ avatarUrl: res.data.avatarUrl });
+        }
         showToast('Profile picture updated!');
         fetchStories();
         if (typeof refreshUser === 'function') refreshUser().catch(() => {});
@@ -438,8 +486,8 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
   return (
     <div
       className={`flex flex-col overflow-hidden bg-white md:rounded-2xl md:border md:border-slate-200 md:shadow-xs ${
-        fillParent ? 'md:flex-1 md:min-h-0' : 'md:h-[calc(100vh-140px)] md:min-h-[560px]'
-      } ${isMobileActiveChat ? 'min-h-0' : 'min-h-[calc(100dvh-132px)] md:min-h-0'}`}
+        fillParent ? 'flex-1 min-h-0 h-full' : 'md:h-[calc(100dvh-160px)] md:min-h-[520px]'
+      } ${isMobileActiveChat ? 'min-h-0' : fillParent ? 'min-h-0' : 'min-h-[calc(100dvh-132px)] md:min-h-0'}`}
     >
       {/* Top Bar (Hidden on mobile while inside an active group chat) */}
       <div
@@ -497,7 +545,7 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
           {isModerator && (
             <button
               type="button"
-              onClick={() => setCreateGroupOpen(true)}
+              onClick={openCreateGroupModal}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5 text-[#FFD978]" />
@@ -667,25 +715,37 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
           >
             {/* Dedicated Stories / Status Horizontal Row */}
             <div className="shrink-0 px-3 pt-3 pb-2.5 border-b border-slate-100">
-              <div className="flex items-center gap-3 overflow-x-auto no-scrollbar pb-1">
-                {/* + My Story Button */}
+              <div className="flex items-center gap-3.5 overflow-x-auto no-scrollbar py-1 px-0.5">
+                {/* + My Story Button (Clean 1:1 circular avatar + solid ring) */}
                 <button
                   type="button"
                   onClick={() => setStoryModalOpen(true)}
-                  className="flex flex-col items-center gap-1 shrink-0 w-15 cursor-pointer group"
+                  className="flex flex-col items-center gap-1.5 shrink-0 w-16 cursor-pointer group"
                 >
-                  <div className="relative w-13 h-13 rounded-full bg-slate-100 border-2 border-dashed border-emerald-500 flex items-center justify-center overflow-hidden">
-                    <ProtectedCommunityImage
-                      url={myAvatarUrl || user?.avatarUrl}
-                      alt="My Story"
-                      className="w-full h-full object-cover opacity-85 group-hover:opacity-100"
-                      fallback={<span className="text-sm font-bold text-slate-600">{(user?.name || user?.username || 'M').charAt(0).toUpperCase()}</span>}
-                    />
-                    <span className="absolute bottom-0 right-0 w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center ring-2 ring-white">
+                  <div className="relative shrink-0">
+                    <div
+                      className={`w-14 h-14 rounded-full overflow-hidden bg-slate-100 flex items-center justify-center shrink-0 transition-transform group-active:scale-95 ${
+                        storyGroups.some((sg) => sg.isMine)
+                          ? 'ring-2 ring-emerald-500 ring-offset-2'
+                          : 'ring-1 ring-slate-300 ring-offset-2'
+                      }`}
+                    >
+                      <ProtectedCommunityImage
+                        url={myAvatarUrl || user?.avatarUrl}
+                        alt="My Story"
+                        className="w-14 h-14 rounded-full object-cover"
+                        fallback={
+                          <span className="text-base font-bold text-slate-700">
+                            {(user?.name || user?.username || 'M').charAt(0).toUpperCase()}
+                          </span>
+                        }
+                      />
+                    </div>
+                    <span className="absolute bottom-0 right-0 w-5 h-5 rounded-full bg-emerald-600 text-white border-2 border-white flex items-center justify-center shadow-xs">
                       <Plus className="w-3 h-3" />
                     </span>
                   </div>
-                  <span className="text-[10px] font-semibold text-slate-700 truncate w-full text-center">
+                  <span className="text-[11px] font-semibold text-slate-700 truncate w-full text-center leading-tight">
                     My Story
                   </span>
                 </button>
@@ -696,27 +756,25 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
                     key={sg.user.id}
                     type="button"
                     onClick={() => setViewerAuthorIdx(idx)}
-                    className="flex flex-col items-center gap-1 shrink-0 w-15 cursor-pointer"
+                    className="flex flex-col items-center gap-1.5 shrink-0 w-16 cursor-pointer group"
                   >
                     <div
-                      className={`p-0.5 rounded-full ${
+                      className={`w-14 h-14 rounded-full overflow-hidden bg-emerald-700 text-white font-bold text-sm flex items-center justify-center shrink-0 transition-transform group-active:scale-95 ${
                         sg.hasUnviewed
-                          ? 'ring-2 ring-emerald-500'
+                          ? 'ring-2 ring-emerald-500 ring-offset-2'
                           : sg.hasPending
-                          ? 'ring-2 ring-amber-400'
-                          : 'ring-2 ring-slate-300'
+                          ? 'ring-2 ring-amber-400 ring-offset-2'
+                          : 'ring-1 ring-slate-300 ring-offset-2'
                       }`}
                     >
-                      <div className="w-12 h-12 rounded-full overflow-hidden bg-emerald-700 text-white font-bold text-sm flex items-center justify-center">
-                        <ProtectedCommunityImage
-                          url={sg.user.avatarUrl}
-                          alt={sg.user.name}
-                          className="w-full h-full object-cover"
-                          fallback={<span>{(sg.user.name || 'M').charAt(0).toUpperCase()}</span>}
-                        />
-                      </div>
+                      <ProtectedCommunityImage
+                        url={sg.user.avatarUrl}
+                        alt={sg.user.name}
+                        className="w-14 h-14 rounded-full object-cover"
+                        fallback={<span>{(sg.user.name || 'M').charAt(0).toUpperCase()}</span>}
+                      />
                     </div>
-                    <span className="text-[10px] font-medium text-slate-700 truncate w-full text-center">
+                    <span className="text-[11px] font-medium text-slate-700 truncate w-full text-center leading-tight">
                       {sg.isMine ? 'Your Story' : sg.user.name.split(' ')[0]}
                     </span>
                   </button>
@@ -751,7 +809,7 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
                   {isModerator && (
                     <button
                       type="button"
-                      onClick={() => setCreateGroupOpen(true)}
+                      onClick={openCreateGroupModal}
                       className="mt-1 px-3.5 py-1.5 rounded-full bg-emerald-600 text-white text-xs font-semibold cursor-pointer"
                     >
                       + Create First Group
@@ -882,14 +940,24 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
                   </div>
 
                   {isAdmin && (
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteGroup(activeGroup.id)}
-                      title="Delete Group"
-                      className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer shrink-0"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openEditGroupModal(activeGroup)}
+                        title="Edit / Rename Group"
+                        className="p-2 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+                      >
+                        <Edit2 className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteGroup(activeGroup.id)}
+                        title="Delete Group"
+                        className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   )}
                 </div>
 
@@ -1047,18 +1115,27 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
       )}
 
       {/* ========================================================= */}
-      {/* CREATE GROUP MODAL (ADMIN / TEACHER)                      */}
+      {/* CREATE / EDIT GROUP MODAL (ADMIN / TEACHER)               */}
       {/* ========================================================= */}
       {createGroupOpen && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-900/50">
           <div className="w-full max-w-md bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden">
             <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-900">Create Community Group</h3>
-              <button type="button" onClick={() => setCreateGroupOpen(false)} className="cursor-pointer">
+              <h3 className="text-sm font-semibold text-slate-900">
+                {editingGroupId ? 'Edit / Rename Group' : 'Create Community Group'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setCreateGroupOpen(false);
+                  setEditingGroupId(null);
+                }}
+                className="cursor-pointer"
+              >
                 <X className="w-4 h-4 text-slate-400" />
               </button>
             </div>
-            <form onSubmit={handleCreateGroup} className="p-5 space-y-3.5">
+            <form onSubmit={handleCreateOrUpdateGroup} className="p-5 space-y-3.5">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Group Name *</label>
                 <input
@@ -1123,7 +1200,7 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
                   disabled={savingGroup}
                   className="px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 cursor-pointer"
                 >
-                  {savingGroup ? 'Creating...' : 'Create Group'}
+                  {savingGroup ? 'Saving...' : editingGroupId ? 'Save Changes' : 'Create Group'}
                 </button>
               </div>
             </form>

@@ -148,6 +148,7 @@ export const login = async (req, res) => {
       email: user.email,
       name: displayName,
       role: user.role,
+      avatarUrl: user.avatarUrl || null,
       instituteId: effectiveInstituteId,
     };
 
@@ -213,6 +214,7 @@ export const getMe = async (req, res) => {
         email: user.email,
         name: displayName,
         role: user.role,
+        avatarUrl: user.avatarUrl || null,
         instituteId: effectiveInstituteId,
       },
       institute: formatInstituteBranding(institute),

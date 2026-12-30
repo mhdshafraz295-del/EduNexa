@@ -6,7 +6,14 @@ const AuthContext = createContext(null);
 
 export const AuthProvider = ({ children }) => {
   const [token, setToken] = useState(() => localStorage.getItem('edunexa_token') || null);
-  const [user, setUser] = useState(null);
+  const [user, setUser] = useState(() => {
+    try {
+      const cached = localStorage.getItem('edunexa_user');
+      return cached ? JSON.parse(cached) : null;
+    } catch {
+      return null;
+    }
+  });
   
   // Initialize institute from cached storage if available to prevent flash during hydration
   const [institute, setInstitute] = useState(() => {
@@ -41,6 +48,9 @@ export const AuthProvider = ({ children }) => {
         if (active) {
           if (response.success && response.user) {
             setUser(response.user);
+            try {
+              localStorage.setItem('edunexa_user', JSON.stringify(response.user));
+            } catch {}
             const inst = response.institute || response.user.institute || null;
             setInstitute(inst);
             if (inst) {
@@ -87,6 +97,9 @@ export const AuthProvider = ({ children }) => {
       if (response.success && response.token) {
         const inst = response.institute || response.user?.institute || null;
         localStorage.setItem('edunexa_token', response.token);
+        try {
+          localStorage.setItem('edunexa_user', JSON.stringify(response.user));
+        } catch {}
         if (inst) {
           localStorage.setItem('edunexa_institute', JSON.stringify(inst));
         } else {
@@ -109,12 +122,37 @@ export const AuthProvider = ({ children }) => {
 
   const logout = () => {
     localStorage.removeItem('edunexa_token');
+    localStorage.removeItem('edunexa_user');
     localStorage.removeItem('edunexa_institute');
     setToken(null);
     setUser(null);
     setInstitute(null);
     setInactiveInstituteMessage(null);
     updateAppBadge(0);
+  };
+
+  const updateUserContext = (newUserData) => {
+    setUser((prev) => {
+      const updated = { ...(prev || {}), ...(newUserData || {}) };
+      try {
+        localStorage.setItem('edunexa_user', JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+  };
+
+  const refreshUser = async () => {
+    try {
+      const response = await apiRequest('/auth/me');
+      if (response.success && response.user) {
+        setUser(response.user);
+        try {
+          localStorage.setItem('edunexa_user', JSON.stringify(response.user));
+        } catch {}
+        return response.user;
+      }
+    } catch {}
+    return null;
   };
 
   const updateInstituteContext = (newInstData) => {
@@ -138,6 +176,8 @@ export const AuthProvider = ({ children }) => {
         setInactiveInstituteMessage,
         login,
         logout,
+        updateUserContext,
+        refreshUser,
         updateInstituteContext,
         isAuthenticated: !!user,
         isSuperAdmin: user?.role === 'SUPER_ADMIN',

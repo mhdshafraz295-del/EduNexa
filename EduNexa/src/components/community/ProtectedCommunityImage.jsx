@@ -40,7 +40,8 @@ export function useProtectedMediaUrl(url) {
       })
       .catch((err) => {
         if (cancelled) return;
-        if (err?.status === 410 || err?.status === 404) {
+        const isPermanentAvatar = typeof url === 'string' && url.includes('/media/avatars/');
+        if (!isPermanentAvatar && err?.status === 410) {
           setExpired(true);
         }
         setSrc(null);
