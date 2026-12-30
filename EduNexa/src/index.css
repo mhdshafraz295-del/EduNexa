@@ -34,6 +34,18 @@ body:has(.fixed.inset-0.z-50) {
   overflow: hidden;
 }
 
+/* Native full-screen mobile chat mode: lock background scroll & hide bottom nav */
+@media (max-width: 767px) {
+  html.mobile-chat-active,
+  html.mobile-chat-active body {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  html.mobile-chat-active [data-mobile-chat-hide="true"] {
+    display: none !important;
+  }
+}
+
 /* Native App Touch Polish */
 a,
 button,

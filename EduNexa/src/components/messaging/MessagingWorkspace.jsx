@@ -113,6 +113,45 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
   const newFileInputRef = useRef(null);
   const broadcastFileInputRef = useRef(null);
   const pollingTimerRef = useRef(null);
+  const messageListRef = useRef(null);
+  const shouldScrollToBottomRef = useRef(false);
+
+  // Whether a conversation thread or broadcast detail is currently open (triggers full-screen mode on mobile < 768px)
+  const isMobileActiveView =
+    (workspaceMode === 'DIRECT' && Boolean(selectedConvId)) ||
+    (workspaceMode === 'BROADCAST' && Boolean(selectedBroadcastId));
+
+  // Lock background scroll & hide mobile chrome/bottom nav while inside an active chat on mobile (< 768px)
+  useEffect(() => {
+    if (!isMobileActiveView) {
+      document.documentElement.classList.remove('mobile-chat-active');
+      return;
+    }
+    document.documentElement.classList.add('mobile-chat-active');
+    return () => {
+      document.documentElement.classList.remove('mobile-chat-active');
+    };
+  }, [isMobileActiveView]);
+
+  // Inner-only scroll to latest message (never scrolls the outer window/page)
+  const scrollMessagesToBottom = useCallback((smooth = false) => {
+    const el = messageListRef.current;
+    if (!el) return;
+    if (smooth && typeof el.scrollTo === 'function') {
+      el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+    } else {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, []);
+
+  // Auto-scroll inner message list when opening a thread or after sending a message
+  useEffect(() => {
+    if (!selectedConvId || !activeThread?.messages) return;
+    if (shouldScrollToBottomRef.current) {
+      shouldScrollToBottomRef.current = false;
+      requestAnimationFrame(() => scrollMessagesToBottom(false));
+    }
+  }, [selectedConvId, activeThread?.messages?.length, scrollMessagesToBottom]);
 
   // Fetch Global Unread Count
   const fetchGlobalUnread = async () => {
@@ -332,6 +371,7 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
         setReplyToMessage(null);
         if (fileInputRef.current) fileInputRef.current.value = '';
 
+        shouldScrollToBottomRef.current = true;
         fetchThread(selectedConvId, true);
         fetchConversations(true);
       }
@@ -384,6 +424,7 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
       if (res.success && res.conversationId) {
         handleCloseNewModal();
 
+        shouldScrollToBottomRef.current = true;
         setWorkspaceMode('DIRECT');
         setSelectedConvId(res.conversationId);
         fetchConversations();
@@ -544,9 +585,17 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
   };
 
   return (
-    <div className="h-[calc(100vh-140px)] min-h-[550px] flex flex-col rounded-2xl overflow-hidden border border-slate-200 bg-white/70 shadow-xs">
-      {/* Top Workspace Mode Selector (Direct Messages vs Broadcasts) */}
-      <div className="bg-white border-b border-slate-200 px-4 py-2.5 flex items-center justify-between gap-2 flex-wrap">
+    <div
+      className={`flex flex-col rounded-2xl overflow-hidden border border-slate-200 bg-white shadow-xs md:h-[calc(100vh-140px)] md:min-h-[550px] ${
+        isMobileActiveView ? 'min-h-0' : 'min-h-[520px]'
+      }`}
+    >
+      {/* Top Workspace Mode Selector (Direct Messages vs Broadcasts) — hidden on mobile when inside an active chat */}
+      <div
+        className={`bg-white border-b border-slate-200 px-3 sm:px-4 py-2.5 items-center justify-between gap-2 flex-wrap ${
+          isMobileActiveView ? 'hidden md:flex' : 'flex'
+        }`}
+      >
         <div className="flex items-center gap-1.5 p-1 bg-slate-100/90 rounded-xl">
           <button
             onClick={() => {
@@ -707,6 +756,7 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
                     <div
                       key={conv.id}
                       onClick={() => {
+                        shouldScrollToBottomRef.current = true;
                         setSelectedConvId(conv.id);
                         fetchThread(conv.id);
                       }}
@@ -834,145 +884,231 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
         {/* RIGHT COLUMN: DETAIL VIEW (ACTIVE CONVERSATION OR BROADCAST)              */}
         {/* ========================================================================= */}
         <main
-          className={`flex-1 flex flex-col bg-white ${
-            (!selectedConvId && workspaceMode === 'DIRECT') || (!selectedBroadcastId && workspaceMode === 'BROADCAST')
-              ? 'hidden md:flex'
-              : 'flex'
-          }`}
+          className={
+            isMobileActiveView
+              ? 'fixed inset-0 z-[60] flex flex-col h-[100dvh] bg-slate-50 md:static md:inset-auto md:z-auto md:h-auto md:flex-1 md:min-w-0 md:bg-white'
+              : 'hidden md:flex md:flex-1 md:min-w-0 md:flex-col md:bg-white'
+          }
         >
           {workspaceMode === 'DIRECT' ? (
             /* DIRECT CONVERSATION THREAD */
-            selectedConvId && activeThread ? (
+            selectedConvId ? (
               <>
-                {/* Active Header */}
-                <div className="px-4 py-3 border-b border-slate-200 bg-white flex items-center justify-between sticky top-0 z-10">
-                  <div className="flex items-center gap-3">
+                {/* Active Header (Sticky / Pinned Top) */}
+                <div className="shrink-0 px-3 sm:px-4 py-2.5 sm:py-3 border-b border-slate-200 bg-white flex items-center justify-between gap-2 z-10">
+                  <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
                     <button
-                      onClick={() => setSelectedConvId(null)}
-                      className="md:hidden p-1.5 -ml-1.5 rounded-lg text-slate-600 hover:bg-slate-100"
+                      type="button"
+                      onClick={() => {
+                        setSelectedConvId(null);
+                        setActiveThread(null);
+                        setReplyToMessage(null);
+                      }}
+                      aria-label="Back to conversations"
+                      className="md:hidden p-2 -ml-1 rounded-xl text-slate-700 hover:bg-slate-100 active:scale-95 transition-all shrink-0"
                     >
                       <ChevronLeft className="w-5 h-5" />
                     </button>
-                    <div className="w-9 h-9 rounded-xl bg-slate-100 flex items-center justify-center text-slate-700 font-bold text-sm border border-slate-200">
-                      {activeThread.conversation?.otherParticipant?.displayName?.charAt(0).toUpperCase() || <User className="w-4 h-4" />}
+                    <div className="w-9 h-9 rounded-full bg-slate-900 text-[#FFD978] flex items-center justify-center font-bold text-sm shrink-0">
+                      {activeThread?.conversation?.otherParticipant?.displayName?.charAt(0).toUpperCase() || <User className="w-4 h-4" />}
                     </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h3 className="text-xs md:text-sm font-bold text-slate-900">
-                          {activeThread.conversation?.otherParticipant?.displayName || 'Conversation'}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <h3 className="text-sm font-bold text-slate-900 truncate">
+                          {activeThread?.conversation?.otherParticipant?.displayName || 'Conversation'}
                         </h3>
-                        <span className="text-[9px] font-extrabold px-1.5 py-0.2 rounded bg-slate-100 text-slate-700 uppercase">
-                          {activeThread.conversation?.otherParticipant?.role}
-                        </span>
+                        {activeThread?.conversation?.otherParticipant?.role && (
+                          <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 uppercase shrink-0">
+                            {activeThread.conversation.otherParticipant.role}
+                          </span>
+                        )}
                       </div>
-                      <p className="text-[11px] text-slate-500">
-                        {activeThread.conversation?.otherParticipant?.context || activeThread.conversation?.subject || 'Direct Message'}
+                      <p className="text-[11px] text-slate-500 truncate">
+                        {activeThread?.conversation?.otherParticipant?.context || activeThread?.conversation?.subject || 'Direct Message'}
                       </p>
                     </div>
                   </div>
                 </div>
 
-                {/* Message Stream */}
-                <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-slate-50/40">
-                  {activeThread.messages?.map((msg) => {
-                    const isMine = msg.isMine;
-                    return (
-                      <div key={msg.id} className={`flex flex-col ${isMine ? 'items-end' : 'items-start'} group`}>
-                        {!isMine && (
-                          <span className="text-[10px] font-bold text-slate-500 mb-1 ml-1">
-                            {msg.sender?.displayName || msg.sender?.username || 'User'}
-                          </span>
-                        )}
-                        <div
-                          className={`max-w-[85%] md:max-w-[70%] rounded-2xl p-3.5 text-xs shadow-2xs relative ${
-                            isMine
-                              ? 'bg-slate-900 text-white rounded-br-none'
-                              : 'bg-white border border-slate-200 text-slate-900 rounded-bl-none'
-                          }`}
-                        >
-                          {msg.replyTo && (
-                            <div className="mb-2 p-2 rounded-lg text-[11px] bg-black/10 border-l-2 border-[#FFD978]">
-                              <p className="font-bold text-[10px] opacity-80">{msg.replyTo.senderName}</p>
-                              <p className="truncate italic">{msg.replyTo.body}</p>
+                {/* Message Stream (ONLY this inner container scrolls) */}
+                <div
+                  ref={messageListRef}
+                  className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-4 py-4 space-y-2 overscroll-contain bg-slate-50"
+                >
+                  {threadLoading && !activeThread ? (
+                    <div className="h-full flex items-center justify-center">
+                      <RefreshCw className="w-5 h-5 animate-spin text-slate-400" />
+                    </div>
+                  ) : (
+                    activeThread?.messages?.map((msg) => {
+                      const isMine = msg.isMine;
+                      return (
+                        <div key={msg.id} className={`flex flex-col ${isMine ? 'items-end' : 'items-start'} group`}>
+                          {!isMine && (
+                            <span className="text-[10px] font-semibold text-slate-500 mb-0.5 ml-1">
+                              {msg.sender?.displayName || msg.sender?.username || 'User'}
+                            </span>
+                          )}
+                          <div
+                            className={`max-w-[82%] md:max-w-[70%] rounded-2xl px-3.5 py-2.5 text-[13px] shadow-2xs relative ${
+                              isMine
+                                ? 'bg-slate-900 text-white rounded-tr-sm'
+                                : 'bg-white border border-slate-200/90 text-slate-900 rounded-tl-sm'
+                            }`}
+                          >
+                            {msg.replyTo && (
+                              <div
+                                className={`mb-2 px-2.5 py-1.5 rounded-lg text-[11px] border-l-2 border-[#FFD978] ${
+                                  isMine ? 'bg-white/10' : 'bg-slate-100'
+                                }`}
+                              >
+                                <p className="font-bold text-[10px] opacity-80">{msg.replyTo.senderName}</p>
+                                <p className="truncate italic">{msg.replyTo.body}</p>
+                              </div>
+                            )}
+                            <p className={`whitespace-pre-wrap break-words leading-relaxed ${msg.isDeleted ? 'italic opacity-60' : ''}`}>
+                              {msg.body}
+                            </p>
+
+                            {msg.attachments?.map((att) => (
+                              <div
+                                key={att.id}
+                                className={`mt-2 flex items-center justify-between gap-2 p-2 rounded-xl border ${
+                                  isMine ? 'bg-white/10 border-white/15' : 'bg-slate-50 border-slate-200'
+                                }`}
+                              >
+                                <div className="flex items-center gap-2 min-w-0">
+                                  {att.isImage ? (
+                                    <ImageIcon className="w-4 h-4 text-[#FFD978] shrink-0" />
+                                  ) : (
+                                    <FileText className="w-4 h-4 text-blue-400 shrink-0" />
+                                  )}
+                                  <span className="text-[11px] font-semibold truncate">{att.originalName}</span>
+                                </div>
+                                <div className="flex items-center gap-1 shrink-0">
+                                  {att.isImage && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handlePreviewImage(att, false)}
+                                      className="p-1 hover:bg-white/20 rounded"
+                                    >
+                                      <Eye className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDownloadFile(att, false)}
+                                    className="p-1 hover:bg-white/20 rounded"
+                                  >
+                                    <Download className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+
+                            <div className="flex items-center justify-end gap-1 mt-1 text-[10px] opacity-65 leading-none">
+                              {msg.isEdited && <span className="italic">Edited</span>}
+                              <span>{formatTime(msg.createdAt)}</span>
+                              {isMine && !msg.isDeleted && (
+                                <span className="inline-flex items-center">
+                                  {msg.status === 'READ' ? (
+                                    <CheckCheck className="w-3.5 h-3.5 text-[#FFD978]" />
+                                  ) : (
+                                    <Check className="w-3.5 h-3.5" />
+                                  )}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          {!msg.isDeleted && (
+                            <div className="flex items-center gap-1 mt-0.5 px-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
+                              <button
+                                type="button"
+                                onClick={() => setReplyToMessage(msg)}
+                                className="p-1 text-slate-400 hover:text-slate-700 text-[10px] flex items-center gap-0.5"
+                              >
+                                <Reply className="w-3 h-3" />
+                                <span>Reply</span>
+                              </button>
                             </div>
                           )}
-                          <p className={`whitespace-pre-wrap leading-relaxed ${msg.isDeleted ? 'italic opacity-60' : ''}`}>
-                            {msg.body}
-                          </p>
-
-                          {msg.attachments?.map((att) => (
-                            <div
-                              key={att.id}
-                              className={`mt-2 flex items-center justify-between gap-2 p-2 rounded-xl border ${
-                                isMine ? 'bg-white/10 border-white/10' : 'bg-slate-50 border-slate-200'
-                              }`}
-                            >
-                              <div className="flex items-center gap-2 truncate">
-                                {att.isImage ? <ImageIcon className="w-4 h-4 text-[#FFD978]" /> : <FileText className="w-4 h-4 text-blue-400" />}
-                                <span className="text-[11px] font-semibold truncate">{att.originalName}</span>
-                              </div>
-                              <div className="flex items-center gap-1">
-                                {att.isImage && (
-                                  <button onClick={() => handlePreviewImage(att, false)} className="p-1 hover:bg-white/20 rounded">
-                                    <Eye className="w-3.5 h-3.5" />
-                                  </button>
-                                )}
-                                <button onClick={() => handleDownloadFile(att, false)} className="p-1 hover:bg-white/20 rounded">
-                                  <Download className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                            </div>
-                          ))}
-
-                          <div className="flex items-center justify-end gap-1.5 mt-1 text-[10px] opacity-70">
-                            {msg.isEdited && <span className="italic">Edited</span>}
-                            <span>{formatTime(msg.createdAt)}</span>
-                            {isMine && !msg.isDeleted && (
-                              <span>{msg.status === 'READ' ? <CheckCheck className="w-3.5 h-3.5 text-[#FFD978]" /> : <Check className="w-3.5 h-3.5" />}</span>
-                            )}
-                          </div>
                         </div>
-
-                        {!msg.isDeleted && (
-                          <div className="flex items-center gap-1 mt-0.5 px-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                            <button onClick={() => setReplyToMessage(msg)} className="p-1 text-slate-400 hover:text-slate-700 text-[10px] flex items-center gap-0.5">
-                              <Reply className="w-3 h-3" />
-                              <span>Reply</span>
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
+                      );
+                    })
+                  )}
                 </div>
 
-                {/* Composer */}
-                <div className="p-3 border-t border-slate-200 bg-white space-y-2">
+                {/* Composer (Pinned Bottom with Safe-Area Inset) */}
+                <div className="shrink-0 px-3 py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] border-t border-slate-200 bg-white space-y-2">
+                  {composerError && (
+                    <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-[11px]">
+                      <span className="truncate">{composerError}</span>
+                      <button type="button" onClick={() => setComposerError('')}>
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
                   {replyToMessage && (
-                    <div className="flex items-center justify-between p-2 rounded-xl bg-slate-100 text-xs">
-                      <span className="font-bold text-slate-700">Replying to {replyToMessage.sender?.displayName}:</span>
-                      <button onClick={() => setReplyToMessage(null)}><X className="w-3.5 h-3.5" /></button>
+                    <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-slate-100 text-xs">
+                      <span className="font-semibold text-slate-700 truncate">
+                        Replying to {replyToMessage.sender?.displayName || 'message'}:{' '}
+                        <span className="font-normal text-slate-500">{replyToMessage.body}</span>
+                      </span>
+                      <button type="button" onClick={() => setReplyToMessage(null)} className="shrink-0 text-slate-500 hover:text-slate-800">
+                        <X className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   )}
                   {attachedFile && (
-                    <div className="flex items-center justify-between p-2 rounded-xl bg-amber-50 text-xs text-amber-900 border border-amber-200">
-                      <span>{attachedFile.name}</span>
-                      <button onClick={() => setAttachedFile(null)}><X className="w-3.5 h-3.5" /></button>
+                    <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-amber-50 text-xs text-amber-900 border border-amber-200">
+                      <span className="truncate">{attachedFile.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAttachedFile(null);
+                          if (fileInputRef.current) fileInputRef.current.value = '';
+                        }}
+                        className="shrink-0"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   )}
                   <form onSubmit={handleSendReply} className="flex items-end gap-2">
-                    <input type="file" ref={fileInputRef} onChange={(e) => setAttachedFile(e.target.files?.[0] || null)} className="hidden" />
-                    <button type="button" onClick={() => fileInputRef.current?.click()} className="p-2.5 rounded-xl border hover:bg-slate-100">
+                    <input
+                      type="file"
+                      ref={fileInputRef}
+                      onChange={(e) => setAttachedFile(e.target.files?.[0] || null)}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      aria-label="Attach file"
+                      className="p-2.5 rounded-full border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 active:scale-95 transition-all shrink-0"
+                    >
                       <Paperclip className="w-4 h-4" />
                     </button>
                     <textarea
                       rows={1}
                       value={messageText}
                       onChange={(e) => setMessageText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.shiftKey && window.innerWidth >= 768) {
+                          e.preventDefault();
+                          handleSendReply();
+                        }
+                      }}
                       placeholder="Type a message..."
-                      className="flex-1 p-2.5 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
+                      className="flex-1 min-w-0 px-4 py-2.5 text-[13px] rounded-2xl bg-slate-100 border border-slate-200 focus:bg-white focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 resize-none max-h-28"
                     />
-                    <button type="submit" disabled={(!messageText.trim() && !attachedFile) || sending} className="p-2.5 rounded-xl bg-slate-900 text-white font-bold">
+                    <button
+                      type="submit"
+                      disabled={(!messageText.trim() && !attachedFile) || sending}
+                      aria-label="Send message"
+                      className="p-2.5 rounded-full bg-slate-900 text-[#FFD978] hover:bg-slate-800 disabled:opacity-40 active:scale-95 transition-all shrink-0"
+                    >
                       <Send className="w-4 h-4" />
                     </button>
                   </form>
@@ -998,28 +1134,33 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
           ) : (
             /* BROADCAST DETAIL VIEW */
             selectedBroadcastId && activeBroadcast ? (
-              <div className="flex-1 flex flex-col overflow-y-auto">
+              <div className="flex-1 min-h-0 flex flex-col">
                 {/* Broadcast Detail Header */}
-                <div className="p-5 border-b border-slate-200 bg-white sticky top-0 z-10 space-y-3">
+                <div className="shrink-0 p-4 sm:p-5 border-b border-slate-200 bg-white z-10 space-y-3">
                   <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
                       <button
-                        onClick={() => setSelectedBroadcastId(null)}
-                        className="md:hidden p-1.5 -ml-1.5 rounded-lg text-slate-600 hover:bg-slate-100"
+                        type="button"
+                        onClick={() => {
+                          setSelectedBroadcastId(null);
+                          setActiveBroadcast(null);
+                        }}
+                        aria-label="Back to announcements"
+                        className="md:hidden p-2 -ml-1 rounded-xl text-slate-700 hover:bg-slate-100 active:scale-95 transition-all shrink-0"
                       >
                         <ChevronLeft className="w-5 h-5" />
                       </button>
-                      <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-900 flex items-center justify-center font-black">
+                      <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-900 flex items-center justify-center font-black shrink-0">
                         <Megaphone className="w-5 h-5 text-amber-700" />
                       </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h2 className="text-sm md:text-base font-black text-slate-900">{activeBroadcast.title}</h2>
-                          <span className="text-[9px] font-black px-2 py-0.5 rounded bg-amber-500 text-slate-950 uppercase">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h2 className="text-sm md:text-base font-black text-slate-900 truncate">{activeBroadcast.title}</h2>
+                          <span className="text-[9px] font-black px-2 py-0.5 rounded bg-amber-500 text-slate-950 uppercase shrink-0">
                             Official Broadcast
                           </span>
                         </div>
-                        <p className="text-xs text-slate-500">
+                        <p className="text-xs text-slate-500 truncate">
                           From: {activeBroadcast.senderAdminName || 'Institute Administration'} • {formatTime(activeBroadcast.createdAt)}
                         </p>
                       </div>
@@ -1029,7 +1170,7 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
                     {isAdmin && activeBroadcast.status === 'SENT' && (
                       <button
                         onClick={() => handleWithdrawBroadcast(activeBroadcast.id)}
-                        className="flex items-center gap-1 px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-xs font-bold hover:bg-rose-100 transition-all"
+                        className="flex items-center gap-1 px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-xs font-bold hover:bg-rose-100 transition-all shrink-0"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                         <span>Withdraw</span>
@@ -1059,7 +1200,7 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
                 </div>
 
                 {/* Broadcast Content Body */}
-                <div className="p-6 space-y-6 flex-1 bg-slate-50/30">
+                <div className="p-4 sm:p-6 space-y-6 flex-1 min-h-0 overflow-y-auto overscroll-contain bg-slate-50/40 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
                   <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-4">
                     <p className="text-xs md:text-sm text-slate-800 leading-relaxed whitespace-pre-wrap">
                       {activeBroadcast.body}
@@ -1598,7 +1739,7 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
 
       {/* Shared Image Preview Modal */}
       {previewImage && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/80 ">
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-900/80">
           <div className="relative max-w-3xl max-h-[90vh] bg-slate-900 rounded-2xl overflow-hidden border border-slate-700 flex flex-col">
             <div className="p-3 bg-slate-800 text-white flex items-center justify-between">
               <span className="text-xs font-bold truncate max-w-xs">{previewImage.name}</span>

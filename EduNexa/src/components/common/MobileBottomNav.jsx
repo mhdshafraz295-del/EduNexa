@@ -85,6 +85,7 @@ export default function MobileBottomNav({
       {/* Fixed Bottom Navigation Bar */}
       <nav
         aria-label="Mobile Navigation"
+        data-mobile-chat-hide="true"
         className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 border-t border-slate-200 px-1.5 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
       >
         <div className="flex items-center justify-around gap-0.5 max-w-lg mx-auto">
