@@ -1,6 +1,10 @@
 import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
 import bcrypt from 'bcryptjs';
 import prisma from '../config/prisma.js';
+import { TEMP_RECEIPT_DIR } from '../middleware/upload.middleware.js';
+import { EXPIRED_RECEIPT_MARKER, TEMP_RECEIPT_TTL_MS } from '../services/tempReceiptCleanup.service.js';
 
 function parseCsvLine(line) {
   const cols = [];
@@ -909,6 +913,105 @@ export const confirmStudentImportCsv = async (req, res) => {
         skippedCount: validatedRows.length - validRows.length,
       },
     });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// =========================================================================
+// ADMIN GUARDED REGISTRATION RECEIPT PREVIEW (Strictly ADMIN + instituteId)
+// =========================================================================
+
+export const getStudentRegistrationReceipt = async (req, res) => {
+  try {
+    const instituteId = req.user?.instituteId || req.instituteId;
+    const id = parseInt(req.params.id, 10);
+
+    if (!instituteId || isNaN(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid student ID.' });
+    }
+
+    const student = await prisma.student.findFirst({
+      where: { id, instituteId },
+      select: {
+        id: true,
+        registrationReceiptPath: true,
+        registrationReceiptUploadedAt: true,
+        registrationReceiptExpiresAt: true,
+      },
+    });
+
+    if (!student) {
+      return res.status(404).json({
+        success: false,
+        message: 'Student not found in your institute.',
+      });
+    }
+
+    if (!student.registrationReceiptPath) {
+      return res.status(404).json({
+        success: false,
+        message: 'No payment receipt was uploaded for this student.',
+      });
+    }
+
+    if (
+      student.registrationReceiptPath === EXPIRED_RECEIPT_MARKER ||
+      (student.registrationReceiptExpiresAt && new Date(student.registrationReceiptExpiresAt) < new Date())
+    ) {
+      return res.status(410).json({
+        success: false,
+        expired: true,
+        message: 'Receipt expired and was automatically deleted after 48 hours.',
+      });
+    }
+
+    const safeName = path.basename(student.registrationReceiptPath);
+    const filePath = path.join(TEMP_RECEIPT_DIR, safeName);
+
+    if (!fs.existsSync(filePath)) {
+      await prisma.student
+        .update({
+          where: { id: student.id },
+          data: { registrationReceiptPath: EXPIRED_RECEIPT_MARKER },
+        })
+        .catch(() => {});
+      return res.status(410).json({
+        success: false,
+        expired: true,
+        message: 'Receipt expired and was automatically deleted after 48 hours.',
+      });
+    }
+
+    const stat = fs.statSync(filePath);
+    if (Date.now() - stat.mtimeMs > TEMP_RECEIPT_TTL_MS) {
+      try {
+        fs.unlinkSync(filePath);
+      } catch {}
+      await prisma.student
+        .update({
+          where: { id: student.id },
+          data: { registrationReceiptPath: EXPIRED_RECEIPT_MARKER },
+        })
+        .catch(() => {});
+      return res.status(410).json({
+        success: false,
+        expired: true,
+        message: 'Receipt expired and was automatically deleted after 48 hours.',
+      });
+    }
+
+    const ext = path.extname(safeName).toLowerCase();
+    const mimeMap = {
+      '.jpg': 'image/jpeg',
+      '.jpeg': 'image/jpeg',
+      '.png': 'image/png',
+      '.webp': 'image/webp',
+      '.pdf': 'application/pdf',
+    };
+    res.setHeader('Content-Type', mimeMap[ext] || 'application/octet-stream');
+    res.setHeader('Content-Disposition', `inline; filename="${safeName}"`);
+    return res.sendFile(filePath);
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }

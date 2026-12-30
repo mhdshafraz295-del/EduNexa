@@ -11,6 +11,7 @@ import {
   downloadStudentImportTemplate,
   previewStudentImportCsv,
   confirmStudentImportCsv,
+  getStudentRegistrationReceipt,
 } from '../controllers/student.controller.js';
 import { authenticate } from '../middleware/auth.middleware.js';
 import { tenantMiddleware } from '../middleware/tenant.middleware.js';
@@ -33,7 +34,8 @@ router.get('/:id', getStudentById);
 router.post('/', requireRoles('ADMIN', 'SUPER_ADMIN'), checkLimit('students'), createStudent);
 router.put('/:id', requireRoles('ADMIN', 'SUPER_ADMIN'), updateStudent);
 
-// Admin Approval Queue & Password Reset
+// Admin Approval Queue, Registration Receipt Preview & Password Reset
+router.get('/:id/registration-receipt', requireRoles('ADMIN', 'SUPER_ADMIN'), getStudentRegistrationReceipt);
 router.patch('/:id/approve', requireRoles('ADMIN', 'SUPER_ADMIN'), checkLimit('students'), approvePendingStudent);
 router.patch('/:id/reject', requireRoles('ADMIN', 'SUPER_ADMIN'), rejectPendingStudent);
 router.patch('/:id/reset-password', requireRoles('ADMIN', 'SUPER_ADMIN'), resetStudentPassword);

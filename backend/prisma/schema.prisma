@@ -738,6 +738,9 @@ model Student {
   parentPhone        String?
   address            String?
   approvalStatus     StudentApprovalStatus @default(ACTIVE)
+  registrationReceiptPath       String?
+  registrationReceiptUploadedAt DateTime?
+  registrationReceiptExpiresAt  DateTime?
   subjectsConfigured Boolean               @default(false)
   createdAt          DateTime              @default(now())
   updatedAt          DateTime?             @updatedAt

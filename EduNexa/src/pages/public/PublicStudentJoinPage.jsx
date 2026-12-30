@@ -17,6 +17,9 @@ import {
   Hash,
   ArrowRight,
   Clock,
+  Upload,
+  FileText,
+  X,
 } from 'lucide-react';
 
 export default function PublicStudentJoinPage() {
@@ -34,9 +37,41 @@ export default function PublicStudentJoinPage() {
     parentPhone: '',
   });
   const [showPassword, setShowPassword] = useState(false);
+  const [receiptFile, setReceiptFile] = useState(null);
+  const [receiptPreviewUrl, setReceiptPreviewUrl] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [submittedInfo, setSubmittedInfo] = useState(null);
+
+  useEffect(() => {
+    return () => {
+      if (receiptPreviewUrl) URL.revokeObjectURL(receiptPreviewUrl);
+    };
+  }, [receiptPreviewUrl]);
+
+  const handleReceiptChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      setSubmitError('Payment receipt file must be 5 MB or smaller.');
+      e.target.value = '';
+      return;
+    }
+    setSubmitError('');
+    if (receiptPreviewUrl) URL.revokeObjectURL(receiptPreviewUrl);
+    setReceiptFile(file);
+    if (file.type.startsWith('image/')) {
+      setReceiptPreviewUrl(URL.createObjectURL(file));
+    } else {
+      setReceiptPreviewUrl(null);
+    }
+  };
+
+  const handleRemoveReceipt = () => {
+    if (receiptPreviewUrl) URL.revokeObjectURL(receiptPreviewUrl);
+    setReceiptFile(null);
+    setReceiptPreviewUrl(null);
+  };
 
   useEffect(() => {
     const fetchLink = async () => {
@@ -81,16 +116,18 @@ export default function PublicStudentJoinPage() {
 
     try {
       setSubmitting(true);
+      const fd = new FormData();
+      fd.append('studentId', form.studentId.trim());
+      fd.append('fullName', form.fullName.trim());
+      fd.append('email', form.email.trim().toLowerCase());
+      fd.append('password', form.password);
+      if (form.phone.trim()) fd.append('phone', form.phone.trim());
+      if (form.parentPhone.trim()) fd.append('parentPhone', form.parentPhone.trim());
+      if (receiptFile) fd.append('receipt', receiptFile);
+
       const res = await apiRequest(`/public/join/${encodeURIComponent(token)}`, {
         method: 'POST',
-        body: JSON.stringify({
-          studentId: form.studentId.trim(),
-          fullName: form.fullName.trim(),
-          email: form.email.trim().toLowerCase(),
-          password: form.password,
-          phone: form.phone.trim(),
-          parentPhone: form.parentPhone.trim(),
-        }),
+        body: fd,
       });
 
       if (res.success) {
@@ -378,6 +415,63 @@ export default function PublicStudentJoinPage() {
                 />
               </div>
             </div>
+          </div>
+
+          {/* Optional Payment Receipt / Bank Slip Upload */}
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-slate-700">
+              Payment Receipt / Bank Slip (Optional — JPG, PNG, WebP, or PDF, max 5MB)
+            </label>
+            {!receiptFile ? (
+              <label className="flex flex-col items-center justify-center p-4 rounded-xl border-2 border-dashed border-slate-300 hover:border-slate-500 bg-slate-50 cursor-pointer transition-colors text-center">
+                <Upload className="w-5 h-5 text-slate-500 mb-1" />
+                <span className="text-xs font-semibold text-slate-700">
+                  Tap to upload payment slip image or PDF
+                </span>
+                <span className="text-[10px] text-slate-400 mt-0.5">
+                  Max 5 MB • Auto-deleted after 48 hours
+                </span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,application/pdf"
+                  onChange={handleReceiptChange}
+                  className="hidden"
+                />
+              </label>
+            ) : (
+              <div className="p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <FileText className="w-4 h-4 text-indigo-600 shrink-0" />
+                    <span className="text-xs font-semibold text-slate-800 truncate">
+                      {receiptFile.name}
+                    </span>
+                    <span className="text-[10px] text-slate-400 shrink-0">
+                      ({(receiptFile.size / 1024).toFixed(0)} KB)
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleRemoveReceipt}
+                    className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-white shrink-0"
+                    title="Remove file"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                {receiptPreviewUrl && (
+                  <img
+                    src={receiptPreviewUrl}
+                    alt="Receipt Preview"
+                    className="max-h-36 mx-auto rounded-lg border border-slate-200 object-contain bg-white"
+                  />
+                )}
+              </div>
+            )}
+            <p className="text-[11px] text-slate-500 flex items-center gap-1">
+              <Clock className="w-3 h-3 text-slate-400 shrink-0" />
+              <span>Receipts are stored temporarily for admin verification and auto-deleted after 48 hours.</span>
+            </p>
           </div>
 
           <button

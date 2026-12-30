@@ -1,5 +1,10 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { apiRequest, downloadAuthenticatedFile } from '../../services/api';
+import {
+  apiRequest,
+  downloadAuthenticatedFile,
+  fetchProtectedAssetBlobUrl,
+  revokeProtectedAssetBlobUrl,
+} from '../../services/api';
 import {
   GraduationCap,
   Plus,
@@ -25,7 +30,33 @@ import {
   RefreshCw,
   Power,
   Sparkles,
+  Receipt,
+  ZoomIn,
+  ZoomOut,
+  ExternalLink,
 } from 'lucide-react';
+
+function getReceiptExpiryInfo(student) {
+  if (!student?.registrationReceiptPath) {
+    return { hasReceipt: false, isExpired: false, label: '' };
+  }
+  if (student.registrationReceiptPath === '__EXPIRED__') {
+    return { hasReceipt: true, isExpired: true, label: 'Expired (48h auto-cleanup)' };
+  }
+  if (!student.registrationReceiptExpiresAt) {
+    return { hasReceipt: true, isExpired: false, label: 'Expires within 48h' };
+  }
+  const diffMs = new Date(student.registrationReceiptExpiresAt).getTime() - Date.now();
+  if (diffMs <= 0) {
+    return { hasReceipt: true, isExpired: true, label: 'Expired (48h auto-cleanup)' };
+  }
+  const hours = Math.ceil(diffMs / (60 * 60 * 1000));
+  return {
+    hasReceipt: true,
+    isExpired: false,
+    label: hours > 1 ? `Expires in ${hours}h` : 'Expires in < 1h',
+  };
+}
 
 function generateStrongPassword(length = 10) {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$';
@@ -86,6 +117,54 @@ export default function StudentsPage() {
 
   // Pending approval action loading
   const [approvalActionId, setApprovalActionId] = useState(null);
+
+  // Registration Receipt Preview Modal State
+  const [receiptModalStudent, setReceiptModalStudent] = useState(null);
+  const [receiptBlobUrl, setReceiptBlobUrl] = useState(null);
+  const [receiptLoading, setReceiptLoading] = useState(false);
+  const [receiptExpiredState, setReceiptExpiredState] = useState(false);
+  const [receiptZoomed, setReceiptZoomed] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (receiptBlobUrl) revokeProtectedAssetBlobUrl(receiptBlobUrl);
+    };
+  }, [receiptBlobUrl]);
+
+  const openReceiptPreviewModal = async (student) => {
+    if (receiptBlobUrl) {
+      revokeProtectedAssetBlobUrl(receiptBlobUrl);
+      setReceiptBlobUrl(null);
+    }
+    setReceiptModalStudent(student);
+    setReceiptZoomed(false);
+    const info = getReceiptExpiryInfo(student);
+    setReceiptExpiredState(info.isExpired);
+
+    if (!student.registrationReceiptPath || info.isExpired) {
+      return;
+    }
+
+    try {
+      setReceiptLoading(true);
+      const blobUrl = await fetchProtectedAssetBlobUrl(`/students/${student.id}/registration-receipt`);
+      setReceiptBlobUrl(blobUrl);
+    } catch (err) {
+      console.error('Registration receipt preview error:', err);
+      setReceiptExpiredState(true);
+    } finally {
+      setReceiptLoading(false);
+    }
+  };
+
+  const closeReceiptPreviewModal = () => {
+    if (receiptBlobUrl) {
+      revokeProtectedAssetBlobUrl(receiptBlobUrl);
+      setReceiptBlobUrl(null);
+    }
+    setReceiptModalStudent(null);
+    setReceiptZoomed(false);
+  };
 
   const showToast = (msg) => {
     setToastMsg(msg);
@@ -853,6 +932,23 @@ export default function StudentsPage() {
                             </td>
 
                             <td className="py-3.5 px-5 text-right whitespace-nowrap space-x-1.5">
+                              {(() => {
+                                const rInfo = getReceiptExpiryInfo(st);
+                                if (rInfo.hasReceipt && !rInfo.isExpired) {
+                                  return (
+                                    <button
+                                      type="button"
+                                      onClick={() => openReceiptPreviewModal(st)}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 font-bold text-xs text-indigo-800 transition-all cursor-pointer"
+                                      title="View Registration Payment Receipt"
+                                    >
+                                      <Receipt className="w-3.5 h-3.5" />
+                                      <span>View Receipt</span>
+                                    </button>
+                                  );
+                                }
+                                return null;
+                              })()}
                               <button
                                 type="button"
                                 onClick={() => {
@@ -903,6 +999,21 @@ export default function StudentsPage() {
                           <span>{st.phone || st.parentPhone || 'No phone'}</span>
                         </div>
                         <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1">
+                          {(() => {
+                            const rInfo = getReceiptExpiryInfo(st);
+                            if (rInfo.hasReceipt && !rInfo.isExpired) {
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => openReceiptPreviewModal(st)}
+                                  className="px-2.5 py-1.5 rounded-lg bg-indigo-50 text-indigo-800 border border-indigo-200 text-[11px] font-bold inline-flex items-center gap-1"
+                                >
+                                  <Receipt className="w-3 h-3" /> Receipt
+                                </button>
+                              );
+                            }
+                            return null;
+                          })()}
                           <button
                             type="button"
                             onClick={() => {
@@ -978,11 +1089,14 @@ export default function StudentsPage() {
                         <th className="py-3 px-4">Student &amp; Email</th>
                         <th className="py-3 px-4">Phone / Parent Phone</th>
                         <th className="py-3 px-4">Target Class &amp; Link</th>
+                        <th className="py-3 px-4">Receipt</th>
                         <th className="py-3 px-4 text-right">1-Click Review</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {pendingStudents.map((st) => (
+                      {pendingStudents.map((st) => {
+                        const rInfo = getReceiptExpiryInfo(st);
+                        return (
                         <tr key={st.id} className="hover:bg-slate-50/70">
                           <td className="py-3.5 px-4">
                             <span className="font-mono font-bold text-slate-900 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">
@@ -1007,6 +1121,24 @@ export default function StudentsPage() {
                               <p className="text-[10px] text-slate-400">Via: {st.registrationLink.title}</p>
                             )}
                           </td>
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            {rInfo.hasReceipt ? (
+                              <button
+                                type="button"
+                                onClick={() => openReceiptPreviewModal(st)}
+                                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-colors ${
+                                  rInfo.isExpired
+                                    ? 'bg-slate-100 text-slate-500 border-slate-200'
+                                    : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border-indigo-200'
+                                }`}
+                              >
+                                <Receipt className="w-3.5 h-3.5" />
+                                <span>{rInfo.isExpired ? 'Expired' : 'View Receipt'}</span>
+                              </button>
+                            ) : (
+                              <span className="text-[11px] text-slate-400 italic">None</span>
+                            )}
+                          </td>
                           <td className="py-3.5 px-4 text-right whitespace-nowrap space-x-1.5">
                             <button
                               type="button"
@@ -1028,14 +1160,16 @@ export default function StudentsPage() {
                             </button>
                           </td>
                         </tr>
-                      ))}
+                      );})}
                     </tbody>
                   </table>
                 </div>
 
                 {/* Mobile Stacked Cards */}
                 <div className="md:hidden p-3 space-y-2.5">
-                  {pendingStudents.map((st) => (
+                  {pendingStudents.map((st) => {
+                    const rInfo = getReceiptExpiryInfo(st);
+                    return (
                     <div key={st.id} className="p-3.5 rounded-xl border border-slate-200 bg-white space-y-2">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
@@ -1050,6 +1184,20 @@ export default function StudentsPage() {
                         <p>Class: <strong>{st.class ? `${st.class.name}${st.class.section ? ` (${st.class.section})` : ''}` : 'Unassigned'}</strong></p>
                         <p>Phone: {st.phone || '—'} {st.parentPhone ? `• Parent: ${st.parentPhone}` : ''}</p>
                       </div>
+                      {rInfo.hasReceipt && (
+                        <button
+                          type="button"
+                          onClick={() => openReceiptPreviewModal(st)}
+                          className={`w-full py-1.5 rounded-lg text-xs font-bold border flex items-center justify-center gap-1.5 ${
+                            rInfo.isExpired
+                              ? 'bg-slate-100 text-slate-500 border-slate-200'
+                              : 'bg-indigo-50 text-indigo-800 border-indigo-200'
+                          }`}
+                        >
+                          <Receipt className="w-3.5 h-3.5" />
+                          <span>{rInfo.isExpired ? 'Receipt Expired (48h)' : `View Receipt (${rInfo.label})`}</span>
+                        </button>
+                      )}
                       <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
                         <button
                           type="button"
@@ -1069,7 +1217,7 @@ export default function StudentsPage() {
                         </button>
                       </div>
                     </div>
-                  ))}
+                  );})}
                 </div>
               </>
             )}
@@ -1532,6 +1680,156 @@ export default function StudentsPage() {
           </div>
         </div>
       )}
+
+      {/* REGISTRATION RECEIPT PREVIEW MODAL (Admin Review + 48h Countdown + Approve/Reject) */}
+      {receiptModalStudent && (() => {
+        const rInfo = getReceiptExpiryInfo(receiptModalStudent);
+        const isPdf = receiptModalStudent.registrationReceiptPath?.toLowerCase().endsWith('.pdf');
+        const isPending = receiptModalStudent.approvalStatus === 'PENDING_APPROVAL';
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 overflow-hidden">
+            <div className="relative w-full max-w-2xl max-h-[90vh] flex flex-col bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden">
+              <div className="shrink-0 px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3 bg-white">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700 flex items-center justify-center shrink-0">
+                    <Receipt className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-sm sm:text-base font-bold text-slate-900 truncate">
+                      Registration Payment Receipt — {receiptModalStudent.name}
+                    </h3>
+                    <p className="text-[11px] text-slate-500 truncate">
+                      Student ID: <span className="font-mono font-bold text-slate-700">{receiptModalStudent.studentId || receiptModalStudent.admissionNumber}</span>
+                      {receiptModalStudent.registrationReceiptUploadedAt && (
+                        <> • Uploaded {new Date(receiptModalStudent.registrationReceiptUploadedAt).toLocaleString()}</>
+                      )}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={closeReceiptPreviewModal}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100 shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-3">
+                {/* 48h TTL Banner */}
+                <div
+                  className={`px-3.5 py-2.5 rounded-lg border text-xs font-semibold flex flex-wrap items-center justify-between gap-2 ${
+                    receiptExpiredState || rInfo.isExpired
+                      ? 'bg-amber-50 border-amber-200 text-amber-900'
+                      : 'bg-slate-50 border-slate-200 text-slate-700'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                    <span>{receiptExpiredState || rInfo.isExpired ? '48-Hour Auto-Cleanup Complete' : rInfo.label}</span>
+                  </span>
+                  {receiptBlobUrl && !isPdf && (
+                    <button
+                      type="button"
+                      onClick={() => setReceiptZoomed((z) => !z)}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded bg-white border border-slate-200 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
+                    >
+                      {receiptZoomed ? <ZoomOut className="w-3.5 h-3.5" /> : <ZoomIn className="w-3.5 h-3.5" />}
+                      <span>{receiptZoomed ? 'Fit to Screen' : 'Zoom In'}</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Preview Canvas */}
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 min-h-[240px] flex items-center justify-center overflow-auto">
+                  {receiptLoading ? (
+                    <div className="w-8 h-8 border-4 border-slate-900 border-t-[#FFD978] rounded-full animate-spin" />
+                  ) : receiptExpiredState || rInfo.isExpired ? (
+                    <div className="text-center py-8 px-4 space-y-1.5">
+                      <Clock className="w-8 h-8 text-amber-500 mx-auto" />
+                      <p className="text-sm font-bold text-slate-800">
+                        Receipt expired and was automatically deleted after 48 hours.
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        Verify via bank statement or ask the student to re-upload a fresh slip.
+                      </p>
+                    </div>
+                  ) : receiptBlobUrl ? (
+                    isPdf ? (
+                      <div className="w-full space-y-2">
+                        <iframe
+                          src={receiptBlobUrl}
+                          title="Student Registration Receipt PDF"
+                          className="w-full h-80 sm:h-96 rounded-lg border border-slate-200 bg-white"
+                        />
+                        <a
+                          href={receiptBlobUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-700 hover:underline"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" /> Open PDF in New Tab
+                        </a>
+                      </div>
+                    ) : (
+                      <img
+                        src={receiptBlobUrl}
+                        alt="Student Registration Payment Receipt"
+                        onClick={() => setReceiptZoomed((z) => !z)}
+                        className={`rounded-lg cursor-pointer transition-all ${
+                          receiptZoomed
+                            ? 'max-w-none w-auto max-h-none'
+                            : 'max-h-[55vh] w-auto object-contain'
+                        }`}
+                      />
+                    )
+                  ) : (
+                    <p className="text-xs text-slate-400">Receipt preview unavailable.</p>
+                  )}
+                </div>
+              </div>
+
+              <div className="shrink-0 px-5 py-3.5 border-t border-slate-100 bg-white flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={closeReceiptPreviewModal}
+                  className="px-4 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold"
+                >
+                  Close
+                </button>
+                {isPending && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={approvalActionId === receiptModalStudent.id}
+                      onClick={async () => {
+                        await handleRejectStudent(receiptModalStudent);
+                        closeReceiptPreviewModal();
+                      }}
+                      className="px-4 py-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
+                    >
+                      <XCircle className="w-3.5 h-3.5" />
+                      <span>Reject</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={approvalActionId === receiptModalStudent.id}
+                      onClick={async () => {
+                        await handleApproveStudent(receiptModalStudent);
+                        closeReceiptPreviewModal();
+                      }}
+                      className="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Approve Student</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* QR CODE PREVIEW MODAL */}
       {qrModalLink && (

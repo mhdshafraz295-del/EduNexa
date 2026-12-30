@@ -79,6 +79,15 @@ export const uploadTempReceipt = multer({
   },
 });
 
+// Public Student Registration Payment Receipt (max 5 MB, stored strictly in uploads/temp-receipts/ for 48h auto-cleanup)
+export const uploadRegistrationReceipt = multer({
+  storage: tempReceiptStorage,
+  fileFilter: receiptFileFilter,
+  limits: {
+    fileSize: 5 * 1024 * 1024, // 5 MB maximum
+  },
+});
+
 // Storage Configuration for Dynamic Branding Assets (Logo, Signature, Stamp)
 const brandingStorage = multer.diskStorage({
   destination: (req, file, cb) => {

@@ -1,6 +1,8 @@
 import crypto from 'crypto';
+import fs from 'fs';
 import bcrypt from 'bcryptjs';
 import prisma from '../config/prisma.js';
+import { TEMP_RECEIPT_TTL_MS } from '../services/tempReceiptCleanup.service.js';
 
 function slugifyTitle(title = '') {
   const base = String(title || '')
@@ -320,9 +322,18 @@ export const getPublicJoinLink = async (req, res) => {
 };
 
 export const submitPublicJoinRegistration = async (req, res) => {
+  const cleanupUploadedFile = () => {
+    if (req.file?.path && fs.existsSync(req.file.path)) {
+      try {
+        fs.unlinkSync(req.file.path);
+      } catch {}
+    }
+  };
+
   try {
     const token = String(req.params.token || '').trim();
     if (!token) {
+      cleanupUploadedFile();
       return res.status(404).json({ success: false, message: 'Registration link not found.' });
     }
 
@@ -334,6 +345,7 @@ export const submitPublicJoinRegistration = async (req, res) => {
     });
 
     if (!link || !link.institute || !link.institute.isActive) {
+      cleanupUploadedFile();
       return res.status(404).json({
         success: false,
         message: 'This registration link is invalid or no longer available.',
@@ -341,6 +353,7 @@ export const submitPublicJoinRegistration = async (req, res) => {
     }
 
     if (!link.isActive) {
+      cleanupUploadedFile();
       return res.status(410).json({
         success: false,
         message: 'This registration link is currently paused.',
@@ -348,6 +361,7 @@ export const submitPublicJoinRegistration = async (req, res) => {
     }
 
     if (link.expiresAt && new Date(link.expiresAt) < new Date()) {
+      cleanupUploadedFile();
       return res.status(410).json({
         success: false,
         message: 'This registration link has expired.',
@@ -366,15 +380,19 @@ export const submitPublicJoinRegistration = async (req, res) => {
     const cleanParentPhone = String(parentPhone || '').trim();
 
     if (!cleanStudentId) {
+      cleanupUploadedFile();
       return res.status(400).json({ success: false, message: 'Existing Student ID is required.' });
     }
     if (!cleanFullName) {
+      cleanupUploadedFile();
       return res.status(400).json({ success: false, message: 'Full name is required.' });
     }
     if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      cleanupUploadedFile();
       return res.status(400).json({ success: false, message: 'A valid email address is required.' });
     }
     if (cleanPassword.length < 6) {
+      cleanupUploadedFile();
       return res.status(400).json({
         success: false,
         message: 'Password must be at least 6 characters long.',
@@ -394,6 +412,7 @@ export const submitPublicJoinRegistration = async (req, res) => {
       select: { id: true },
     });
     if (existingStudentId) {
+      cleanupUploadedFile();
       return res.status(409).json({
         success: false,
         message: `Student ID "${cleanStudentId}" is already registered in ${link.institute.name}.`,
@@ -406,6 +425,7 @@ export const submitPublicJoinRegistration = async (req, res) => {
       select: { id: true },
     });
     if (existingUser) {
+      cleanupUploadedFile();
       return res.status(409).json({
         success: false,
         message: 'This email address is already registered. Please use another email or log in.',
@@ -417,6 +437,10 @@ export const submitPublicJoinRegistration = async (req, res) => {
     const firstName = nameParts[0] || cleanFullName;
     const lastName = nameParts.slice(1).join(' ') || '';
     const uniqueUsername = `${normalizedEmail.split('@')[0]}_${crypto.randomBytes(3).toString('hex')}`;
+
+    const uploadedAt = req.file ? new Date() : null;
+    const expiresAt = uploadedAt ? new Date(uploadedAt.getTime() + TEMP_RECEIPT_TTL_MS) : null;
+    const receiptPath = req.file ? `temp-receipts/${req.file.filename}` : null;
 
     const created = await prisma.$transaction(async (tx) => {
       const user = await tx.user.create({
@@ -445,6 +469,9 @@ export const submitPublicJoinRegistration = async (req, res) => {
           phone: cleanPhone || null,
           parentPhone: cleanParentPhone || null,
           approvalStatus: 'PENDING_APPROVAL',
+          registrationReceiptPath: receiptPath,
+          registrationReceiptUploadedAt: uploadedAt,
+          registrationReceiptExpiresAt: expiresAt,
         },
       });
 
@@ -459,10 +486,12 @@ export const submitPublicJoinRegistration = async (req, res) => {
         studentId: created.studentId,
         fullName: created.name,
         approvalStatus: created.approvalStatus,
+        hasReceipt: Boolean(receiptPath),
         instituteName: link.institute.name,
       },
     });
   } catch (error) {
+    cleanupUploadedFile();
     if (error.code === 'P2002') {
       return res.status(409).json({
         success: false,

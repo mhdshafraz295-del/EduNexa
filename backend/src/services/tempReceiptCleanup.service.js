@@ -66,6 +66,43 @@ export async function cleanupExpiredTempReceipts() {
       }
     }
 
+    // 1b. Clean expired DB-tracked student registration receipts
+    const expiredRegStudents = await prisma.student.findMany({
+      where: {
+        registrationReceiptPath: {
+          startsWith: 'temp-receipts/',
+        },
+        OR: [
+          { registrationReceiptExpiresAt: { lt: new Date() } },
+          { registrationReceiptUploadedAt: { lt: cutoffDate } },
+        ],
+      },
+      select: {
+        id: true,
+        registrationReceiptPath: true,
+      },
+    });
+
+    for (const st of expiredRegStudents) {
+      const safeName = path.basename(st.registrationReceiptPath || '');
+      if (safeName) {
+        const fullPath = path.join(TEMP_RECEIPT_DIR, safeName);
+        if (fs.existsSync(fullPath)) {
+          try {
+            fs.unlinkSync(fullPath);
+            deletedFilesCount++;
+          } catch (fileErr) {
+            console.warn(`⚠️ Registration receipt cleanup skipped ${safeName}:`, fileErr.message);
+          }
+        }
+      }
+      await prisma.student.update({
+        where: { id: st.id },
+        data: { registrationReceiptPath: EXPIRED_RECEIPT_MARKER },
+      });
+      updatedDbCount++;
+    }
+
     // 2. Sweep any orphaned files in TEMP_RECEIPT_DIR older than 48 hours (by file mtime)
     if (fs.existsSync(TEMP_RECEIPT_DIR)) {
       const files = fs.readdirSync(TEMP_RECEIPT_DIR);
@@ -78,16 +115,26 @@ export async function cleanupExpiredTempReceipts() {
             fs.unlinkSync(fullPath);
             deletedFilesCount++;
 
-            // Also mark any DB transaction referencing this file as expired
-            const res = await prisma.transaction.updateMany({
-              where: {
-                receiptFile: `temp-receipts/${safeName}`,
-              },
-              data: {
-                receiptFile: EXPIRED_RECEIPT_MARKER,
-              },
-            });
-            updatedDbCount += res.count;
+            // Also mark any DB transaction or student registration receipt referencing this file as expired
+            const [txRes, stRes] = await Promise.all([
+              prisma.transaction.updateMany({
+                where: {
+                  receiptFile: `temp-receipts/${safeName}`,
+                },
+                data: {
+                  receiptFile: EXPIRED_RECEIPT_MARKER,
+                },
+              }),
+              prisma.student.updateMany({
+                where: {
+                  registrationReceiptPath: `temp-receipts/${safeName}`,
+                },
+                data: {
+                  registrationReceiptPath: EXPIRED_RECEIPT_MARKER,
+                },
+              }),
+            ]);
+            updatedDbCount += txRes.count + stRes.count;
           }
         } catch (sweepErr) {
           console.warn(`⚠️ Temp receipt sweep error for ${safeName}:`, sweepErr.message);
