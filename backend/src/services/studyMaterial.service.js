@@ -302,6 +302,7 @@ export async function createStudyMaterial(instituteId, userId, data, file) {
     currency = 'LKR',
     status = 'DRAFT',
     previewEnabled = false,
+    watermarkEnabled = true,
   } = data;
 
   if (!title || !title.trim()) {
@@ -387,6 +388,7 @@ export async function createStudyMaterial(instituteId, userId, data, file) {
       fileSize: file.size,
       status: targetStatus,
       previewEnabled: Boolean(previewEnabled),
+      watermarkEnabled: watermarkEnabled !== 'false' && watermarkEnabled !== false,
       createdById: userId,
       publishedAt,
     },
@@ -425,6 +427,7 @@ export async function updateStudyMaterial(instituteId, materialId, data, file) {
     currency,
     status,
     previewEnabled,
+    watermarkEnabled,
   } = data;
 
   const updateData = {};
@@ -470,6 +473,9 @@ export async function updateStudyMaterial(instituteId, materialId, data, file) {
 
   if (currency) updateData.currency = currency.trim().toUpperCase();
   if (previewEnabled !== undefined) updateData.previewEnabled = Boolean(previewEnabled);
+  if (watermarkEnabled !== undefined) {
+    updateData.watermarkEnabled = watermarkEnabled !== 'false' && watermarkEnabled !== false;
+  }
 
   if (status && ['DRAFT', 'PUBLISHED', 'ARCHIVED'].includes(status.toUpperCase())) {
     const targetStatus = status.toUpperCase();
@@ -1415,6 +1421,7 @@ export async function getStudyMaterialPdfStream(instituteId, user, materialId) {
     where: { id: mId, instituteId },
     include: {
       class: true,
+      institute: { select: { id: true, name: true } },
     },
   });
 
@@ -1422,21 +1429,32 @@ export async function getStudyMaterialPdfStream(instituteId, user, materialId) {
     throw new Error('Study material not found in your institute.');
   }
 
-  // Admin access
-  if (user.role === 'ADMIN' || user.role === 'SUPER_ADMIN') {
-    const safePath = resolveSafePath(PROTECTED_STUDY_MATERIAL_DIR, material.pdfFilePath);
-    if (!safePath || !fs.existsSync(safePath)) {
+  const resolveMaterialRef = () => {
+    let storageRef = material.pdfFilePath;
+    if (storageRef && !storageRef.startsWith('r2://')) {
+      const safePath = resolveSafePath(PROTECTED_STUDY_MATERIAL_DIR, path.basename(material.pdfFilePath));
+      if (safePath && fs.existsSync(safePath)) storageRef = safePath;
+    }
+    return storageRef;
+  };
+
+  // Admin & Teacher access (unwatermarked)
+  if (user.role === 'ADMIN' || user.role === 'SUPER_ADMIN' || user.role === 'TEACHER') {
+    const storageRef = resolveMaterialRef();
+    if (!storageRef || (!storageRef.startsWith('r2://') && !fs.existsSync(storageRef))) {
       throw new Error('Study material PDF file could not be found on storage.');
     }
     return {
-      filePath: safePath,
+      filePath: storageRef,
       fileName: material.originalFileName || `material_${material.id}.pdf`,
       fileSize: material.fileSize,
       mimeType: material.mimeType || 'application/pdf',
+      watermarkEnabled: material.watermarkEnabled !== false,
+      watermarkInfo: null,
     };
   }
 
-  // Student access
+  // Student access (watermarked on-the-fly when enabled)
   if (user.role === 'STUDENT') {
     if (material.status !== 'PUBLISHED' && material.status !== 'ARCHIVED') {
       throw new Error('This study material is not published.');
@@ -1474,17 +1492,98 @@ export async function getStudyMaterialPdfStream(instituteId, user, materialId) {
       }
     }
 
-    let storageRef = material.pdfFilePath;
-    if (!storageRef.startsWith('r2://')) {
-      const safePath = resolveSafePath(PROTECTED_STUDY_MATERIAL_DIR, path.basename(material.pdfFilePath));
-      if (safePath && fs.existsSync(safePath)) storageRef = safePath;
-    }
+    const storageRef = resolveMaterialRef();
+    const fullName =
+      student.name ||
+      [student.firstName, student.lastName].filter(Boolean).join(' ') ||
+      user.name ||
+      'Student';
 
     return {
       filePath: storageRef,
       fileName: material.originalFileName || `material_${material.id}.pdf`,
       fileSize: material.fileSize,
       mimeType: material.mimeType || 'application/pdf',
+      watermarkEnabled: material.watermarkEnabled !== false,
+      watermarkInfo: {
+        studentId: student.studentId || student.admissionNumber || student.rollNo || `STU-${student.id}`,
+        fullName,
+        phone: student.phone || student.parentPhone || '',
+        instituteName: material.institute?.name || 'EduNexa',
+      },
+    };
+  }
+
+  // Parent access (watermarked with linked eligible child's identity)
+  if (user.role === 'PARENT') {
+    if (material.status !== 'PUBLISHED' && material.status !== 'ARCHIVED') {
+      throw new Error('This study material is not published.');
+    }
+
+    const parent = await prisma.parent.findFirst({
+      where: { userId: user.id, instituteId },
+      include: {
+        students: {
+          include: {
+            student: true,
+          },
+        },
+      },
+    });
+
+    if (!parent || !parent.students?.length) {
+      throw new Error('No linked student profile found for this parent account.');
+    }
+
+    let eligibleStudent = null;
+    for (const link of parent.students) {
+      const child = link.student;
+      if (!child || child.instituteId !== instituteId) continue;
+      const activeClassIds = await getStudentActiveClasses(child.id, instituteId);
+      if (!activeClassIds.includes(material.classId)) continue;
+
+      if (material.accessType === 'PAID') {
+        const purchase = await prisma.studyMaterialPurchase.findUnique({
+          where: {
+            materialId_studentId: {
+              materialId: material.id,
+              studentId: child.id,
+            },
+          },
+        });
+        if (!purchase || purchase.status !== 'APPROVED') continue;
+      }
+
+      eligibleStudent = child;
+      break;
+    }
+
+    if (!eligibleStudent) {
+      throw new Error('You do not have access to this study material.');
+    }
+
+    const storageRef = resolveMaterialRef();
+    const fullName =
+      eligibleStudent.name ||
+      [eligibleStudent.firstName, eligibleStudent.lastName].filter(Boolean).join(' ') ||
+      'Student';
+
+    return {
+      filePath: storageRef,
+      fileName: material.originalFileName || `material_${material.id}.pdf`,
+      fileSize: material.fileSize,
+      mimeType: material.mimeType || 'application/pdf',
+      watermarkEnabled: material.watermarkEnabled !== false,
+      watermarkInfo: {
+        studentId:
+          eligibleStudent.studentId ||
+          eligibleStudent.admissionNumber ||
+          eligibleStudent.rollNo ||
+          `STU-${eligibleStudent.id}`,
+        fullName,
+        phone: eligibleStudent.phone || eligibleStudent.parentPhone || parent.phone || '',
+        instituteName: material.institute?.name || 'EduNexa',
+      },
     };
   }
 

@@ -1,5 +1,7 @@
+import fs from 'fs';
 import * as studyMaterialService from '../services/studyMaterial.service.js';
 import { getStorageResource } from '../services/storage/storageResolver.js';
+import { watermarkPdfBuffer, streamToBuffer } from '../services/pdfWatermark.service.js';
 
 /**
  * Controller: List Study Materials (Admin)
@@ -298,8 +300,37 @@ export async function streamMaterialPdf(req, res) {
       ? `attachment; filename="${rawName}"; filename*=UTF-8''${safeEncodedName}`
       : `inline; filename="${rawName}"; filename*=UTF-8''${safeEncodedName}`;
 
-    res.setHeader('Content-Type', result.mimeType || resource.contentType || 'application/pdf');
+    const contentType = result.mimeType || resource.contentType || 'application/pdf';
+    const isPdf =
+      contentType.toLowerCase().includes('pdf') ||
+      (result.fileName || '').toLowerCase().endsWith('.pdf');
+    const shouldWatermark =
+      isPdf &&
+      result.watermarkEnabled !== false &&
+      (req.user?.role === 'STUDENT' || req.user?.role === 'PARENT') &&
+      Boolean(result.watermarkInfo);
+
+    res.setHeader('Content-Type', contentType);
     res.setHeader('Content-Disposition', disposition);
+    res.setHeader('Cache-Control', 'private, no-store');
+
+    if (shouldWatermark) {
+      const originalBuffer = await streamToBuffer(resource.stream);
+      try {
+        const stampedBuffer = await watermarkPdfBuffer(originalBuffer, result.watermarkInfo);
+        res.setHeader('X-Watermarked', 'true');
+        res.setHeader('Content-Length', stampedBuffer.length);
+        return res.end(stampedBuffer);
+      } catch (wmErr) {
+        console.warn(
+          `[PDF Watermark] Failed to stamp material #${req.params.id} (falling back to original PDF):`,
+          wmErr.message
+        );
+        res.setHeader('Content-Length', originalBuffer.length);
+        return res.end(originalBuffer);
+      }
+    }
+
     if (resource.contentLength) {
       res.setHeader('Content-Length', resource.contentLength);
     }

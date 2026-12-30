@@ -96,6 +96,7 @@ export default function StudyMaterialsPage() {
  currency: 'LKR',
  status: 'PUBLISHED',
  previewEnabled: false,
+ watermarkEnabled: true,
  });
  const [selectedFile, setSelectedFile] = useState(null);
  const [formSubmitting, setFormSubmitting] = useState(false);
@@ -238,6 +239,7 @@ export default function StudyMaterialsPage() {
  currency: 'LKR',
  status: 'PUBLISHED',
  previewEnabled: false,
+ watermarkEnabled: true,
  });
  setSelectedFile(null);
  setFormError('');
@@ -257,6 +259,7 @@ export default function StudyMaterialsPage() {
  currency: material.currency || 'LKR',
  status: material.status || 'PUBLISHED',
  previewEnabled: Boolean(material.previewEnabled),
+ watermarkEnabled: material.watermarkEnabled !== false,
  });
  setSelectedFile(null);
  setFormError('');
@@ -301,6 +304,7 @@ export default function StudyMaterialsPage() {
  postData.append('currency', formData.currency);
  postData.append('status', formData.status);
  postData.append('previewEnabled', formData.previewEnabled ? 'true' : 'false');
+ postData.append('watermarkEnabled', formData.watermarkEnabled ? 'true' : 'false');
  if (selectedFile) {
  postData.append('pdfFile', selectedFile);
  }
@@ -1402,6 +1406,24 @@ export default function StudyMaterialsPage() {
  )}
  </div>
  </div>
+
+ {/* Anti-Leak PDF Watermark Toggle */}
+ <label className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer hover:bg-slate-100/70 transition-colors">
+ <input
+ type="checkbox"
+ checked={formData.watermarkEnabled !== false}
+ onChange={(e) => setFormData({ ...formData, watermarkEnabled: e.target.checked })}
+ className="mt-0.5 rounded border-slate-300 text-slate-900 focus:ring-slate-900"
+ />
+ <div className="min-w-0">
+ <span className="block text-xs font-bold text-slate-900">
+ Enable Anti-Leak Watermark
+ </span>
+ <span className="block text-[11px] text-slate-500 mt-0.5">
+ Dynamically stamps every PDF page with the student&apos;s ID, name, phone, and date on download &amp; preview.
+ </span>
+ </div>
+ </label>
 
  </div>
 

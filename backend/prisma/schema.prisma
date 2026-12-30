@@ -2144,6 +2144,7 @@ model StudyMaterial {
   status           StudyMaterialStatus     @default(DRAFT)
 
   previewEnabled   Boolean                 @default(false)
+  watermarkEnabled Boolean                 @default(true)
 
   createdById      Int
   createdBy        User                    @relation("StudyMaterialCreator", fields: [createdById], references: [id], onDelete: Cascade)

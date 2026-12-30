@@ -27,6 +27,7 @@ import {
  History,
  ChevronRight,
  Sparkles,
+ ShieldCheck,
 } from 'lucide-react';
 
 const LANGUAGE_CONFIG = {
@@ -52,7 +53,24 @@ export default function StudentStudyMaterialsTab({ student, institute }) {
  // Modals
  const [purchaseModal, setPurchaseModal] = useState({ open: false, material: null, details: null, loadingDetails: false });
  const [purchasesHistoryOpen, setPurchasesHistoryOpen] = useState(false);
- const [pdfModal, setPdfModal] = useState({ open: false, url: null, title: '', loading: false });
+ const [pdfModal, setPdfModal] = useState({ open: false, url: null, title: '', loading: false, watermarkEnabled: true });
+
+ // Anti-Leak Watermark Identity
+ const watermarkStudentId =
+ student?.studentId || student?.admissionNumber || student?.rollNo || (student?.id ? `STU-${student.id}` : 'STUDENT');
+ const watermarkFullName =
+ student?.name || [student?.firstName, student?.lastName].filter(Boolean).join(' ') || 'Authorized Student';
+ const watermarkContact = student?.phone || student?.parentPhone || institute?.name || 'EduNexa';
+ const watermarkOverlayText = `${watermarkStudentId} • ${watermarkFullName} • ${watermarkContact}`;
+
+ const closePdfModal = () => {
+ if (pdfModal.url) {
+ try {
+ URL.revokeObjectURL(pdfModal.url);
+ } catch (e) {}
+ }
+ setPdfModal({ open: false, url: null, title: '', loading: false, watermarkEnabled: true });
+ };
 
  // Receipt Upload Form State
  const [receiptFile, setReceiptFile] = useState(null);
@@ -188,13 +206,14 @@ export default function StudentStudyMaterialsTab({ student, institute }) {
 
  // Open In-App PDF Viewer
  const handleViewPdf = async (material) => {
- setPdfModal({ open: true, url: null, title: material.title, loading: true });
+ const isWatermarked = material.watermarkEnabled !== false;
+ setPdfModal({ open: true, url: null, title: material.title, loading: true, watermarkEnabled: isWatermarked });
  try {
  const blobUrl = await fetchStudyMaterialPdfBlobUrl(material.id);
- setPdfModal({ open: true, url: blobUrl, title: material.title, loading: false });
+ setPdfModal({ open: true, url: blobUrl, title: material.title, loading: false, watermarkEnabled: isWatermarked });
  } catch (err) {
  setError(err.message || 'Failed to load study note PDF.');
- setPdfModal({ open: false, url: null, title: '', loading: false });
+ setPdfModal({ open: false, url: null, title: '', loading: false, watermarkEnabled: true });
  }
  };
 
@@ -785,32 +804,60 @@ export default function StudentStudyMaterialsTab({ student, institute }) {
  )}
 
  {/* ========================================================= */}
- {/* 6. IN-APP PDF VIEWER MODAL */}
+ {/* 6. IN-APP PDF VIEWER MODAL (WITH ANTI-LEAK OVERLAY) */}
  {/* ========================================================= */}
  {pdfModal.open && (
- <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/80 ">
+ <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/80">
  <div className="w-full max-w-5xl h-[90vh] bg-white rounded-xl overflow-hidden shadow-md flex flex-col">
- <div className="flex items-center justify-between px-6 py-3 border-b border-slate-200 bg-slate-50">
- <div className="flex items-center gap-2">
- <FileText className="w-5 h-5 text-amber-600" />
- <h3 className="text-sm font-bold text-slate-900 truncate max-w-md">
+ <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 py-3 border-b border-slate-200 bg-slate-50">
+ <div className="flex items-center gap-2 min-w-0 flex-1">
+ <FileText className="w-5 h-5 text-amber-600 shrink-0" />
+ <h3 className="text-sm font-bold text-slate-900 truncate">
  {pdfModal.title}
  </h3>
  </div>
+ <div className="flex items-center gap-2 shrink-0">
+ {pdfModal.watermarkEnabled && (
+ <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 text-[#FFD978] text-[11px] font-semibold">
+ <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+ <span className="truncate max-w-[200px] sm:max-w-none">
+ Protected Document • Watermarked for {watermarkStudentId}
+ </span>
+ </span>
+ )}
  <button
- onClick={() => setPdfModal({ open: false, url: null, title: '', loading: false })}
- className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-200 rounded-xl"
+ type="button"
+ onClick={closePdfModal}
+ className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-200 rounded-xl cursor-pointer"
  >
  <X className="w-5 h-5" />
  </button>
  </div>
- <div className="flex-1 bg-slate-100 relative">
+ </div>
+ <div className="flex-1 min-h-0 bg-slate-100 relative overflow-hidden">
  {pdfModal.loading ? (
  <div className="absolute inset-0 flex items-center justify-center">
  <RefreshCw className="w-8 h-8 animate-spin text-amber-500" />
  </div>
  ) : pdfModal.url ? (
+ <>
  <iframe src={pdfModal.url} title="PDF Viewer" className="w-full h-full border-0" />
+ {pdfModal.watermarkEnabled && (
+ <div
+ aria-hidden="true"
+ className="pointer-events-none select-none absolute inset-0 z-10 overflow-hidden flex flex-wrap items-center justify-center gap-x-16 gap-y-20 p-6"
+ >
+ {Array.from({ length: 18 }).map((_, idx) => (
+ <span
+ key={idx}
+ className="text-xs sm:text-sm font-bold tracking-wide text-slate-900 opacity-[0.12] -rotate-45 whitespace-nowrap"
+ >
+ {watermarkOverlayText}
+ </span>
+ ))}
+ </div>
+ )}
+ </>
  ) : (
  <div className="absolute inset-0 flex items-center justify-center text-slate-400 text-sm">
  Failed to load PDF file.
