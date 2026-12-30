@@ -42,6 +42,7 @@ export function safeUnlinkCommunityMedia(mediaUrl) {
  */
 export async function cleanupExpiredCommunityMedia() {
   const now = new Date();
+  const nowMs = now.getTime();
   let deletedMessages = 0;
   let deletedStories = 0;
 
@@ -52,11 +53,13 @@ export async function cleanupExpiredCommunityMedia() {
         mediaUrl: { not: null },
         expiresAt: { lte: now },
       },
-      select: { id: true, instituteId: true, mediaUrl: true },
+      select: { id: true, instituteId: true, mediaUrl: true, expiresAt: true },
       take: 500,
     });
 
     for (const msg of expiredMessages) {
+      // Exact UTC ms guard: never delete before expiresAt <= Date.now()
+      if (!msg.expiresAt || new Date(msg.expiresAt).getTime() > nowMs) continue;
       safeUnlinkCommunityMedia(msg.mediaUrl);
       await prisma.groupMessage.updateMany({
         where: { id: msg.id, instituteId: msg.instituteId },
@@ -71,11 +74,13 @@ export async function cleanupExpiredCommunityMedia() {
         mediaUrl: { not: null },
         expiresAt: { lte: now },
       },
-      select: { id: true, instituteId: true, mediaUrl: true },
+      select: { id: true, instituteId: true, mediaUrl: true, expiresAt: true },
       take: 500,
     });
 
     for (const story of expiredStories) {
+      // Exact UTC ms guard: never delete before expiresAt <= Date.now()
+      if (!story.expiresAt || new Date(story.expiresAt).getTime() > nowMs) continue;
       safeUnlinkCommunityMedia(story.mediaUrl);
       await prisma.story.updateMany({
         where: { id: story.id, instituteId: story.instituteId },

@@ -37,6 +37,18 @@ function formatShortTime(dateStr) {
   return new Date(dateStr).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
+function getRemainingHours(expiresAt, fallbackHoursLeft = null) {
+  if (expiresAt) {
+    const diffMs = new Date(expiresAt).getTime() - Date.now();
+    if (diffMs <= 0) return null;
+    return Math.min(48, Math.max(1, Math.ceil(diffMs / (60 * 60 * 1000))));
+  }
+  if (typeof fallbackHoursLeft === 'number' && fallbackHoursLeft > 0) {
+    return Math.min(48, Math.max(1, Math.ceil(fallbackHoursLeft)));
+  }
+  return null;
+}
+
 /**
  * Minimal WhatsApp-Style Chat Bubble with:
  * - Small circular sender DP beside incoming messages
@@ -149,6 +161,7 @@ export default function SwipeableMessageBubble({
 
   const isMine = message.isMine;
   const isImageBubble = Boolean(message.mediaUrl && !message.mediaExpired && message.mediaType === 'IMAGE');
+  const remainingHours = getRemainingHours(message.expiresAt, message.hoursLeft);
   const iconOpacity = Math.min(1, dragX / TRIGGER_THRESHOLD);
   const iconScale = 0.7 + 0.3 * iconOpacity;
   const reactions = Array.isArray(message.reactions) ? message.reactions : [];
@@ -287,10 +300,10 @@ export default function SwipeableMessageBubble({
                         </div>
                       }
                     />
-                    {message.hoursLeft !== null && (
+                    {remainingHours !== null && (
                       <span className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-slate-900/70 text-white text-[9px] font-medium inline-flex items-center gap-0.5">
                         <Clock className="w-2.5 h-2.5" />
-                        {message.hoursLeft}h left
+                        {remainingHours}h left
                       </span>
                     )}
                   </div>
@@ -305,8 +318,8 @@ export default function SwipeableMessageBubble({
                       <p className="text-xs font-semibold text-slate-800 truncate">
                         {message.mediaName || 'Document'}
                       </p>
-                      {message.hoursLeft !== null && (
-                        <p className="text-[10px] text-slate-400">{message.hoursLeft}h left</p>
+                      {remainingHours !== null && (
+                        <p className="text-[10px] text-slate-400">{remainingHours}h left</p>
                       )}
                     </div>
                   </button>

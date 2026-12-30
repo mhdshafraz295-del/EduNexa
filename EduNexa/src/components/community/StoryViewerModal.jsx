@@ -3,6 +3,18 @@ import { X, Send, Trash2, Clock, ChevronLeft, ChevronRight, CheckCircle2 } from 
 import { apiRequest } from '../../services/api';
 import ProtectedCommunityImage from './ProtectedCommunityImage';
 
+function getRemainingHours(expiresAt, fallbackHoursLeft = null) {
+  if (expiresAt) {
+    const diffMs = new Date(expiresAt).getTime() - Date.now();
+    if (diffMs <= 0) return null;
+    return Math.min(48, Math.max(1, Math.ceil(diffMs / (60 * 60 * 1000))));
+  }
+  if (typeof fallbackHoursLeft === 'number' && fallbackHoursLeft > 0) {
+    return Math.min(48, Math.max(1, Math.ceil(fallbackHoursLeft)));
+  }
+  return null;
+}
+
 /**
  * Full-Screen Dark Glass Story Viewer with animated progress bar,
  * tap/swipe left-right navigation, view tracking, and direct story reply bar.
@@ -147,6 +159,7 @@ export default function StoryViewerModal({
   if (!currentAuthorGroup || !currentStory) return null;
 
   const author = currentAuthorGroup.user;
+  const remainingHours = getRemainingHours(currentStory.expiresAt, currentStory.hoursLeft);
 
   return (
     <div
@@ -195,10 +208,10 @@ export default function StoryViewerModal({
                   <span className="px-1.5 py-0.5 rounded bg-amber-400/25 text-amber-200 font-semibold">
                     Pending Approval
                   </span>
-                ) : currentStory.hoursLeft ? (
+                ) : remainingHours !== null ? (
                   <span className="inline-flex items-center gap-1">
                     <Clock className="w-3 h-3" />
-                    {currentStory.hoursLeft}h left
+                    {remainingHours}h left
                   </span>
                 ) : null}
               </div>

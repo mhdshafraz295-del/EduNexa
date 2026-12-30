@@ -55,7 +55,7 @@ function computeHoursLeft(expiresAt) {
   if (!expiresAt) return null;
   const diffMs = new Date(expiresAt).getTime() - Date.now();
   if (diffMs <= 0) return 0;
-  return Math.max(1, Math.ceil(diffMs / (60 * 60 * 1000)));
+  return Math.min(48, Math.max(1, Math.ceil(diffMs / (60 * 60 * 1000))));
 }
 
 function classifyMediaType(mimetype, originalName) {
@@ -931,7 +931,7 @@ export async function postGroupMessage(req, res) {
     // Always publish messages immediately as APPROVED (no pending approval delay)
     const now = new Date();
     const status = 'APPROVED';
-    const expiresAt = hasMedia ? new Date(now.getTime() + COMMUNITY_MEDIA_TTL_MS) : null;
+    const expiresAt = hasMedia ? new Date(Date.now() + COMMUNITY_MEDIA_TTL_MS) : null;
 
     const created = await prisma.groupMessage.create({
       data: {
@@ -1117,9 +1117,13 @@ export async function listStories(req, res) {
       orderBy: { createdAt: 'asc' },
     });
 
-    // Group stories by author
+    // Group stories by author (double-check exact UTC ms expiry so items never expire early or stay past expiry)
+    const nowMs = Date.now();
     const authorMap = new Map();
     for (const s of stories) {
+      if (s.status === 'APPROVED' && s.expiresAt && new Date(s.expiresAt).getTime() <= nowMs) {
+        continue;
+      }
       const author = formatSender(s.user);
       const viewedByMe = s.views.some((v) => v.viewerId === userId);
       const item = {
@@ -1179,7 +1183,7 @@ export async function createStory(req, res) {
 
     const now = new Date();
     const status = 'APPROVED';
-    const expiresAt = new Date(now.getTime() + COMMUNITY_MEDIA_TTL_MS);
+    const expiresAt = new Date(Date.now() + COMMUNITY_MEDIA_TTL_MS);
 
     const mediaUrl = req.file
       ? `/api/community/media/stories/${instituteId}/${path.basename(req.file.path)}`
@@ -1432,7 +1436,7 @@ export async function reviewGroupMessage(req, res) {
           reviewedAt: now,
           rejectionReason: null,
           // Start full 48h timer from approval time for media attachments
-          expiresAt: msg.mediaUrl ? new Date(now.getTime() + COMMUNITY_MEDIA_TTL_MS) : null,
+          expiresAt: msg.mediaUrl ? new Date(Date.now() + COMMUNITY_MEDIA_TTL_MS) : null,
         },
       });
       await prisma.group.update({ where: { id: msg.groupId }, data: { updatedAt: now } });
@@ -1489,7 +1493,7 @@ export async function reviewStory(req, res) {
           reviewedAt: now,
           rejectionReason: null,
           // Start full 48h expiry timer from approval time
-          expiresAt: new Date(now.getTime() + COMMUNITY_MEDIA_TTL_MS),
+          expiresAt: new Date(Date.now() + COMMUNITY_MEDIA_TTL_MS),
         },
       });
       return res.json({ success: true, message: 'Story approved and live for 48 hours.', data: updated });
@@ -1571,19 +1575,54 @@ export async function streamCommunityMedia(req, res) {
     const safeName = path.basename(filename || '');
     if (!safeName) return res.status(404).json({ success: false, message: 'Media not found.' });
 
-    // For group attachments, verify caller has live enrollment/admin access to that group
-    if (category === 'groups' && !isInstituteAdmin(req.user)) {
+    // For group attachments, verify live enrollment/admin access and exact 48h UTC expiry
+    if (category === 'groups') {
       const expectedMediaUrl = `/api/community/media/groups/${targetInstituteId}/${safeName}`;
       const ownerMsg = await prisma.groupMessage.findFirst({
         where: { instituteId: targetInstituteId, mediaUrl: expectedMediaUrl },
-        select: { groupId: true },
+        select: { groupId: true, mediaExpired: true, expiresAt: true },
       });
       if (!ownerMsg) {
-        return res.status(404).json({ success: false, message: 'Media not found in your institute.' });
+        if (!isInstituteAdmin(req.user)) {
+          return res.status(404).json({ success: false, message: 'Media not found in your institute.' });
+        }
+      } else {
+        if (!isInstituteAdmin(req.user)) {
+          const access = await assertGroupAccess(targetInstituteId, ownerMsg.groupId, req.user);
+          if (access.errorStatus) {
+            return res.status(access.errorStatus).json({ success: false, message: access.errorMessage });
+          }
+        }
+        if (
+          ownerMsg.mediaExpired ||
+          (ownerMsg.expiresAt && new Date(ownerMsg.expiresAt).getTime() <= Date.now())
+        ) {
+          return res.status(410).json({
+            success: false,
+            expired: true,
+            message: 'Media expired or deleted after 48 hours.',
+          });
+        }
       }
-      const access = await assertGroupAccess(targetInstituteId, ownerMsg.groupId, req.user);
-      if (access.errorStatus) {
-        return res.status(access.errorStatus).json({ success: false, message: access.errorMessage });
+    }
+
+    // For stories, verify exact 48h UTC expiry
+    if (category === 'stories') {
+      const expectedMediaUrl = `/api/community/media/stories/${targetInstituteId}/${safeName}`;
+      const ownerStory = await prisma.story.findFirst({
+        where: { instituteId: targetInstituteId, mediaUrl: expectedMediaUrl },
+        select: { id: true, mediaExpired: true, expiresAt: true },
+      });
+      if (
+        ownerStory &&
+        (ownerStory.mediaExpired ||
+          (ownerStory.expiresAt && new Date(ownerStory.expiresAt).getTime() <= Date.now()))
+      ) {
+        return res.status(410).json({
+          success: false,
+          expired: true,
+          message: 'Media expired or deleted after 48 hours.',
+        });
       }
     }
 
