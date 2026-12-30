@@ -347,7 +347,88 @@ export async function addDailyChallengeQuestion(instituteId, userId, payload = {
 }
 
 /**
- * Admin / Teacher: Remove a question from today's (or activeDate's) Daily Challenge.
+ * Admin: Bulk publish 1 to 4 UTF-8 daily quiz questions (Tamil, English, Sinhala, etc.) in a single request.
+ */
+export async function bulkSetDailyChallengeQuestions(instituteId, userId, payload = {}) {
+  const rawList = Array.isArray(payload.questions) ? payload.questions : [];
+  if (rawList.length === 0) {
+    const err = new Error('Please provide at least 1 question to publish.');
+    err.status = 400;
+    throw err;
+  }
+  if (rawList.length > 4) {
+    const err = new Error('A maximum of 4 questions can be published per daily quiz.');
+    err.status = 400;
+    throw err;
+  }
+
+  const dateKey =
+    payload.activeDate && /^\d{4}-\d{2}-\d{2}$/.test(String(payload.activeDate).trim())
+      ? String(payload.activeDate).trim()
+      : getTodayDateKey();
+
+  const normalized = rawList.map((item, idx) => {
+    const question = String(item?.question || '').trim();
+    const options = (Array.isArray(item?.options) ? item.options : []).map((o) => String(o || '').trim());
+    const correctIndex = parseInt(item?.correctIndex, 10);
+    const explanation = String(item?.explanation || '').trim();
+    const subject = String(item?.subject || '').trim();
+
+    if (!question) {
+      const err = new Error(`Question #${idx + 1} text is required.`);
+      err.status = 400;
+      throw err;
+    }
+    if (options.length !== 4 || options.some((o) => !o)) {
+      const err = new Error(`Question #${idx + 1} must have exactly 4 non-empty options.`);
+      err.status = 400;
+      throw err;
+    }
+    if (isNaN(correctIndex) || correctIndex < 0 || correctIndex > 3) {
+      const err = new Error(`Question #${idx + 1} must have a valid correct option (A–D).`);
+      err.status = 400;
+      throw err;
+    }
+
+    return {
+      id: `q_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+      question,
+      options,
+      correctIndex,
+      explanation: explanation || null,
+      subject: subject || null,
+    };
+  });
+
+  const firstSubject = normalized.find((q) => q.subject)?.subject || null;
+  const title = firstSubject ? `Daily Quiz • ${firstSubject}` : 'Institute Daily Quiz';
+
+  const saved = await prisma.dailyChallenge.upsert({
+    where: { instituteId_dateKey: { instituteId, dateKey } },
+    create: {
+      instituteId,
+      dateKey,
+      title,
+      questions: normalized,
+      createdById: userId,
+    },
+    update: {
+      title,
+      questions: normalized,
+      createdById: userId,
+    },
+  });
+
+  return {
+    challengeId: saved.id,
+    dateKey: saved.dateKey,
+    count: normalized.length,
+    questions: saved.questions,
+  };
+}
+
+/**
+ * Admin: Remove a question from today's (or activeDate's) Daily Challenge.
  */
 export async function deleteDailyChallengeQuestion(instituteId, questionId, activeDate = null) {
   const dateKey =

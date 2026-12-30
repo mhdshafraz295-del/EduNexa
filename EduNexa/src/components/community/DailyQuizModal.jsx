@@ -13,11 +13,179 @@ import {
   Plus,
   Trash2,
   Settings2,
+  Upload,
+  FileText,
+  ChevronDown,
 } from 'lucide-react';
 import { apiRequest } from '../../services/api';
 import QuizTierAvatar, { getQuizTierMeta } from './QuizTierAvatar';
 
 const QUESTION_SECONDS = 15;
+
+function parseAnswerIndex(rawVal) {
+  const clean = String(rawVal || '').trim().toUpperCase();
+  if (!clean) return -1;
+  const letter = clean.match(/^([A-D])\b|^\(?([A-D])\)?/)?.[1] || clean.match(/^([A-D])/)?.[1];
+  if (letter) return letter.charCodeAt(0) - 65;
+  const num = parseInt(clean, 10);
+  if (!isNaN(num) && num >= 1 && num <= 4) return num - 1;
+  return -1;
+}
+
+function parseCsvLine(line) {
+  const cols = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        cur += '"';
+        i += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === ',' && !inQuotes) {
+      cols.push(cur.trim());
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  cols.push(cur.trim());
+  return cols;
+}
+
+/**
+ * Parses UTF-8 plain text (Tamil, English, Sinhala) or CSV into up to 4 structured MCQs.
+ * Supports:
+ * - Plain text: "1. Question", "A) ... B) ... C) ... D) ...", "Answer: B", "Explanation: ...", "Subject: ..."
+ * - CSV: question,optionA,optionB,optionC,optionD,answer[,subject[,explanation]]
+ */
+function parseBulkDailyQuizText(rawText) {
+  const input = String(rawText || '').replace(/\r\n/g, '\n').trim();
+  if (!input) return { questions: [], error: 'Paste questions or upload a .txt / .csv file first.' };
+
+  const lines = input.split('\n').map((l) => l.trim()).filter(Boolean);
+
+  // 1. Try CSV detection if lines have >= 5 commas and do not look like A)/B) blocks
+  const looksLikeCsv =
+    lines.length > 0 &&
+    !input.match(/(?:^|\n)\s*[A-D][).]\s+/i) &&
+    parseCsvLine(lines[0]).length >= 6;
+
+  if (looksLikeCsv) {
+    const parsed = [];
+    for (let i = 0; i < lines.length && parsed.length < 4; i += 1) {
+      const cols = parseCsvLine(lines[i]);
+      if (cols.length < 6) continue;
+      // Skip header row
+      if (i === 0 && /question/i.test(cols[0]) && /option|answer/i.test(cols.join(' '))) continue;
+      const question = cols[0];
+      const options = [cols[1], cols[2], cols[3], cols[4]];
+      const correctIndex = parseAnswerIndex(cols[5]);
+      const subject = cols[6] || '';
+      const explanation = cols[7] || '';
+      if (question && options.every(Boolean) && correctIndex >= 0 && correctIndex <= 3) {
+        parsed.push({ question, options, correctIndex, subject, explanation });
+      }
+    }
+    if (parsed.length > 0) return { questions: parsed, error: '' };
+  }
+
+  // 2. Plain text block parser (supports Tamil, English, Sinhala, inline or multi-line options)
+  const parsed = [];
+  let current = null;
+
+  const flushCurrent = () => {
+    if (!current) return;
+    const opts = current.options.map((o) => String(o || '').trim());
+    if (current.question && opts.length === 4 && opts.every(Boolean) && current.correctIndex >= 0) {
+      parsed.push({
+        question: current.question.trim(),
+        options: opts,
+        correctIndex: current.correctIndex,
+        subject: current.subject.trim(),
+        explanation: current.explanation.trim(),
+      });
+    }
+    current = null;
+  };
+
+  for (const line of lines) {
+    if (parsed.length >= 4) break;
+
+    // Answer line: Answer: B / Ans: B / Correct: B / விடை: B
+    const ansMatch = line.match(/^(?:answer|ans|correct(?:\s*answer)?|விடை|பதில்)\s*[:=-]\s*(.+)$/i);
+    if (ansMatch && current) {
+      const idx = parseAnswerIndex(ansMatch[1]);
+      if (idx >= 0) current.correctIndex = idx;
+      continue;
+    }
+
+    // Explanation line
+    const expMatch = line.match(/^(?:explanation|exp|விளக்கம்)\s*[:=-]\s*(.+)$/i);
+    if (expMatch && current) {
+      current.explanation = expMatch[1].trim();
+      continue;
+    }
+
+    // Subject line
+    const subMatch = line.match(/^(?:subject|பாடம்)\s*[:=-]\s*(.+)$/i);
+    if (subMatch && current) {
+      current.subject = subMatch[1].trim();
+      continue;
+    }
+
+    // Inline multi-option line (e.g. "A) One  B) Two  C) Three  D) Four")
+    const inlineOptMatches = [...line.matchAll(/(?:^|\s)\(?([A-Da-d])[).]\s+([^A-Da-d\n]+?)(?=(?:\s+\(?[A-Da-d][).]\s+)|$)/g)];
+    if (inlineOptMatches.length >= 2 && current) {
+      for (const m of inlineOptMatches) {
+        const optIdx = m[1].toUpperCase().charCodeAt(0) - 65;
+        if (optIdx >= 0 && optIdx <= 3) {
+          current.options[optIdx] = m[2].trim();
+        }
+      }
+      continue;
+    }
+
+    // Single option line: A) ... / A. ... / (A) ...
+    const optMatch = line.match(/^\(?([A-Da-d])[).:]\s+(.+)$/);
+    if (optMatch && current) {
+      const optIdx = optMatch[1].toUpperCase().charCodeAt(0) - 65;
+      if (optIdx >= 0 && optIdx <= 3) {
+        current.options[optIdx] = optMatch[2].trim();
+      }
+      continue;
+    }
+
+    // New numbered question (e.g. "1. ..." / "Q1: ..." / "1) ...") or start of fresh block
+    const qMatch = line.match(/^(?:Q\s*\d+\s*[:.)-]|\d+\s*[.):-])\s*(.+)$/i);
+    if (qMatch || !current || (current.options.filter(Boolean).length === 4 && current.correctIndex >= 0)) {
+      flushCurrent();
+      if (parsed.length >= 4) break;
+      current = {
+        question: qMatch ? qMatch[1].trim() : line,
+        options: ['', '', '', ''],
+        correctIndex: -1,
+        subject: '',
+        explanation: '',
+      };
+    } else if (current && current.options.every((o) => !o)) {
+      // Continuation of multi-line question text
+      current.question = `${current.question} ${line}`;
+    }
+  }
+  flushCurrent();
+
+  if (parsed.length === 0) {
+    return {
+      questions: [],
+      error: 'Could not detect valid questions. Use format: "1. Question", "A) ... B) ... C) ... D) ...", "Answer: B".',
+    };
+  }
+  return { questions: parsed.slice(0, 4), error: '' };
+}
 
 const ANTI_COPY_STYLE = {
   WebkitUserSelect: 'none',
@@ -47,7 +215,12 @@ export default function DailyQuizModal({
   const [attempt, setAttempt] = useState(null);
   const [dailyStreak, setDailyStreak] = useState(0);
 
-  // Admin / Teacher Question Form State (Full UTF-8 Tamil / English / Sinhala)
+  // Admin Question Form State (Bulk Paste/Upload + Collapsible Single Question)
+  const [bulkRawText, setBulkRawText] = useState('');
+  const [bulkPreview, setBulkPreview] = useState([]);
+  const [bulkError, setBulkError] = useState('');
+  const [singleFormOpen, setSingleFormOpen] = useState(false);
+  const bulkFileInputRef = useRef(null);
   const [qText, setQText] = useState('');
   const [qOptions, setQOptions] = useState(['', '', '', '']);
   const [qCorrectIndex, setQCorrectIndex] = useState(0);
@@ -98,6 +271,50 @@ export default function DailyQuizModal({
       loadChallenge();
     }
   }, [open, loadChallenge]);
+
+  const handleParseBulkText = (textToParse = bulkRawText) => {
+    const { questions: parsed, error: parseErr } = parseBulkDailyQuizText(textToParse);
+    setBulkPreview(parsed);
+    setBulkError(parseErr);
+  };
+
+  const handleBulkFileUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const content = String(ev.target?.result || '');
+      setBulkRawText(content);
+      handleParseBulkText(content);
+    };
+    reader.readAsText(file, 'UTF-8');
+    e.target.value = '';
+  };
+
+  const handlePublishBulkQuestions = async () => {
+    if (!canManage || manageSaving || bulkPreview.length === 0) return;
+    setManageSaving(true);
+    setManageNotice('');
+    setBulkError('');
+    try {
+      const res = await apiRequest('/community/daily-challenge/bulk', {
+        method: 'POST',
+        body: JSON.stringify({ questions: bulkPreview }),
+      });
+      if (res.success) {
+        setBulkRawText('');
+        setBulkPreview([]);
+        setManageNotice(`Published ${bulkPreview.length} question(s) to today's Daily Quiz!`);
+        await loadChallenge();
+      } else {
+        setBulkError(res.message || 'Failed to publish questions.');
+      }
+    } catch (err) {
+      setBulkError(err?.message || 'Failed to publish questions.');
+    } finally {
+      setManageSaving(false);
+    }
+  };
 
   const handleAddCustomQuestion = async (e) => {
     e.preventDefault();
@@ -370,10 +587,10 @@ export default function DailyQuizModal({
               </button>
             </div>
           ) : modalTab === 'MANAGE' && canManage ? (
-            /* ADMIN / TEACHER MANAGE QUESTIONS TAB (TAMIL / ENGLISH / SINHALA UTF-8) */
+            /* ADMIN-ONLY MANAGE QUESTIONS TAB (BULK PASTE / TXT-CSV UPLOAD + COLLAPSIBLE SINGLE FORM) */
             <div className="space-y-4">
               {manageNotice && (
-                <div className="px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium">
+                <div className="px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-medium">
                   {manageNotice}
                 </div>
               )}
@@ -382,7 +599,7 @@ export default function DailyQuizModal({
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                    Today&apos;s Questions ({challenge?.isCustom ? manageQuestions.length : 0}/4 Custom)
+                    Today&apos;s Quiz ({challenge?.isCustom ? manageQuestions.length : 0}/4 Custom)
                   </h4>
                   {!challenge?.isCustom && (
                     <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-600">
@@ -391,7 +608,7 @@ export default function DailyQuizModal({
                   )}
                 </div>
 
-                {challenge?.isCustom && manageQuestions.length > 0 ? (
+                {challenge?.isCustom && manageQuestions.length > 0 && (
                   <div className="space-y-1.5">
                     {manageQuestions.map((mq, idx) => (
                       <div
@@ -428,84 +645,190 @@ export default function DailyQuizModal({
                       </div>
                     ))}
                   </div>
-                ) : (
-                  <p className="text-xs text-slate-500 bg-slate-50 border border-dashed border-slate-200 rounded-xl p-3">
-                    Add your first custom question below (supports தமிழ், English, සිංහල) to replace the default set for today.
-                  </p>
                 )}
               </div>
 
-              {/* Add Question Form */}
-              {(!challenge?.isCustom || manageQuestions.length < 4) && (
-                <form onSubmit={handleAddCustomQuestion} className="space-y-3 pt-2 border-t border-slate-100">
-                  <div className="space-y-1">
-                    <label className="block text-xs font-semibold text-slate-700">
-                      New Question (தமிழ் / English / Any Language) *
-                    </label>
-                    <textarea
-                      rows={2}
-                      value={qText}
-                      onChange={(e) => setQText(e.target.value)}
-                      placeholder="Enter question..."
-                      className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 focus:outline-none focus:border-emerald-600"
-                      required
-                    />
+              {/* PRIMARY: Bulk Paste & .txt / .csv Upload */}
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/90 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <FileText className="w-3.5 h-3.5 text-emerald-700" />
+                    <span className="text-xs font-bold text-slate-900">Bulk Paste / Upload (1–4 Questions)</span>
                   </div>
+                  <input
+                    ref={bulkFileInputRef}
+                    type="file"
+                    accept=".txt,.csv,text/plain,text/csv"
+                    onChange={handleBulkFileUpload}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => bulkFileInputRef.current?.click()}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-[11px] font-semibold text-slate-700 cursor-pointer"
+                  >
+                    <Upload className="w-3 h-3 text-emerald-700" />
+                    <span>.txt / .csv</span>
+                  </button>
+                </div>
 
-                  <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold text-slate-700">
-                      4 Answer Options (Select the correct one) *
-                    </label>
-                    {qOptions.map((opt, idx) => (
-                      <div key={idx} className="flex items-center gap-2">
-                        <input
-                          type="radio"
-                          name="dailyQuizCorrectOpt"
-                          checked={qCorrectIndex === idx}
-                          onChange={() => setQCorrectIndex(idx)}
-                          className="accent-emerald-600 cursor-pointer shrink-0"
-                          title={`Mark Option ${idx + 1} as correct`}
-                        />
-                        <input
-                          type="text"
-                          value={opt}
-                          onChange={(e) =>
-                            setQOptions((prev) => prev.map((v, i) => (i === idx ? e.target.value : v)))
-                          }
-                          placeholder={`Option ${idx + 1}`}
-                          className="flex-1 px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 focus:outline-none focus:border-emerald-600"
-                          required
-                        />
+                <textarea
+                  rows={5}
+                  value={bulkRawText}
+                  onChange={(e) => setBulkRawText(e.target.value)}
+                  placeholder={`1. உங்கள் கேள்வி (Tamil / English / Sinhala)\nA) Option 1\nB) Option 2\nC) Option 3\nD) Option 4\nAnswer: B\nExplanation: Optional`}
+                  className="w-full px-3 py-2 text-xs rounded-lg bg-white border border-slate-200 focus:outline-none focus:border-emerald-600 font-mono leading-relaxed"
+                />
+
+                {bulkError && (
+                  <p className="text-[11px] text-rose-600 font-medium">{bulkError}</p>
+                )}
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleParseBulkText(bulkRawText)}
+                    disabled={!bulkRawText.trim()}
+                    className="flex-1 py-2 rounded-lg bg-[#0B1120] hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer disabled:opacity-40 transition-colors"
+                  >
+                    Parse &amp; Preview
+                  </button>
+                  {bulkPreview.length > 0 && (
+                    <button
+                      type="button"
+                      disabled={manageSaving}
+                      onClick={handlePublishBulkQuestions}
+                      className="flex-1 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-50 transition-colors"
+                    >
+                      {manageSaving ? 'Publishing...' : `Publish All (${bulkPreview.length})`}
+                    </button>
+                  )}
+                </div>
+
+                {/* Parsed Preview List */}
+                {bulkPreview.length > 0 && (
+                  <div className="space-y-1.5 pt-2 border-t border-slate-200/80">
+                    <p className="text-[10.5px] font-bold uppercase tracking-wider text-emerald-800">
+                      Preview ({bulkPreview.length} detected)
+                    </p>
+                    {bulkPreview.map((pq, idx) => (
+                      <div
+                        key={idx}
+                        className="p-2.5 rounded-lg bg-white border border-emerald-200/80 space-y-1"
+                      >
+                        <p className="text-xs font-semibold text-slate-900 leading-snug">
+                          {idx + 1}. {pq.question}
+                        </p>
+                        <div className="grid grid-cols-2 gap-1 text-[11px]">
+                          {pq.options.map((o, oi) => (
+                            <span
+                              key={oi}
+                              className={`px-1.5 py-0.5 rounded truncate ${
+                                oi === pq.correctIndex
+                                  ? 'bg-emerald-50 text-emerald-800 font-semibold border border-emerald-200'
+                                  : 'text-slate-600 bg-slate-50'
+                              }`}
+                            >
+                              {String.fromCharCode(65 + oi)}) {o}
+                            </span>
+                          ))}
+                        </div>
                       </div>
                     ))}
                   </div>
+                )}
+              </div>
 
-                  <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="text"
-                      value={qSubject}
-                      onChange={(e) => setQSubject(e.target.value)}
-                      placeholder="Subject (Optional)"
-                      className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 focus:outline-none focus:border-emerald-600"
-                    />
-                    <input
-                      type="text"
-                      value={qExplanation}
-                      onChange={(e) => setQExplanation(e.target.value)}
-                      placeholder="Explanation (Optional)"
-                      className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 focus:outline-none focus:border-emerald-600"
-                    />
-                  </div>
-
+              {/* SECONDARY: Collapsible Single Question Form */}
+              {(!challenge?.isCustom || manageQuestions.length < 4) && (
+                <div className="border border-slate-200 rounded-xl overflow-hidden">
                   <button
-                    type="submit"
-                    disabled={manageSaving}
-                    className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    type="button"
+                    onClick={() => setSingleFormOpen((prev) => !prev)}
+                    className="w-full px-3.5 py-2.5 bg-white hover:bg-slate-50 flex items-center justify-between text-xs font-semibold text-slate-700 cursor-pointer"
                   >
-                    <Plus className="w-4 h-4" />
-                    <span>{manageSaving ? 'Publishing...' : 'Add Question to Today’s Quiz'}</span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <Plus className="w-3.5 h-3.5 text-emerald-700" />
+                      Add Single Question Manually
+                    </span>
+                    <ChevronDown
+                      className={`w-4 h-4 text-slate-400 transition-transform ${
+                        singleFormOpen ? 'rotate-180' : ''
+                      }`}
+                    />
                   </button>
-                </form>
+
+                  {singleFormOpen && (
+                    <form onSubmit={handleAddCustomQuestion} className="p-3.5 pt-2 border-t border-slate-100 space-y-3 bg-white">
+                      <div className="space-y-1">
+                        <label className="block text-xs font-semibold text-slate-700">
+                          Question (தமிழ் / English / Any Language) *
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={qText}
+                          onChange={(e) => setQText(e.target.value)}
+                          placeholder="Enter question..."
+                          className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 focus:outline-none focus:border-emerald-600"
+                          required
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label className="block text-xs font-semibold text-slate-700">
+                          4 Options (Select correct answer) *
+                        </label>
+                        {qOptions.map((opt, idx) => (
+                          <div key={idx} className="flex items-center gap-2">
+                            <input
+                              type="radio"
+                              name="dailyQuizCorrectOpt"
+                              checked={qCorrectIndex === idx}
+                              onChange={() => setQCorrectIndex(idx)}
+                              className="accent-emerald-600 cursor-pointer shrink-0"
+                            />
+                            <input
+                              type="text"
+                              value={opt}
+                              onChange={(e) =>
+                                setQOptions((prev) => prev.map((v, i) => (i === idx ? e.target.value : v)))
+                              }
+                              placeholder={`Option ${String.fromCharCode(65 + idx)}`}
+                              className="flex-1 px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 focus:outline-none focus:border-emerald-600"
+                              required
+                            />
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          type="text"
+                          value={qSubject}
+                          onChange={(e) => setQSubject(e.target.value)}
+                          placeholder="Subject (Optional)"
+                          className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 focus:outline-none focus:border-emerald-600"
+                        />
+                        <input
+                          type="text"
+                          value={qExplanation}
+                          onChange={(e) => setQExplanation(e.target.value)}
+                          placeholder="Explanation (Optional)"
+                          className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 focus:outline-none focus:border-emerald-600"
+                        />
+                      </div>
+
+                      <button
+                        type="submit"
+                        disabled={manageSaving}
+                        className="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>{manageSaving ? 'Publishing...' : 'Add Question'}</span>
+                      </button>
+                    </form>
+                  )}
+                </div>
               )}
             </div>
           ) : questions.length === 0 ? (
