@@ -148,6 +148,7 @@ export default function SwipeableMessageBubble({
   };
 
   const isMine = message.isMine;
+  const isImageBubble = Boolean(message.mediaUrl && !message.mediaExpired && message.mediaType === 'IMAGE');
   const iconOpacity = Math.min(1, dragX / TRIGGER_THRESHOLD);
   const iconScale = 0.7 + 0.3 * iconOpacity;
   const reactions = Array.isArray(message.reactions) ? message.reactions : [];
@@ -225,7 +226,9 @@ export default function SwipeableMessageBubble({
         <div className="relative min-w-0">
           {/* Bubble */}
           <div
-            className={`relative rounded-2xl px-3.5 py-2 text-[13px] leading-relaxed ${
+            className={`relative rounded-2xl text-[13px] leading-relaxed ${
+              isImageBubble ? 'p-1.5' : 'px-3.5 py-2'
+            } ${
               isMine
                 ? 'bg-emerald-50 border border-emerald-200/70 text-slate-900 rounded-tr-sm'
                 : 'bg-white border border-slate-200/80 text-slate-900 rounded-tl-sm'
@@ -233,7 +236,11 @@ export default function SwipeableMessageBubble({
           >
             {/* Minimal Sender Name (for incoming messages, subtle color) */}
             {!isMine && (
-              <p className={`text-[11px] font-semibold mb-0.5 ${getSenderColor(message.sender?.id)}`}>
+              <p
+                className={`text-[11px] font-semibold ${
+                  isImageBubble ? 'px-2 pt-0.5 pb-1' : 'mb-0.5'
+                } ${getSenderColor(message.sender?.id)}`}
+              >
                 {message.sender?.name || 'Member'}
               </p>
             )}
@@ -268,12 +275,12 @@ export default function SwipeableMessageBubble({
             ) : message.mediaUrl ? (
               <div className="my-1 space-y-1">
                 {message.mediaType === 'IMAGE' ? (
-                  <div className="relative rounded-xl overflow-hidden bg-slate-100 max-w-[260px]">
+                  <div className="relative rounded-xl overflow-hidden bg-slate-100 w-[220px] sm:w-[260px] max-w-full">
                     <ProtectedCommunityImage
                       url={message.mediaUrl}
                       alt={message.mediaName || 'Shared image'}
                       onClick={() => onOpenImage && onOpenImage(message.mediaUrl, message.mediaName)}
-                      className="w-full max-h-64 object-cover cursor-pointer hover:opacity-95 transition-opacity"
+                      className="w-full max-h-[260px] sm:max-h-[300px] object-cover cursor-pointer hover:opacity-95 transition-opacity block"
                       fallback={
                         <div className="px-3 py-5 text-[11px] text-slate-400 text-center">
                           Media expired • Deleted after 48h
@@ -281,7 +288,7 @@ export default function SwipeableMessageBubble({
                       }
                     />
                     {message.hoursLeft !== null && (
-                      <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-slate-900/65 text-white text-[9px] font-medium inline-flex items-center gap-0.5">
+                      <span className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-slate-900/70 text-white text-[9px] font-medium inline-flex items-center gap-0.5">
                         <Clock className="w-2.5 h-2.5" />
                         {message.hoursLeft}h left
                       </span>
@@ -309,11 +316,21 @@ export default function SwipeableMessageBubble({
 
             {/* Text Content */}
             {message.content && (
-              <p className="whitespace-pre-wrap break-words text-slate-900">{message.content}</p>
+              <p
+                className={`whitespace-pre-wrap break-words text-slate-900 ${
+                  isImageBubble ? 'px-2 pt-1.5' : ''
+                }`}
+              >
+                {message.content}
+              </p>
             )}
 
             {/* Footer: Approval Tag + Time */}
-            <div className="mt-1 flex items-center justify-end gap-1.5 text-[10px] text-slate-400 leading-none">
+            <div
+              className={`mt-1 flex items-center justify-end gap-1.5 text-[10px] text-slate-400 leading-none ${
+                isImageBubble ? 'px-2 pb-0.5' : ''
+              }`}
+            >
               {message.status === 'PENDING' && (
                 <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold text-[9px]">
                   Pending Approval
