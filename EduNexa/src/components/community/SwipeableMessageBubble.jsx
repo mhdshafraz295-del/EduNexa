@@ -203,12 +203,12 @@ export default function SwipeableMessageBubble({
           transform: dragX > 0 ? `translateX(${dragX}px)` : 'translateX(0px)',
           transition: dragX === 0 ? 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
         }}
-        className={`flex items-end gap-2 max-w-[90%] md:max-w-[72%] ${isMine ? 'flex-row-reverse' : 'flex-row'}`}
+        className={`flex items-start gap-2 max-w-[90%] md:max-w-[72%] ${isMine ? 'flex-row-reverse' : 'flex-row'}`}
       >
-        {/* Small Circular Sender DP beside incoming group messages */}
+        {/* Small Circular Sender DP top-aligned beside incoming group messages */}
         {!isMine && (
           <div
-            className={`w-7 h-7 rounded-full overflow-hidden shrink-0 flex items-center justify-center text-white text-[11px] font-bold shadow-2xs ${getAvatarBg(
+            className={`mt-0.5 w-7 h-7 rounded-full overflow-hidden shrink-0 flex items-center justify-center text-white text-[11px] font-bold shadow-2xs ${getAvatarBg(
               message.sender?.id
             )}`}
             title={message.sender?.name || 'Member'}
@@ -378,7 +378,7 @@ export default function SwipeableMessageBubble({
                   key={r.emoji}
                   type="button"
                   onClick={() => handleSelectReaction(r.emoji)}
-                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[11px] leading-none shadow-2xs border transition-transform active:scale-95 cursor-pointer ${
+                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[11px] leading-none border shadow-sm transition-transform active:scale-95 cursor-pointer ${
                     r.reactedByMe
                       ? 'bg-emerald-50 border-emerald-300 text-emerald-800 font-semibold'
                       : 'bg-white border-slate-200 text-slate-700'

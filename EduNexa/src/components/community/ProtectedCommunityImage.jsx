@@ -1,10 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { fetchProtectedAssetBlobUrl } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 
 // In-memory cache of fetched protected blob URLs so avatars & photos render instantaneously
 const blobCache = new Map();
 
 export function useProtectedMediaUrl(url) {
+  const { token: ctxToken } = useAuth() || {};
+  const effectiveToken = ctxToken || localStorage.getItem('edunexa_token') || null;
+
   const [src, setSrc] = useState(() => (url ? blobCache.get(url) || null : null));
   const [expired, setExpired] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -15,7 +19,12 @@ export function useProtectedMediaUrl(url) {
       setExpired(false);
       return;
     }
-    if (url.startsWith('blob:') || url.startsWith('data:') || url.startsWith('http://') || url.startsWith('https://')) {
+    if (
+      url.startsWith('blob:') ||
+      url.startsWith('data:') ||
+      url.startsWith('http://') ||
+      url.startsWith('https://')
+    ) {
       setSrc(url);
       setExpired(false);
       return;
@@ -25,6 +34,11 @@ export function useProtectedMediaUrl(url) {
     if (cached) {
       setSrc(cached);
       setExpired(false);
+      return;
+    }
+
+    // Wait until auth token is available (prevents locking into fallback on hard refresh before hydration)
+    if (!effectiveToken) {
       return;
     }
 
@@ -53,7 +67,7 @@ export function useProtectedMediaUrl(url) {
     return () => {
       cancelled = true;
     };
-  }, [url]);
+  }, [url, effectiveToken]);
 
   return { src, expired, loading };
 }

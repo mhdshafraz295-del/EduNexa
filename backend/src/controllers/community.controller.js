@@ -1297,6 +1297,12 @@ export async function streamCommunityMedia(req, res) {
     }
 
     if (!fs.existsSync(fullPath)) {
+      if (category === 'avatars') {
+        return res.status(404).json({
+          success: false,
+          message: 'Avatar not found.',
+        });
+      }
       return res.status(410).json({
         success: false,
         expired: true,
@@ -1304,7 +1310,10 @@ export async function streamCommunityMedia(req, res) {
       });
     }
 
-    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.setHeader(
+      'Cache-Control',
+      category === 'avatars' ? 'private, max-age=86400' : 'private, max-age=3600'
+    );
     return res.sendFile(fullPath);
   } catch (error) {
     console.error('[Community] streamCommunityMedia error:', error.message);
