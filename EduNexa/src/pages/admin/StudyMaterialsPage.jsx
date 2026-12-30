@@ -3,11 +3,12 @@ import { useAuth } from '../../context/AuthContext';
 import { useSubscription } from '../../context/SubscriptionContext';
 import {
  apiRequest,
- fetchStudyMaterialPdfBlobUrl,
+ fetchStudyMaterialPdfAsset,
  fetchPurchaseReceiptBlobUrl,
  downloadStudyMaterialPdf,
 } from '../../services/api';
 import GlassCard from '../../components/common/GlassCard';
+import PdfCanvasViewer from '../../components/common/PdfCanvasViewer';
 import {
  BookOpen,
  Plus,
@@ -218,11 +219,17 @@ export default function StudyMaterialsPage() {
  }
  }, [activeTab, fetchMaterials, fetchPayments, fetchBankSettings]);
 
- // Filter subjects mapped to selected class in the form
+ // Filter subjects mapped to selected class in the form (with fallback to all subjects)
  const availableFormSubjects = React.useMemo(() => {
  if (!formData.classId) return subjectsList;
  const cid = parseInt(formData.classId, 10);
- return subjectsList.filter((s) => s.classId === cid || s.classes?.some((c) => c.id === cid));
+ const matched = subjectsList.filter(
+ (s) =>
+ Number(s.classId) === cid ||
+ s.classes?.some((c) => Number(c.id) === cid) ||
+ s.classSubjects?.some((cs) => Number(cs.classId) === cid)
+ );
+ return matched.length > 0 ? matched : subjectsList;
  }, [formData.classId, subjectsList]);
 
  // Handlers for Add/Edit Form
@@ -266,8 +273,9 @@ export default function StudyMaterialsPage() {
  setIsAddModalOpen(true);
  };
 
- const handleFormSubmit = async (e) => {
- e.preventDefault();
+ const handleFormSubmit = async (e, overrideStatus = null) => {
+ if (e) e.preventDefault();
+ const targetStatus = overrideStatus || formData.status;
  setFormSubmitting(true);
  setFormError('');
 
@@ -283,7 +291,7 @@ export default function StudyMaterialsPage() {
  if (isNaN(p) || p <= 0) {
  throw new Error('Please specify a valid price greater than 0 for paid notes.');
  }
- if (formData.status === 'PUBLISHED' && (!bankSettings.bankName || !bankSettings.accountNumber)) {
+ if (targetStatus === 'PUBLISHED' && (!bankSettings.bankName || !bankSettings.accountNumber)) {
  throw new Error('You must configure Bank Payment Settings before publishing paid notes.');
  }
  }
@@ -302,7 +310,7 @@ export default function StudyMaterialsPage() {
  postData.append('price', formData.price);
  }
  postData.append('currency', formData.currency);
- postData.append('status', formData.status);
+ postData.append('status', targetStatus);
  postData.append('previewEnabled', formData.previewEnabled ? 'true' : 'false');
  postData.append('watermarkEnabled', formData.watermarkEnabled ? 'true' : 'false');
  if (selectedFile) {
@@ -402,16 +410,54 @@ export default function StudyMaterialsPage() {
  }
  };
 
- // Preview Protected PDF
+ // Preview Protected PDF (Canvas-based via pdfjs-dist for crisp desktop & mobile rendering)
  const handlePreviewPdf = async (material) => {
- setPdfPreviewModal({ open: true, url: null, title: material.title, loading: true });
+ setPdfPreviewModal({
+ open: true,
+ material,
+ pdfData: null,
+ url: null,
+ title: material.title,
+ loading: true,
+ error: '',
+ });
  try {
- const blobUrl = await fetchStudyMaterialPdfBlobUrl(material.id, true);
- setPdfPreviewModal({ open: true, url: blobUrl, title: material.title, loading: false });
+ const { arrayBuffer, blobUrl } = await fetchStudyMaterialPdfAsset(material.id, true);
+ setPdfPreviewModal({
+ open: true,
+ material,
+ pdfData: arrayBuffer,
+ url: blobUrl,
+ title: material.title,
+ loading: false,
+ error: '',
+ });
  } catch (err) {
- setError(err.message || 'Failed to load PDF preview.');
- setPdfPreviewModal({ open: false, url: null, title: '', loading: false });
+ const msg = err.message || 'Failed to load PDF preview.';
+ setError(msg);
+ setPdfPreviewModal((prev) => ({
+ ...prev,
+ loading: false,
+ error: msg,
+ }));
  }
+ };
+
+ const closePdfPreviewModal = () => {
+ if (pdfPreviewModal.url) {
+ try {
+ URL.revokeObjectURL(pdfPreviewModal.url);
+ } catch {}
+ }
+ setPdfPreviewModal({
+ open: false,
+ material: null,
+ pdfData: null,
+ url: null,
+ title: '',
+ loading: false,
+ error: '',
+ });
  };
 
  // Download Protected PDF
@@ -1441,7 +1487,7 @@ export default function StudyMaterialsPage() {
  disabled={formSubmitting}
  onClick={(e) => {
  setFormData((prev) => ({ ...prev, status: 'DRAFT' }));
- setTimeout(() => handleFormSubmit(e), 50);
+ handleFormSubmit(e, 'DRAFT');
  }}
  className="px-4 py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg transition-colors cursor-pointer"
  >
@@ -1450,7 +1496,10 @@ export default function StudyMaterialsPage() {
  <button
  type="submit"
  disabled={formSubmitting}
- onClick={() => setFormData((prev) => ({ ...prev, status: 'PUBLISHED' }))}
+ onClick={(e) => {
+ setFormData((prev) => ({ ...prev, status: 'PUBLISHED' }));
+ handleFormSubmit(e, 'PUBLISHED');
+ }}
  className="px-5 py-2 text-xs font-semibold bg-[#FFD978] hover:bg-[#F5CC64] text-slate-900 border border-amber-300/80 rounded-lg transition-all duration-150 ease-out active:scale-[0.98] cursor-pointer"
  >
  {formSubmitting ? 'Processing...' : 'Publish Note'}
@@ -1462,45 +1511,18 @@ export default function StudyMaterialsPage() {
  )}
 
  {/* ========================================================= */}
- {/* 5. PDF PREVIEW MODAL */}
+ {/* 5. PDF PREVIEW MODAL (CANVAS RENDERER FOR DESKTOP & MOBILE) */}
  {/* ========================================================= */}
- {pdfPreviewModal.open && (
- <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 overflow-hidden">
- <div className="relative w-full max-w-5xl h-[90vh] max-h-[90vh] bg-white border border-slate-200 rounded-xl overflow-hidden shadow-lg flex flex-col">
- <div className="shrink-0 flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-white">
- <div className="flex items-center gap-2">
- <FileText className="w-5 h-5 text-amber-600" />
- <h3 className="text-sm font-bold text-slate-900 truncate max-w-md">
- {pdfPreviewModal.title}
- </h3>
- </div>
- <button
- onClick={() => setPdfPreviewModal({ open: false, url: null, title: '', loading: false })}
- className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-200 rounded-xl"
- >
- <X className="w-5 h-5" />
- </button>
- </div>
- <div className="flex-1 bg-slate-100 relative">
- {pdfPreviewModal.loading ? (
- <div className="absolute inset-0 flex items-center justify-center">
- <RefreshCw className="w-8 h-8 animate-spin text-amber-500" />
- </div>
- ) : pdfPreviewModal.url ? (
- <iframe
- src={pdfPreviewModal.url}
- title="PDF Preview"
- className="w-full h-full border-0"
+ <PdfCanvasViewer
+ open={pdfPreviewModal.open}
+ title={pdfPreviewModal.title}
+ pdfData={pdfPreviewModal.pdfData}
+ blobUrl={pdfPreviewModal.url}
+ loading={pdfPreviewModal.loading}
+ error={pdfPreviewModal.error}
+ onDownload={pdfPreviewModal.material ? () => handleDownloadPdf(pdfPreviewModal.material) : undefined}
+ onClose={closePdfPreviewModal}
  />
- ) : (
- <div className="absolute inset-0 flex items-center justify-center text-slate-400 text-sm">
- Failed to load PDF content.
- </div>
- )}
- </div>
- </div>
- </div>
- )}
 
  {/* ========================================================= */}
  {/* 6. RECEIPT PREVIEW LIGHTBOX MODAL */}
@@ -1518,7 +1540,12 @@ export default function StudyMaterialsPage() {
  </p>
  </div>
  <button
- onClick={() => setReceiptPreviewModal({ open: false, url: null, payment: null, loading: false, isPdf: false })}
+ onClick={() => {
+ if (receiptPreviewModal.url) {
+ try { URL.revokeObjectURL(receiptPreviewModal.url); } catch {}
+ }
+ setReceiptPreviewModal({ open: false, url: null, payment: null, loading: false, isPdf: false });
+ }}
  className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-200 rounded-xl"
  >
  <X className="w-5 h-5" />

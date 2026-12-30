@@ -335,6 +335,53 @@ export async function fetchStudyMaterialPdfBlobUrl(materialId, isAdmin = false) 
 }
 
 /**
+ * Fetch a protected study material PDF with Bearer authentication and return both
+ * ArrayBuffer (for pdfjs-dist canvas rendering on mobile/desktop) and an Object URL
+ * (for Open in New Tab / fallback).
+ */
+export async function fetchStudyMaterialPdfAsset(materialId, isAdmin = false) {
+  const endpoint = isAdmin
+    ? `/study-materials/admin/${materialId}/content`
+    : `/study-materials/${materialId}/content`;
+  const token = getAuthToken();
+  const headers = {};
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+
+  const response = await fetch(`${API_BASE}${endpoint}`, {
+    method: 'GET',
+    headers,
+  });
+
+  const contentType = response.headers.get('content-type') || '';
+  if (!response.ok || contentType.includes('application/json') || contentType.includes('text/html')) {
+    let errorMessage = `Failed to load PDF (HTTP ${response.status})`;
+    try {
+      if (contentType.includes('application/json')) {
+        const errJson = await response.json();
+        errorMessage = errJson.message || errJson.error || errorMessage;
+      }
+    } catch {
+      // ignore
+    }
+    const err = new Error(errorMessage);
+    err.status = response.status;
+    throw err;
+  }
+
+  const rawBlob = await response.blob();
+  const pdfBlob =
+    rawBlob.type === 'application/pdf'
+      ? rawBlob
+      : new Blob([rawBlob], { type: 'application/pdf' });
+  const arrayBuffer = await pdfBlob.arrayBuffer();
+  const blobUrl = URL.createObjectURL(pdfBlob);
+
+  return { arrayBuffer, blobUrl };
+}
+
+/**
  * Fetch a protected note purchase receipt image/PDF with Bearer authentication and return Object URL
  */
 export async function fetchPurchaseReceiptBlobUrl(purchaseId) {
