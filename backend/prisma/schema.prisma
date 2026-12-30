@@ -2618,6 +2618,8 @@ model Group {
   subject         Subject?           @relation(fields: [subjectId], references: [id], onDelete: SetNull)
   requireApproval Boolean            @default(false)
   allowReplies    Boolean            @default(true)
+  isAdminOnly     Boolean            @default(false)
+  slowModeSeconds Int                @default(0)
   pinnedMessageId Int?
   createdById     Int
   createdBy       User               @relation("CommunityGroupCreator", fields: [createdById], references: [id], onDelete: Cascade)
@@ -2674,6 +2676,8 @@ model GroupMessage {
   reviewedAt      DateTime?
   rejectionReason String?
   expiresAt       DateTime?
+  editedAt        DateTime?
+  isDeletedForAll Boolean                 @default(false)
   createdAt       DateTime                @default(now())
 
   reactions       GroupMessageReaction[]

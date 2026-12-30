@@ -10,6 +10,7 @@ import {
   listGroups,
   createGroup,
   updateGroup,
+  updateGroupSettings,
   deleteGroup,
   syncGroupMembers,
   uploadGroupAvatar,
@@ -17,7 +18,9 @@ import {
   markGroupRead,
   getGroupMessages,
   postGroupMessage,
+  editGroupMessage,
   deleteGroupMessage,
+  listGroupMembers,
   togglePinGroupMessage,
   toggleMessageReaction,
   listStories,
@@ -39,13 +42,16 @@ groupRouter.use(authenticate, tenantMiddleware);
 groupRouter.get('/', listGroups);
 groupRouter.post('/', createGroup);
 groupRouter.patch('/:id', updateGroup);
+groupRouter.patch('/:id/settings', updateGroupSettings);
 groupRouter.delete('/:id', deleteGroup);
 groupRouter.post('/:id/sync-members', syncGroupMembers);
 groupRouter.post('/:id/read', markGroupRead);
 groupRouter.post('/:id/avatar', uploadTenantAvatar.single('avatar'), uploadGroupAvatar);
 groupRouter.delete('/:id/avatar', removeGroupAvatar);
+groupRouter.get('/:id/members', listGroupMembers);
 groupRouter.get('/:id/messages', getGroupMessages);
 groupRouter.post('/:id/messages', uploadGroupMedia.single('media'), postGroupMessage);
+groupRouter.patch('/:id/messages/:msgId', editGroupMessage);
 groupRouter.delete('/:id/messages/:msgId', deleteGroupMessage);
 groupRouter.post('/:id/messages/:msgId/react', toggleMessageReaction);
 groupRouter.patch('/:id/pin', togglePinGroupMessage);

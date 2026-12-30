@@ -945,6 +945,12 @@ export async function editMessage(instituteId, userId, messageId, newBody) {
     throw error;
   }
 
+  if (Date.now() - new Date(message.createdAt).getTime() > 15 * 60 * 1000) {
+    const error = new Error('Messages can only be edited within 15 minutes of sending.');
+    error.status = 400;
+    throw error;
+  }
+
   const updated = await prisma.message.update({
     where: { id: msgId },
     data: {

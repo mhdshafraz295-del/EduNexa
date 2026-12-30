@@ -43,7 +43,14 @@ import {
   Mic,
   Pin,
   Copy,
+  Ban,
 } from 'lucide-react';
+
+const DM_EDIT_WINDOW_MS = 15 * 60 * 1000;
+function isWithinDmEditWindow(createdAt) {
+  if (!createdAt) return false;
+  return Date.now() - new Date(createdAt).getTime() <= DM_EDIT_WINDOW_MS;
+}
 
 const NO_SELECT_STYLE = {
   WebkitUserSelect: 'none',
@@ -90,9 +97,13 @@ function SwipeableDmBubbleWrapper({
   isMine,
   isHighlighted,
   isPinned = false,
+  canEdit = false,
+  canDelete = false,
   spacingClass,
   onSwipeReply,
   onPin,
+  onEdit,
+  onDelete,
   children,
 }) {
   const [dragX, setDragX] = useState(0);
@@ -252,6 +263,19 @@ function SwipeableDmBubbleWrapper({
               <span>{copiedText ? 'Copied' : 'Copy'}</span>
             </button>
           )}
+          {canEdit && onEdit && (
+            <button
+              type="button"
+              onClick={() => {
+                setActionBarOpen(false);
+                onEdit(message);
+              }}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
+            >
+              <Edit2 className="w-3.5 h-3.5 text-emerald-700" />
+              <span>Edit</span>
+            </button>
+          )}
           {onPin && (
             <button
               type="button"
@@ -267,6 +291,19 @@ function SwipeableDmBubbleWrapper({
             >
               <Pin className="w-3.5 h-3.5" />
               <span>{isPinned ? 'Unpin' : 'Pin'}</span>
+            </button>
+          )}
+          {canDelete && onDelete && (
+            <button
+              type="button"
+              onClick={() => {
+                setActionBarOpen(false);
+                onDelete(message);
+              }}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Delete</span>
             </button>
           )}
         </div>
@@ -366,9 +403,7 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
   };
 
   // Edit Message State
-  const [editingMessageId, setEditingMessageId] = useState(null);
-  const [editText, setEditText] = useState('');
-  const [editLoading, setEditLoading] = useState(false);
+  const [editingDmMessage, setEditingDmMessage] = useState(null);
 
   // New Direct Message Modal State
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
@@ -760,12 +795,49 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
     }
   }, [isNewModalOpen, recipientSearch, recipientRoleFilter]);
 
-  // Send Direct Reply (Optimistic Instant UI: 0ms perceived delay)
+  // Send Direct Reply or Save Edited DM Message
   const handleSendReply = async (e) => {
     if (e) e.preventDefault();
     const trimmedBody = messageText.trim();
     const fileToSend = attachedFile;
     const replySnapshot = replyToMessage;
+
+    if (editingDmMessage) {
+      if (!trimmedBody || sending) return;
+      const targetMsg = editingDmMessage;
+      setSending(true);
+      setComposerError('');
+      try {
+        const res = await apiRequest(`/messages/messages/${targetMsg.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ body: trimmedBody }),
+        });
+        if (res.success) {
+          setActiveThread((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  messages: (prev.messages || []).map((m) =>
+                    m.id === targetMsg.id
+                      ? { ...m, body: res.body || trimmedBody, editedAt: res.editedAt || new Date().toISOString(), isEdited: true }
+                      : m
+                  ),
+                }
+              : prev
+          );
+          setEditingDmMessage(null);
+          setMessageText('');
+          fetchConversations(true);
+        } else {
+          throw new Error(res.message || 'Failed to edit message.');
+        }
+      } catch (err) {
+        setComposerError(err.message || 'Failed to edit message.');
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
 
     if ((!trimmedBody && !fileToSend) || sending || !selectedConvId) return;
 
@@ -834,6 +906,7 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
   };
 
   const handleTriggerDmReply = useCallback((msg) => {
+    setEditingDmMessage(null);
     setReplyToMessage(msg);
     const focusInput = () => {
       const el = dmInputRef.current;
@@ -845,6 +918,57 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
     requestAnimationFrame(focusInput);
     setTimeout(focusInput, 0);
   }, []);
+
+  const handleStartEditDmMessage = useCallback((msg) => {
+    if (!msg?.id || !msg.body || msg.isDeleted) return;
+    setReplyToMessage(null);
+    setAttachedFile(null);
+    setEditingDmMessage(msg);
+    setMessageText(msg.body);
+    setComposerError('');
+    const focusInput = () => {
+      const el = dmInputRef.current;
+      if (el) {
+        el.focus();
+        const len = msg.body.length;
+        try { el.setSelectionRange(len, len); } catch {}
+      }
+    };
+    focusInput();
+    requestAnimationFrame(focusInput);
+    setTimeout(focusInput, 0);
+  }, []);
+
+  const handleDeleteDmMessage = async (msg) => {
+    if (!msg?.id || !window.confirm('Delete this message for everyone?')) return;
+    try {
+      const res = await apiRequest(`/messages/messages/${msg.id}`, { method: 'DELETE' });
+      if (res.success) {
+        setActiveThread((prev) => {
+          if (!prev) return prev;
+          const wasPinned = prev.conversation?.pinnedMessage?.id === msg.id;
+          return {
+            ...prev,
+            conversation: wasPinned
+              ? { ...prev.conversation, pinnedMessageId: null, pinnedMessage: null }
+              : prev.conversation,
+            messages: (prev.messages || []).map((m) =>
+              m.id === msg.id
+                ? { ...m, isDeleted: true, body: 'This message was deleted', attachments: [] }
+                : m
+            ),
+          };
+        });
+        if (editingDmMessage?.id === msg.id) {
+          setEditingDmMessage(null);
+          setMessageText('');
+        }
+        fetchConversations(true);
+      }
+    } catch (err) {
+      setComposerError(err.message || 'Failed to delete message.');
+    }
+  };
 
   // Pin / Unpin DM Message (Available to both participants)
   const handlePinDmMessage = async (msg) => {
@@ -1742,6 +1866,14 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
                           : 'mt-2.5';
 
                       const isPinnedMsg = activeThread?.conversation?.pinnedMessage?.id === msg.id;
+                      const canEditDm = Boolean(
+                        isMine &&
+                          !msg.isDeleted &&
+                          !msg.isOptimistic &&
+                          msg.body &&
+                          isWithinDmEditWindow(msg.createdAt)
+                      );
+                      const canDeleteDm = Boolean(isMine && !msg.isDeleted && !msg.isOptimistic);
                       const audioAtt = !msg.isDeleted ? msg.attachments?.find((a) => a.isAudio) : null;
                       const nonAudioAttachments = !msg.isDeleted
                         ? (msg.attachments || []).filter((a) => !a.isAudio)
@@ -1798,9 +1930,13 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
                             isMine={isMine}
                             isHighlighted={highlightedMsgId === msg.id}
                             isPinned={isPinnedMsg}
+                            canEdit={canEditDm}
+                            canDelete={canDeleteDm}
                             spacingClass={spacingClass}
                             onSwipeReply={handleTriggerDmReply}
                             onPin={handlePinDmMessage}
+                            onEdit={handleStartEditDmMessage}
+                            onDelete={handleDeleteDmMessage}
                           >
                             <div className="relative max-w-[85%] md:max-w-[70%]">
                               <div
@@ -1836,9 +1972,21 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
                                   />
                                 )}
 
-                                {msg.body &&
+                                {msg.isDeleted ? (
+                                  <div
+                                    style={NO_SELECT_STYLE}
+                                    className="flow-root text-[13.5px] italic text-slate-500 select-none"
+                                  >
+                                    <span className="inline-flex items-center gap-1.5">
+                                      <Ban className="w-3.5 h-3.5 shrink-0 opacity-65" />
+                                      <span>This message was deleted</span>
+                                    </span>
+                                    {renderDmInlineMeta('float-right ml-2.5 mt-[3px] -mb-[1px]')}
+                                  </div>
+                                ) : (
+                                  msg.body &&
                                   (() => {
-                                    const storyReply = !msg.isDeleted ? parseStoryReply(msg.body) : null;
+                                    const storyReply = parseStoryReply(msg.body);
                                     if (storyReply) {
                                       return (
                                         <div>
@@ -1864,13 +2012,14 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
                                     return (
                                       <div
                                         style={NO_SELECT_STYLE}
-                                        className={`flow-root whitespace-pre-wrap break-words select-none ${msg.isDeleted ? 'italic opacity-60' : ''}`}
+                                        className="flow-root whitespace-pre-wrap break-words select-none"
                                       >
                                         <span>{msg.body}</span>
                                         {renderDmInlineMeta('float-right ml-2.5 mt-[4px] -mb-[1px]')}
                                       </div>
                                     );
-                                  })()}
+                                  })()
+                                )}
 
                                 {nonAudioAttachments.map((att) => (
                                   <div
@@ -1927,11 +2076,11 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
                                   <div className="mt-0.5 flex justify-end">{renderDmInlineMeta()}</div>
                                 )}
 
-                                {/* Desktop Hover Actions (Reply / Copy / Pin) */}
+                                {/* Desktop Hover Actions (Reply / Copy / Edit / Pin / Delete) */}
                                 {!msg.isDeleted && !msg.isOptimistic && (
                                   <div
                                     className={`hidden md:flex items-center gap-0.5 absolute top-0.5 ${
-                                      isMine ? '-left-[86px]' : '-right-[86px]'
+                                      isMine ? 'right-full mr-1.5' : 'left-full ml-1.5'
                                     } opacity-0 group-hover:opacity-100 transition-opacity`}
                                   >
                                     <button
@@ -1952,6 +2101,16 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
                                         <Copy className="w-3 h-3" />
                                       </button>
                                     )}
+                                    {canEditDm && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleStartEditDmMessage(msg)}
+                                        title="Edit message"
+                                        className="p-1.5 rounded-full bg-white border border-slate-200 text-slate-500 hover:text-emerald-700 hover:border-emerald-300 shadow-2xs cursor-pointer"
+                                      >
+                                        <Edit2 className="w-3 h-3" />
+                                      </button>
+                                    )}
                                     <button
                                       type="button"
                                       onClick={() => handlePinDmMessage(msg)}
@@ -1964,6 +2123,16 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
                                     >
                                       <Pin className="w-3 h-3" />
                                     </button>
+                                    {canDeleteDm && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteDmMessage(msg)}
+                                        title="Delete for Everyone"
+                                        className="p-1.5 rounded-full bg-white border border-slate-200 text-slate-400 hover:text-rose-600 hover:border-rose-200 shadow-2xs cursor-pointer"
+                                      >
+                                        <Trash2 className="w-3 h-3" />
+                                      </button>
+                                    )}
                                   </div>
                                 )}
                               </div>
@@ -2003,6 +2172,32 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
                     <div className="flex items-center justify-between gap-2 px-3 py-1 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-[11px]">
                       <span className="truncate">{composerError}</span>
                       <button type="button" onClick={() => setComposerError('')}>
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+                  {editingDmMessage && (
+                    <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-amber-50 border-l-[3px] border-amber-500 text-xs shadow-2xs">
+                      <div className="min-w-0 flex items-center gap-1.5">
+                        <Edit2 className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-semibold text-amber-800 leading-tight">
+                            Editing message
+                          </p>
+                          <p className="text-[12px] text-slate-600 truncate">
+                            {editingDmMessage.body}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingDmMessage(null);
+                          setMessageText('');
+                        }}
+                        className="shrink-0 text-slate-500 hover:text-slate-800 cursor-pointer"
+                        aria-label="Cancel editing"
+                      >
                         <X className="w-3.5 h-3.5" />
                       </button>
                     </div>
@@ -2110,23 +2305,25 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
                           placeholder="Type a message..."
                           className="flex-1 min-w-0 px-1.5 py-1 text-[14.5px] leading-snug chat-emoji-font bg-transparent text-[#111B21] placeholder:text-slate-400 focus:outline-none resize-none max-h-24"
                         />
-                        <button
-                          type="button"
-                          onClick={() => fileInputRef.current?.click()}
-                          aria-label="Attach file"
-                          className="p-1.5 rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-700 shrink-0 cursor-pointer transition-colors"
-                        >
-                          <Paperclip className="w-5 h-5" />
-                        </button>
+                        {!editingDmMessage && (
+                          <button
+                            type="button"
+                            onClick={() => fileInputRef.current?.click()}
+                            aria-label="Attach file"
+                            className="p-1.5 rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-700 shrink-0 cursor-pointer transition-colors"
+                          >
+                            <Paperclip className="w-5 h-5" />
+                          </button>
+                        )}
                       </div>
-                      {messageText.trim() || attachedFile ? (
+                      {messageText.trim() || attachedFile || editingDmMessage ? (
                         <button
                           type="submit"
-                          disabled={sending}
-                          aria-label="Send message"
+                          disabled={sending || (editingDmMessage && !messageText.trim())}
+                          aria-label={editingDmMessage ? 'Save edited message' : 'Send message'}
                           className="w-10 h-10 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-45 flex items-center justify-center shrink-0 shadow-xs active:scale-95 transition-all cursor-pointer"
                         >
-                          <Send className="w-4 h-4 translate-x-[0.5px]" />
+                          {editingDmMessage ? <Check className="w-4 h-4" /> : <Send className="w-4 h-4 translate-x-[0.5px]" />}
                         </button>
                       ) : (
                         <button

@@ -330,6 +330,8 @@ export async function listGroups(req, res) {
           subjectName: g.subject ? `${g.subject.name}${g.subject.code ? ` (${g.subject.code})` : ''}` : null,
           requireApproval: g.requireApproval,
           allowReplies: g.allowReplies,
+          isAdminOnly: Boolean(g.isAdminOnly),
+          slowModeSeconds: g.slowModeSeconds || 0,
           memberCount: g._count?.members || 0,
           unreadCount,
           lastMessage: lastMsg
@@ -854,33 +856,38 @@ export async function getGroupMessages(req, res) {
 
     const messages = ordered.map((m) => {
       const sender = formatSender(m.sender);
+      const isDeleted = Boolean(m.isDeletedForAll);
       const isExpired =
         m.mediaExpired || (m.expiresAt && new Date(m.expiresAt).getTime() <= Date.now());
       return {
         id: m.id,
         groupId: m.groupId,
-        content: m.content,
-        mediaUrl: isExpired ? null : m.mediaUrl,
-        mediaType: m.mediaType,
-        mediaName: m.mediaName,
-        mediaExpired: Boolean(isExpired && (m.mediaType || m.mediaExpired)),
+        content: isDeleted ? 'This message was deleted' : m.content,
+        mediaUrl: isDeleted || isExpired ? null : m.mediaUrl,
+        mediaType: isDeleted ? null : m.mediaType,
+        mediaName: isDeleted ? null : m.mediaName,
+        mediaExpired: isDeleted ? false : Boolean(isExpired && (m.mediaType || m.mediaExpired)),
         status: 'APPROVED',
         rejectionReason: null,
-        expiresAt: m.expiresAt,
-        hoursLeft: m.mediaUrl && !isExpired ? computeHoursLeft(m.expiresAt) : null,
+        expiresAt: isDeleted ? null : m.expiresAt,
+        hoursLeft: !isDeleted && m.mediaUrl && !isExpired ? computeHoursLeft(m.expiresAt) : null,
         createdAt: m.createdAt,
+        editedAt: isDeleted ? null : m.editedAt,
+        isEdited: !isDeleted && Boolean(m.editedAt),
+        isDeletedForAll: isDeleted,
         isMine: m.senderId === userId,
         sender,
-        reactions: summarizeReactions(m.reactions || [], userId),
-        replyTo: m.replyTo
-          ? {
-              id: m.replyTo.id,
-              content: m.replyTo.content,
-              mediaType: m.replyTo.mediaType,
-              mediaExpired: m.replyTo.mediaExpired,
-              senderName: formatSender(m.replyTo.sender).name,
-            }
-          : null,
+        reactions: isDeleted ? [] : summarizeReactions(m.reactions || [], userId),
+        replyTo:
+          !isDeleted && m.replyTo
+            ? {
+                id: m.replyTo.id,
+                content: m.replyTo.isDeletedForAll ? 'This message was deleted' : m.replyTo.content,
+                mediaType: m.replyTo.isDeletedForAll ? null : m.replyTo.mediaType,
+                mediaExpired: m.replyTo.mediaExpired,
+                senderName: formatSender(m.replyTo.sender).name,
+              }
+            : null,
       };
     });
 
@@ -901,7 +908,7 @@ export async function getGroupMessages(req, res) {
     let pinnedMessage = null;
     if (group.pinnedMessageId) {
       const pinnedRow = await prisma.groupMessage.findFirst({
-        where: { id: group.pinnedMessageId, groupId, instituteId },
+        where: { id: group.pinnedMessageId, groupId, instituteId, isDeletedForAll: false },
         include: { sender: { select: USER_PROFILE_SELECT } },
       });
       if (pinnedRow) {
@@ -929,6 +936,8 @@ export async function getGroupMessages(req, res) {
           subjectId: group.subjectId || null,
           requireApproval: group.requireApproval,
           allowReplies: group.allowReplies,
+          isAdminOnly: Boolean(group.isAdminOnly),
+          slowModeSeconds: group.slowModeSeconds || 0,
           pinnedMessageId: pinnedMessage ? pinnedMessage.id : null,
           pinnedMessage,
         },
@@ -966,6 +975,38 @@ export async function postGroupMessage(req, res) {
 
     if (!content && !req.file) {
       return res.status(400).json({ success: false, message: 'Message text or media attachment is required.' });
+    }
+
+    // Admin-Only Announcement Mode enforcement (strictly blocks non-moderators)
+    if (group.isAdminOnly && !isStaff) {
+      if (req.file) try { fs.unlinkSync(req.file.path); } catch {}
+      return res.status(403).json({
+        success: false,
+        message: 'Only admins and teachers can send messages in this group.',
+      });
+    }
+
+    // Slow Mode cooldown enforcement for non-moderators
+    const slowModeSec = Number(group.slowModeSeconds) || 0;
+    if (slowModeSec > 0 && !isStaff) {
+      const lastSent = await prisma.groupMessage.findFirst({
+        where: { instituteId, groupId, senderId: userId, isDeletedForAll: false },
+        orderBy: { createdAt: 'desc' },
+        select: { createdAt: true },
+      });
+      if (lastSent?.createdAt) {
+        const elapsedMs = Date.now() - new Date(lastSent.createdAt).getTime();
+        const cooldownMs = slowModeSec * 1000;
+        if (elapsedMs < cooldownMs) {
+          const retryAfterSeconds = Math.max(1, Math.ceil((cooldownMs - elapsedMs) / 1000));
+          if (req.file) try { fs.unlinkSync(req.file.path); } catch {}
+          return res.status(429).json({
+            success: false,
+            retryAfterSeconds,
+            message: `Slow mode active. Please wait ${retryAfterSeconds} second${retryAfterSeconds === 1 ? '' : 's'}.`,
+          });
+        }
+      }
     }
 
     // Noticeboard posting rule
@@ -1092,16 +1133,175 @@ export async function deleteGroupMessage(req, res) {
     }
 
     if (msg.mediaUrl) safeUnlinkCommunityMedia(msg.mediaUrl);
-    await prisma.groupMessage.delete({ where: { id: msg.id } });
+    await prisma.groupMessage.update({
+      where: { id: msg.id },
+      data: {
+        isDeletedForAll: true,
+        content: 'This message was deleted',
+        mediaUrl: null,
+        mediaType: null,
+        mediaName: null,
+        expiresAt: null,
+      },
+    });
     // Clear pinnedMessageId on the group if the deleted message was pinned
     await prisma.group.updateMany({
       where: { id: groupId, instituteId, pinnedMessageId: msg.id },
       data: { pinnedMessageId: null },
     });
-    res.json({ success: true, message: 'Message deleted.' });
+    res.json({
+      success: true,
+      message: 'Message deleted for everyone.',
+      data: { id: msg.id, isDeletedForAll: true, content: 'This message was deleted' },
+    });
   } catch (error) {
     console.error('[Community] deleteGroupMessage error:', error.message);
     res.status(500).json({ success: false, message: 'Failed to delete message.' });
+  }
+}
+
+const EDIT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+
+export async function editGroupMessage(req, res) {
+  try {
+    const instituteId = getStrictInstituteId(req);
+    if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
+
+    const groupId = parseInt(req.params.id, 10);
+    const msgId = parseInt(req.params.msgId, 10);
+    const access = await assertGroupAccess(instituteId, groupId, req.user);
+    if (access.errorStatus) {
+      return res.status(access.errorStatus).json({ success: false, message: access.errorMessage });
+    }
+
+    const cleanContent = String(req.body?.content || '').trim();
+    if (!cleanContent) {
+      return res.status(400).json({ success: false, message: 'Message text cannot be empty.' });
+    }
+
+    const msg = await prisma.groupMessage.findFirst({
+      where: { id: msgId, groupId, instituteId },
+    });
+    if (!msg) {
+      return res.status(404).json({ success: false, message: 'Message not found in this group.' });
+    }
+    if (msg.senderId !== req.user.id) {
+      return res.status(403).json({ success: false, message: 'You can only edit your own messages.' });
+    }
+    if (msg.isDeletedForAll) {
+      return res.status(400).json({ success: false, message: 'Cannot edit a deleted message.' });
+    }
+    if (Date.now() - new Date(msg.createdAt).getTime() > EDIT_WINDOW_MS) {
+      return res.status(400).json({ success: false, message: 'Messages can only be edited within 15 minutes of sending.' });
+    }
+
+    const now = new Date();
+    const updated = await prisma.groupMessage.update({
+      where: { id: msg.id },
+      data: {
+        content: cleanContent,
+        editedAt: now,
+      },
+    });
+
+    res.json({
+      success: true,
+      data: {
+        id: updated.id,
+        content: updated.content,
+        editedAt: updated.editedAt,
+        isEdited: true,
+      },
+    });
+  } catch (error) {
+    console.error('[Community] editGroupMessage error:', error.message);
+    res.status(500).json({ success: false, message: 'Failed to edit message.' });
+  }
+}
+
+export async function updateGroupSettings(req, res) {
+  try {
+    const instituteId = getStrictInstituteId(req);
+    if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
+
+    if (!isInstituteAdminOrTeacher(req.user)) {
+      return res.status(403).json({ success: false, message: 'Only Admins & Teachers can update group moderation settings.' });
+    }
+
+    const groupId = parseInt(req.params.id, 10);
+    const access = await assertGroupAccess(instituteId, groupId, req.user);
+    if (access.errorStatus) {
+      return res.status(access.errorStatus).json({ success: false, message: access.errorMessage });
+    }
+
+    const data = {};
+    if (req.body?.isAdminOnly !== undefined) {
+      data.isAdminOnly = Boolean(req.body.isAdminOnly);
+    }
+    if (req.body?.slowModeSeconds !== undefined) {
+      const parsed = parseInt(req.body.slowModeSeconds, 10);
+      if (isNaN(parsed) || parsed < 0 || parsed > 300) {
+        return res.status(400).json({ success: false, message: 'Slow mode must be between 0 and 300 seconds.' });
+      }
+      data.slowModeSeconds = parsed;
+    }
+
+    const updated = await prisma.group.update({
+      where: { id: groupId },
+      data,
+      select: { id: true, isAdminOnly: true, slowModeSeconds: true },
+    });
+
+    res.json({
+      success: true,
+      data: {
+        id: updated.id,
+        isAdminOnly: Boolean(updated.isAdminOnly),
+        slowModeSeconds: updated.slowModeSeconds || 0,
+      },
+    });
+  } catch (error) {
+    console.error('[Community] updateGroupSettings error:', error.message);
+    res.status(500).json({ success: false, message: 'Failed to update group settings.' });
+  }
+}
+
+export async function listGroupMembers(req, res) {
+  try {
+    const instituteId = getStrictInstituteId(req);
+    if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
+
+    const groupId = parseInt(req.params.id, 10);
+    const access = await assertGroupAccess(instituteId, groupId, req.user);
+    if (access.errorStatus) {
+      return res.status(access.errorStatus).json({ success: false, message: access.errorMessage });
+    }
+
+    const rows = await prisma.groupMember.findMany({
+      where: { groupId, instituteId },
+      include: {
+        user: { select: USER_PROFILE_SELECT },
+      },
+      take: 250,
+    });
+
+    const memberMap = new Map();
+    for (const r of rows) {
+      if (!r.user) continue;
+      const formatted = formatSender(r.user);
+      if (formatted.id && !memberMap.has(formatted.id)) {
+        memberMap.set(formatted.id, formatted);
+      }
+    }
+
+    const members = Array.from(memberMap.values()).sort((a, b) =>
+      String(a.name || '').localeCompare(String(b.name || ''))
+    );
+
+    res.json({ success: true, data: members });
+  } catch (error) {
+    console.error('[Community] listGroupMembers error:', error.message);
+    res.status(500).json({ success: false, message: 'Failed to load group members.' });
   }
 }
 

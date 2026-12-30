@@ -86,11 +86,18 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
   const [text, setText] = useState('');
   const [mediaFile, setMediaFile] = useState(null);
   const [replyTo, setReplyTo] = useState(null);
+  const [editingMessage, setEditingMessage] = useState(null);
   const [sending, setSending] = useState(false);
   const [composerNotice, setComposerNotice] = useState('');
   const [highlightedMsgId, setHighlightedMsgId] = useState(null);
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
   const composerInputRef = useRef(null);
+
+  // @Mentions State (Tenant-Scoped Active Group Members)
+  const [groupMembers, setGroupMembers] = useState([]);
+  const [mentionQuery, setMentionQuery] = useState(null); // null when closed, string when active
+  const [mentionStartIdx, setMentionStartIdx] = useState(-1);
+  const [mentionActiveIdx, setMentionActiveIdx] = useState(0);
 
   // Voice Note Recording State (Compact WhatsApp-Style, max 60s)
   const [isRecording, setIsRecording] = useState(false);
@@ -713,6 +720,7 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
 
   // --- ACTIONS ---
   const handleTriggerReply = useCallback((msg) => {
+    setEditingMessage(null);
     setReplyTo(msg);
     const focusInput = () => {
       const el = composerInputRef.current;
@@ -725,11 +733,97 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
     setTimeout(focusInput, 0);
   }, []);
 
+  const handleStartEditMessage = useCallback((msg) => {
+    if (!msg?.id || !msg.content) return;
+    setReplyTo(null);
+    setMediaFile(null);
+    setEditingMessage(msg);
+    setText(msg.content);
+    setComposerNotice('');
+    const focusInput = () => {
+      const el = composerInputRef.current;
+      if (el) {
+        el.focus();
+        const len = msg.content.length;
+        try { el.setSelectionRange(len, len); } catch {}
+      }
+    };
+    focusInput();
+    requestAnimationFrame(focusInput);
+    setTimeout(focusInput, 0);
+  }, []);
+
+  const fetchGroupMembers = useCallback(async (groupId) => {
+    if (!groupId) {
+      setGroupMembers([]);
+      return;
+    }
+    try {
+      const res = await apiRequest(`/groups/${groupId}/members`);
+      if (res.success && Array.isArray(res.data)) {
+        setGroupMembers(res.data);
+      }
+    } catch {
+      // non-blocking
+    }
+  }, []);
+
+  const filteredMentionMembers = React.useMemo(() => {
+    if (mentionQuery === null) return [];
+    const q = mentionQuery.trim().toLowerCase();
+    return groupMembers
+      .filter((m) => !q || String(m.name || '').toLowerCase().includes(q))
+      .slice(0, 8);
+  }, [groupMembers, mentionQuery]);
+
+  const groupMemberNames = React.useMemo(
+    () => groupMembers.map((m) => m.name).filter(Boolean),
+    [groupMembers]
+  );
+
+  const handleComposerTextChange = (e) => {
+    const val = e.target.value;
+    const cursorPos = e.target.selectionStart ?? val.length;
+    setText(val);
+
+    const beforeCursor = val.slice(0, cursorPos);
+    const match = beforeCursor.match(/(?:^|\s)@([^\s@]{0,30})$/);
+    if (match) {
+      setMentionQuery(match[1]);
+      setMentionStartIdx(beforeCursor.lastIndexOf('@'));
+      setMentionActiveIdx(0);
+    } else {
+      setMentionQuery(null);
+      setMentionStartIdx(-1);
+    }
+  };
+
+  const handleSelectMention = (member) => {
+    if (!member?.name || mentionStartIdx < 0) return;
+    const inputEl = composerInputRef.current;
+    const cursorPos = inputEl?.selectionStart ?? text.length;
+    const insert = `@${member.name} `;
+    const next = text.slice(0, mentionStartIdx) + insert + text.slice(cursorPos);
+    const nextPos = mentionStartIdx + insert.length;
+    setText(next);
+    setMentionQuery(null);
+    setMentionStartIdx(-1);
+    setMentionActiveIdx(0);
+    requestAnimationFrame(() => {
+      if (inputEl) {
+        inputEl.focus();
+        try { inputEl.setSelectionRange(nextPos, nextPos); } catch {}
+      }
+    });
+  };
+
   const handleSelectGroup = (g) => {
     if (isRecording) handleStopRecording('cancel');
     shouldScrollBottomRef.current = true;
     setSelectedGroupId(g.id);
     setReplyTo(null);
+    setEditingMessage(null);
+    setMentionQuery(null);
     setComposerNotice('');
     // Immediately clear unread badge locally & notify sidebar/bottom nav
     setGroups((prev) => {
@@ -740,16 +834,52 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
     });
     apiRequest(`/groups/${g.id}/read`, { method: 'POST' }).catch(() => {});
     fetchMessages(g.id);
+    fetchGroupMembers(g.id);
   };
 
-  // 0ms Optimistic Send for Community Group Messages
+  // 0ms Optimistic Send / Edit for Community Group Messages
   const handleSendMessage = async (e) => {
     e.preventDefault();
     const trimmedText = text.trim();
     const fileToSend = mediaFile;
     const replySnapshot = replyTo;
 
+    if (editingMessage) {
+      if (!trimmedText || !selectedGroupId || sending) return;
+      const targetMsg = editingMessage;
+      setSending(true);
+      setComposerNotice('');
+      try {
+        const res = await apiRequest(`/groups/${selectedGroupId}/messages/${targetMsg.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ content: trimmedText }),
+        });
+        if (res.success && res.data) {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === targetMsg.id
+                ? { ...m, content: res.data.content, editedAt: res.data.editedAt, isEdited: true }
+                : m
+            )
+          );
+          setEditingMessage(null);
+          setText('');
+          setMentionQuery(null);
+          setToast('Message edited');
+          setTimeout(() => setToast(''), 2000);
+        } else {
+          throw new Error(res.message || 'Failed to edit message.');
+        }
+      } catch (err) {
+        setComposerNotice(err.message || 'Failed to edit message.');
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
+
     if ((!trimmedText && !fileToSend) || !selectedGroupId || sending) return;
+    setMentionQuery(null);
 
     const optimisticId = `opt-${Date.now()}`;
     const optimisticMsg = {
@@ -812,11 +942,32 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
   };
 
   const handleDeleteMessage = async (msg) => {
-    if (!window.confirm('Delete this message?')) return;
+    if (!window.confirm('Delete this message for everyone?')) return;
     try {
       const res = await apiRequest(`/groups/${msg.groupId}/messages/${msg.id}`, { method: 'DELETE' });
       if (res.success) {
-        setMessages((prev) => prev.filter((m) => m.id !== msg.id));
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === msg.id
+              ? {
+                  ...m,
+                  isDeletedForAll: true,
+                  content: 'This message was deleted',
+                  mediaUrl: null,
+                  mediaType: null,
+                  mediaName: null,
+                  reactions: [],
+                }
+              : m
+          )
+        );
+        if (activeGroup?.pinnedMessage?.id === msg.id) {
+          setActiveGroup((prev) => (prev ? { ...prev, pinnedMessageId: null, pinnedMessage: null } : prev));
+        }
+        if (editingMessage?.id === msg.id) {
+          setEditingMessage(null);
+          setText('');
+        }
         fetchGroups(true);
       }
     } catch {}
@@ -1726,9 +1877,11 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
                             isSameSenderAsPrev={isSameSenderAsPrev}
                             canDelete={msg.isMine || isAdmin}
                             isPinned={activeGroup?.pinnedMessage?.id === msg.id}
+                            memberNames={groupMemberNames}
                             onReply={handleTriggerReply}
                             onReact={handleReactToMessage}
                             onPin={handlePinMessage}
+                            onEdit={handleStartEditMessage}
                             onJumpToReply={handleJumpToReply}
                             onOpenImage={(url, name) => setLightbox({ url, name })}
                             onDownloadMedia={(url, name) =>
@@ -1770,6 +1923,33 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
                     <div className="px-3 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-medium flex items-center justify-between">
                       <span>{composerNotice}</span>
                       <button type="button" onClick={() => setComposerNotice('')} className="cursor-pointer">
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+
+                  {editingMessage && (
+                    <div className="px-2.5 py-1.5 rounded-lg bg-amber-50 border-l-[3px] border-amber-500 flex items-center justify-between gap-2 text-xs shadow-2xs">
+                      <div className="min-w-0 flex items-center gap-1.5">
+                        <Edit2 className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-semibold text-amber-800 leading-tight">
+                            Editing message
+                          </p>
+                          <p className="text-[12px] text-slate-600 truncate">
+                            {editingMessage.content}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingMessage(null);
+                          setText('');
+                        }}
+                        className="p-1 text-slate-500 hover:text-slate-900 cursor-pointer shrink-0"
+                        aria-label="Cancel editing"
+                      >
                         <X className="w-3.5 h-3.5" />
                       </button>
                     </div>
@@ -1844,6 +2024,45 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
                       </div>
                     ) : (
                       <form onSubmit={handleSendMessage} className="relative flex items-center gap-1.5">
+                        {/* @Mentions Live Member Autocomplete Popover */}
+                        {mentionQuery !== null && filteredMentionMembers.length > 0 && (
+                          <div className="absolute bottom-full left-0 right-12 mb-1.5 z-40 bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden max-h-52 overflow-y-auto overscroll-contain">
+                            <div className="px-3 py-1 bg-slate-50 border-b border-slate-100 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                              Mention a member
+                            </div>
+                            {filteredMentionMembers.map((member, mIdx) => (
+                              <button
+                                key={member.id}
+                                type="button"
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={() => handleSelectMention(member)}
+                                className={`w-full px-3 py-2 flex items-center justify-between gap-2.5 text-left transition-colors cursor-pointer ${
+                                  mIdx === mentionActiveIdx ? 'bg-emerald-50' : 'hover:bg-slate-50'
+                                }`}
+                              >
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <div className="w-7 h-7 rounded-full overflow-hidden bg-emerald-700 text-white text-[11px] font-bold flex items-center justify-center shrink-0">
+                                    <ProtectedCommunityImage
+                                      url={member.avatarUrl}
+                                      alt={member.name}
+                                      className="w-7 h-7 rounded-full object-cover"
+                                      fallback={<span>{(member.name || 'M').charAt(0).toUpperCase()}</span>}
+                                    />
+                                  </div>
+                                  <span className="text-xs font-semibold text-slate-900 truncate">
+                                    {member.name}
+                                  </span>
+                                </div>
+                                {member.role && (
+                                  <span className="text-[9.5px] font-semibold uppercase px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0">
+                                    {member.role}
+                                  </span>
+                                )}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+
                         <EmojiPickerPopover
                           open={emojiPickerOpen}
                           onSelect={handleInsertEmoji}
@@ -1874,27 +2093,55 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
                             ref={composerInputRef}
                             type="text"
                             value={text}
-                            onChange={(e) => setText(e.target.value)}
-                            placeholder="Type a message..."
+                            onChange={handleComposerTextChange}
+                            onKeyDown={(e) => {
+                              if (mentionQuery !== null && filteredMentionMembers.length > 0) {
+                                if (e.key === 'ArrowDown') {
+                                  e.preventDefault();
+                                  setMentionActiveIdx((i) => (i + 1) % filteredMentionMembers.length);
+                                  return;
+                                }
+                                if (e.key === 'ArrowUp') {
+                                  e.preventDefault();
+                                  setMentionActiveIdx(
+                                    (i) => (i - 1 + filteredMentionMembers.length) % filteredMentionMembers.length
+                                  );
+                                  return;
+                                }
+                                if (e.key === 'Enter' || e.key === 'Tab') {
+                                  e.preventDefault();
+                                  handleSelectMention(filteredMentionMembers[mentionActiveIdx]);
+                                  return;
+                                }
+                                if (e.key === 'Escape') {
+                                  e.preventDefault();
+                                  setMentionQuery(null);
+                                  return;
+                                }
+                              }
+                            }}
+                            placeholder={editingMessage ? 'Edit message...' : 'Type a message... (@ to mention)'}
                             className="flex-1 min-w-0 px-1.5 py-1 text-[14.5px] leading-snug chat-emoji-font bg-transparent text-[#111B21] placeholder:text-slate-400 focus:outline-none"
                           />
-                          <button
-                            type="button"
-                            onClick={() => mediaInputRef.current?.click()}
-                            aria-label="Attach media"
-                            className="p-1.5 rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-700 shrink-0 cursor-pointer transition-colors"
-                          >
-                            <Paperclip className="w-5 h-5" />
-                          </button>
+                          {!editingMessage && (
+                            <button
+                              type="button"
+                              onClick={() => mediaInputRef.current?.click()}
+                              aria-label="Attach media"
+                              className="p-1.5 rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-700 shrink-0 cursor-pointer transition-colors"
+                            >
+                              <Paperclip className="w-5 h-5" />
+                            </button>
+                          )}
                         </div>
-                        {text.trim() || mediaFile ? (
+                        {text.trim() || mediaFile || editingMessage ? (
                           <button
                             type="submit"
-                            disabled={sending}
-                            aria-label="Send message"
+                            disabled={sending || (editingMessage && !text.trim())}
+                            aria-label={editingMessage ? 'Save edited message' : 'Send message'}
                             className="w-10 h-10 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-45 flex items-center justify-center shrink-0 shadow-xs active:scale-95 transition-all cursor-pointer"
                           >
-                            <Send className="w-4 h-4 translate-x-[0.5px]" />
+                            {editingMessage ? <Check className="w-4 h-4" /> : <Send className="w-4 h-4 translate-x-[0.5px]" />}
                           </button>
                         ) : (
                           <button
