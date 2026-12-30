@@ -490,7 +490,11 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
                 (m, i) =>
                   m.id === prev[i]?.id &&
                   m.status === prev[i]?.status &&
-                  JSON.stringify(m.reactions || []) === JSON.stringify(prev[i]?.reactions || [])
+                  m.content === prev[i]?.content &&
+                  m.editedAt === prev[i]?.editedAt &&
+                  Boolean(m.isDeletedForAll) === Boolean(prev[i]?.isDeletedForAll) &&
+                  JSON.stringify(m.reactions || []) === JSON.stringify(prev[i]?.reactions || []) &&
+                  JSON.stringify(m.poll || null) === JSON.stringify(prev[i]?.poll || null)
               )
             ) {
               return prev;
@@ -952,6 +956,62 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
 
   const handleVotePoll = async (pollId, optionId) => {
     if (!selectedGroupId || !pollId || !optionId) return;
+
+    // Capture previous poll state for clean rollback on error
+    let previousPoll = null;
+    setMessages((prev) =>
+      prev.map((m) => {
+        if (m.poll?.id !== pollId) return m;
+        previousPoll = m.poll;
+        const currentPoll = m.poll;
+        const clickedOpt = (currentPoll.options || []).find((o) => o.id === optionId);
+        if (!clickedOpt) return m;
+
+        const nextOptions = (currentPoll.options || []).map((opt) => {
+          if (currentPoll.allowMultiple) {
+            if (opt.id !== optionId) return opt;
+            const nextVoted = !opt.hasVoted;
+            return {
+              ...opt,
+              hasVoted: nextVoted,
+              voteCount: Math.max(0, (opt.voteCount || 0) + (nextVoted ? 1 : -1)),
+            };
+          } else {
+            // Single choice: toggle clicked option and uncheck any previously voted option
+            if (opt.id === optionId) {
+              const nextVoted = !opt.hasVoted;
+              return {
+                ...opt,
+                hasVoted: nextVoted,
+                voteCount: Math.max(0, (opt.voteCount || 0) + (nextVoted ? 1 : -1)),
+              };
+            }
+            if (opt.hasVoted) {
+              return {
+                ...opt,
+                hasVoted: false,
+                voteCount: Math.max(0, (opt.voteCount || 0) - 1),
+              };
+            }
+            return opt;
+          }
+        });
+
+        const nextTotalVotes = nextOptions.reduce((sum, o) => sum + (o.voteCount || 0), 0);
+        const nextSelectedIds = nextOptions.filter((o) => o.hasVoted).map((o) => o.id);
+
+        return {
+          ...m,
+          poll: {
+            ...currentPoll,
+            options: nextOptions,
+            totalVotes: nextTotalVotes,
+            selectedOptionIds: nextSelectedIds,
+          },
+        };
+      })
+    );
+
     try {
       const res = await apiRequest(`/groups/${selectedGroupId}/polls/${pollId}/vote`, {
         method: 'POST',
@@ -965,9 +1025,18 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
               : m
           )
         );
+      } else {
+        throw new Error(res.message || 'Vote failed.');
       }
     } catch {
-      // non-blocking
+      // Revert cleanly to previous poll state and show subtle error toast
+      if (previousPoll) {
+        setMessages((prev) =>
+          prev.map((m) => (m.poll?.id === pollId ? { ...m, poll: previousPoll } : m))
+        );
+      }
+      setToast('Could not save vote. Please try again.');
+      setTimeout(() => setToast(''), 2400);
     }
   };
 
@@ -2408,7 +2477,7 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
                                 }
                               }
                             }}
-                            placeholder={editingMessage ? 'Edit message...' : 'Type a message... (@ to mention)'}
+                            placeholder={editingMessage ? 'Edit message...' : 'Type a message...'}
                             className="flex-1 min-w-0 px-1.5 py-1 text-[14.5px] leading-snug chat-emoji-font bg-transparent text-[#111B21] placeholder:text-slate-400 focus:outline-none"
                           />
                           {!editingMessage && (
