@@ -237,10 +237,18 @@ export default function StoryViewerModal({
             </div>
           )}
 
-          {/* Caption Overlay for Image Stories */}
+          {/* Bottom-Anchored Caption Overlay (sits cleanly at bottom / right above reply bar) */}
           {currentStory.mediaUrl && currentStory.caption && (
-            <div className="absolute bottom-20 inset-x-4 z-20 px-4 py-2.5 rounded-xl bg-black/55 text-white text-xs sm:text-sm text-center">
-              {currentStory.caption}
+            <div
+              className={`pointer-events-none absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/85 via-black/45 to-transparent pt-10 px-4 ${
+                currentStory.status === 'APPROVED' && !currentStory.isMine
+                  ? 'pb-4'
+                  : 'pb-[calc(1rem+env(safe-area-inset-bottom))]'
+              }`}
+            >
+              <p className="text-sm text-white text-center leading-relaxed drop-shadow-xs">
+                {currentStory.caption}
+              </p>
             </div>
           )}
         </div>
