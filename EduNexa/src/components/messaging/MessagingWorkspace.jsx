@@ -5,6 +5,7 @@ import GlassCard from '../common/GlassCard';
 import StatusBadge from '../common/StatusBadge';
 import {
   MessageSquare,
+  MessageSquarePlus,
   Send,
   Paperclip,
   Search,
@@ -35,7 +36,7 @@ import {
   Building,
 } from 'lucide-react';
 
-export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
+export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = false }) {
   const { user } = useAuth();
   const isAdmin = portalRole === 'ADMIN' || user?.role === 'ADMIN';
 
@@ -584,77 +585,116 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
     return date.toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   };
 
+  // Bubble-only Time Formatter (e.g. 12:31 PM)
+  const formatBubbleTime = (dateStr) => {
+    if (!dateStr) return '';
+    return new Date(dateStr).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  };
+
+  // Date Divider Formatter (Today / Yesterday / Dec 28, 2026)
+  const formatDateDivider = (dateStr) => {
+    if (!dateStr) return '';
+    const date = new Date(dateStr);
+    const now = new Date();
+    if (date.toDateString() === now.toDateString()) return 'Today';
+    const yesterday = new Date();
+    yesterday.setDate(now.getDate() - 1);
+    if (date.toDateString() === yesterday.toDateString()) return 'Yesterday';
+    return date.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+  };
+
+  // Role-based Circular Avatar Color Helper
+  const getAvatarColor = (role) => {
+    switch ((role || '').toUpperCase()) {
+      case 'ADMIN':
+      case 'SUPER_ADMIN':
+        return 'bg-emerald-700 text-white';
+      case 'TEACHER':
+        return 'bg-teal-600 text-white';
+      case 'PARENT':
+        return 'bg-indigo-600 text-white';
+      default:
+        return 'bg-slate-700 text-white';
+    }
+  };
+
   return (
     <div
-      className={`flex flex-col rounded-2xl overflow-hidden border border-slate-200 bg-white shadow-xs md:h-[calc(100vh-140px)] md:min-h-[550px] ${
-        isMobileActiveView ? 'min-h-0' : 'min-h-[520px]'
-      }`}
+      className={`flex flex-col overflow-hidden bg-white md:rounded-2xl md:border md:border-slate-200 md:shadow-xs ${
+        fillParent
+          ? 'md:flex-1 md:min-h-0'
+          : 'md:h-[calc(100vh-140px)] md:min-h-[550px]'
+      } ${isMobileActiveView ? 'min-h-0' : 'min-h-[calc(100dvh-132px)] md:min-h-0'}`}
     >
-      {/* Top Workspace Mode Selector (Direct Messages vs Broadcasts) — hidden on mobile when inside an active chat */}
+      {/* Top Workspace Mode Selector (Chats vs Broadcasts) — hidden on mobile when inside an active chat */}
       <div
-        className={`bg-white border-b border-slate-200 px-3 sm:px-4 py-2.5 items-center justify-between gap-2 flex-wrap ${
+        className={`shrink-0 bg-white border-b border-slate-100 md:border-slate-200 px-3 sm:px-4 py-2.5 items-center justify-between gap-2 ${
           isMobileActiveView ? 'hidden md:flex' : 'flex'
         }`}
       >
-        <div className="flex items-center gap-1.5 p-1 bg-slate-100/90 rounded-xl">
+        <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl w-full md:w-auto">
           <button
+            type="button"
             onClick={() => {
               setWorkspaceMode('DIRECT');
               setSelectedBroadcastId(null);
               setActiveBroadcast(null);
             }}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+            className={`flex-1 md:flex-none flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
               workspaceMode === 'DIRECT'
-                ? 'bg-white text-slate-900 shadow-2xs'
+                ? 'bg-white text-emerald-700 shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <MessageSquare className="w-3.5 h-3.5" />
-            <span>Direct Messages</span>
+            <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+            <span>Chats</span>
             {directUnreadCount > 0 && (
-              <span className="px-1.5 py-0.2 text-[10px] font-extrabold bg-[#FFD978] text-slate-900 rounded-full border border-[#E6BC50]">
+              <span className="px-1.5 py-0.5 text-[10px] leading-none font-bold bg-emerald-600 text-white rounded-full">
                 {directUnreadCount}
               </span>
             )}
           </button>
 
           <button
+            type="button"
             onClick={() => {
               setWorkspaceMode('BROADCAST');
               setSelectedConvId(null);
               setActiveThread(null);
             }}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+            className={`flex-1 md:flex-none flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
               workspaceMode === 'BROADCAST'
-                ? 'bg-white text-slate-900 shadow-2xs'
+                ? 'bg-white text-emerald-700 shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <Megaphone className="w-3.5 h-3.5 text-amber-600" />
-            <span>{isAdmin ? 'Institute Broadcasts' : 'Announcements & Broadcasts'}</span>
+            <Megaphone className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+            <span>Broadcasts</span>
             {broadcastUnreadCount > 0 && (
-              <span className="px-1.5 py-0.2 text-[10px] font-extrabold bg-amber-500 text-white rounded-full">
+              <span className="px-1.5 py-0.5 text-[10px] leading-none font-bold bg-amber-500 text-white rounded-full">
                 {broadcastUnreadCount}
               </span>
             )}
           </button>
         </div>
 
-        {/* Global Actions */}
-        <div className="flex items-center gap-2">
+        {/* Desktop Global Actions (Mobile uses WhatsApp-style FAB) */}
+        <div className="hidden md:flex items-center gap-2 shrink-0">
           {workspaceMode === 'DIRECT' ? (
             <button
+              type="button"
               onClick={() => setIsNewModalOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-slate-800 active:scale-95 transition-all shadow-xs"
+              className="flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-600 text-white rounded-xl text-xs font-semibold hover:bg-emerald-700 active:scale-95 transition-all shadow-xs"
             >
-              <Send className="w-3.5 h-3.5" />
+              <MessageSquarePlus className="w-3.5 h-3.5" />
               <span>New Message</span>
             </button>
           ) : (
             isAdmin && (
               <button
+                type="button"
                 onClick={() => setIsBroadcastModalOpen(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-500 text-slate-950 rounded-xl text-xs font-black hover:bg-amber-400 active:scale-95 transition-all shadow-xs"
+                className="flex items-center gap-1.5 px-3.5 py-1.5 bg-amber-500 text-slate-950 rounded-xl text-xs font-bold hover:bg-amber-400 active:scale-95 transition-all shadow-xs"
               >
                 <Radio className="w-3.5 h-3.5" />
                 <span>+ New Broadcast</span>
@@ -665,34 +705,34 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
       </div>
 
       {/* Main Split-View Workspace */}
-      <div className="flex-1 flex overflow-hidden">
+      <div className="flex-1 min-h-0 flex overflow-hidden">
         {/* ========================================================================= */}
         {/* LEFT COLUMN: LIST (DIRECT CONVERSATIONS OR BROADCASTS)                   */}
         {/* ========================================================================= */}
         <aside
-          className={`w-full md:w-80 lg:w-96 flex-shrink-0 flex flex-col border-r border-slate-200 bg-slate-50/50 ${
+          className={`w-full md:w-80 lg:w-96 flex-shrink-0 flex flex-col min-h-0 md:border-r md:border-slate-200 bg-white ${
             (workspaceMode === 'DIRECT' && selectedConvId) || (workspaceMode === 'BROADCAST' && selectedBroadcastId)
               ? 'hidden md:flex'
               : 'flex'
           }`}
         >
           {/* List Search & Filter Header */}
-          <div className="p-3.5 border-b border-slate-200 bg-white space-y-2.5">
+          <div className="shrink-0 px-3.5 pt-3 pb-2.5 border-b border-slate-100 bg-white space-y-2.5">
             <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
-                placeholder={workspaceMode === 'DIRECT' ? 'Search messages...' : 'Search announcements...'}
+                placeholder={workspaceMode === 'DIRECT' ? 'Search chats...' : 'Search broadcasts...'}
                 value={workspaceMode === 'DIRECT' ? searchQuery : broadcastSearch}
                 onChange={(e) =>
                   workspaceMode === 'DIRECT' ? setSearchQuery(e.target.value) : setBroadcastSearch(e.target.value)
                 }
-                className="w-full pl-9 pr-3 py-2 text-xs rounded-xl bg-slate-100 border border-slate-200 focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 text-slate-800"
+                className="w-full pl-10 pr-4 py-2 text-xs rounded-full bg-slate-100 border-0 focus:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 text-slate-800 placeholder:text-slate-400 transition-all"
               />
             </div>
 
             {/* Filter Pills */}
-            <div className="flex items-center gap-1 p-1 bg-slate-200/60 rounded-xl text-xs font-semibold">
+            <div className="flex items-center gap-1.5 text-xs">
               {(workspaceMode === 'DIRECT'
                 ? [
                     { key: 'all', label: 'All' },
@@ -710,42 +750,46 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
                     { key: 'unread', label: 'Unread' },
                     { key: 'archived', label: 'Archived' },
                   ]
-              ).map((f) => (
-                <button
-                  key={f.key}
-                  onClick={() =>
-                    workspaceMode === 'DIRECT' ? setActiveFilter(f.key) : setBroadcastFilter(f.key)
-                  }
-                  className={`flex-1 py-1 text-center rounded-lg transition-all text-[11px] ${
-                    (workspaceMode === 'DIRECT' ? activeFilter : broadcastFilter) === f.key
-                      ? 'bg-white text-slate-900 font-bold shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {f.label}
-                </button>
-              ))}
+              ).map((f) => {
+                const isActive = (workspaceMode === 'DIRECT' ? activeFilter : broadcastFilter) === f.key;
+                return (
+                  <button
+                    key={f.key}
+                    type="button"
+                    onClick={() =>
+                      workspaceMode === 'DIRECT' ? setActiveFilter(f.key) : setBroadcastFilter(f.key)
+                    }
+                    className={`px-3 py-1 rounded-full transition-all text-xs ${
+                      isActive
+                        ? 'bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200/80'
+                        : 'bg-slate-100/80 text-slate-600 font-medium hover:bg-slate-200/70'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          {/* List Scroll Area */}
-          <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
+          {/* List Scroll Area (Independent Scroll) */}
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-white pb-20 md:pb-2">
             {workspaceMode === 'DIRECT' ? (
-              /* Direct Conversation Cards */
+              /* WhatsApp-Style Direct Conversation Rows */
               conversations.length === 0 ? (
                 <div className="p-8 text-center text-slate-400 space-y-3">
-                  <MessageSquare className="w-8 h-8 mx-auto text-slate-300 stroke-[1.5]" />
+                  <MessageSquare className="w-9 h-9 mx-auto text-slate-300 stroke-[1.5]" />
                   <div>
-                    <p className="text-xs font-semibold text-slate-600">No conversations found</p>
-                    <p className="text-[11px] text-slate-400">Click "New Message" to begin a private conversation.</p>
+                    <p className="text-sm font-semibold text-slate-700">No conversations yet</p>
+                    <p className="text-xs text-slate-400 mt-0.5">Tap the button below to start a private chat.</p>
                   </div>
                   <button
                     type="button"
                     onClick={() => setIsNewModalOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-slate-800 transition-all shadow-xs cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 text-white rounded-full text-xs font-semibold hover:bg-emerald-700 transition-all shadow-xs cursor-pointer"
                   >
-                    <Send className="w-3.5 h-3.5" />
-                    <span>+ New Message</span>
+                    <MessageSquarePlus className="w-3.5 h-3.5" />
+                    <span>New Message</span>
                   </button>
                 </div>
               ) : (
@@ -760,43 +804,53 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
                         setSelectedConvId(conv.id);
                         fetchThread(conv.id);
                       }}
-                      className={`p-3.5 cursor-pointer transition-all flex items-start gap-3 hover:bg-slate-100/70 relative ${
-                        isSelected ? 'bg-white shadow-2xs border-l-4 border-slate-900' : ''
+                      className={`pl-3.5 cursor-pointer transition-colors flex items-center gap-3 hover:bg-slate-50 active:bg-slate-100/80 ${
+                        isSelected ? 'bg-amber-50/70 border-l-4 border-amber-500 pl-2.5' : ''
                       }`}
                     >
-                      <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-slate-200 to-slate-100 flex items-center justify-center flex-shrink-0 text-slate-700 font-bold text-sm shadow-2xs border border-slate-200">
+                      <div
+                        className={`w-12 h-12 rounded-full flex items-center justify-center flex-shrink-0 font-bold text-base shadow-2xs ${getAvatarColor(
+                          other?.role
+                        )}`}
+                      >
                         {other?.displayName ? other.displayName.charAt(0).toUpperCase() : <User className="w-5 h-5" />}
                       </div>
 
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between gap-1 mb-0.5">
-                          <h4 className="text-xs font-bold text-slate-900 truncate">
-                            {other?.displayName || other?.username || 'User'}
-                          </h4>
-                          <span className="text-[10px] text-slate-400 flex-shrink-0 font-medium">
+                      <div className="flex-1 min-w-0 py-3 pr-3.5 border-b border-slate-100">
+                        <div className="flex items-center justify-between gap-2 mb-0.5">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <h4 className="text-sm font-semibold text-slate-900 truncate">
+                              {other?.displayName || other?.username || 'User'}
+                            </h4>
+                            {other?.role && (
+                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 uppercase shrink-0">
+                                {other.role}
+                              </span>
+                            )}
+                          </div>
+                          <span
+                            className={`text-[11px] flex-shrink-0 ${
+                              conv.unreadCount > 0 ? 'font-semibold text-emerald-600' : 'text-slate-400'
+                            }`}
+                          >
                             {formatTime(conv.lastMessageAt)}
                           </span>
                         </div>
 
-                        <div className="flex items-center gap-1.5 mb-1 flex-wrap">
-                          <span className="text-[9px] font-extrabold px-1.5 py-0.2 rounded-md uppercase bg-slate-100 text-slate-700 border border-slate-200">
-                            {other?.role}
-                          </span>
-                          {other?.context && (
-                            <span className="text-[10px] text-slate-500 truncate max-w-[140px]">
-                              {other.context}
-                            </span>
-                          )}
-                        </div>
-
-                        <div className="flex items-center justify-between gap-1">
-                          <p className={`text-xs truncate ${conv.unreadCount > 0 ? 'font-bold text-slate-900' : 'text-slate-500'}`}>
-                            {conv.lastMessage?.hasAttachment && <Paperclip className="w-3 h-3 inline mr-1 text-slate-400" />}
+                        <div className="flex items-center justify-between gap-2">
+                          <p
+                            className={`text-sm truncate ${
+                              conv.unreadCount > 0 ? 'font-medium text-slate-800' : 'text-slate-500'
+                            }`}
+                          >
+                            {conv.lastMessage?.hasAttachment && (
+                              <Paperclip className="w-3.5 h-3.5 inline mr-1 text-slate-400" />
+                            )}
                             {conv.lastMessage?.body || conv.subject || 'No messages yet'}
                           </p>
                           {conv.unreadCount > 0 && (
-                            <span className="px-1.5 py-0.2 text-[10px] font-extrabold bg-[#FFD978] text-slate-900 rounded-full border border-[#E6BC50] flex-shrink-0">
-                              {conv.unreadCount}
+                            <span className="min-w-[20px] h-5 px-1.5 inline-flex items-center justify-center text-[11px] font-bold bg-emerald-500 text-white rounded-full flex-shrink-0">
+                              {conv.unreadCount > 99 ? '99+' : conv.unreadCount}
                             </span>
                           )}
                         </div>
@@ -806,13 +860,13 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
                 })
               )
             ) : (
-              /* Broadcast Cards */
+              /* Broadcast Rows */
               broadcasts.length === 0 ? (
                 <div className="p-8 text-center text-slate-400 space-y-2">
-                  <Megaphone className="w-8 h-8 mx-auto text-amber-300 stroke-[1.5]" />
-                  <p className="text-xs font-semibold text-slate-600">No broadcasts found</p>
-                  <p className="text-[11px] text-slate-400">
-                    {isAdmin ? 'Click "+ New Broadcast" to send a campus announcement.' : 'No active institute announcements.'}
+                  <Megaphone className="w-9 h-9 mx-auto text-amber-300 stroke-[1.5]" />
+                  <p className="text-sm font-semibold text-slate-700">No broadcasts found</p>
+                  <p className="text-xs text-slate-400">
+                    {isAdmin ? 'Tap the button below to send a campus announcement.' : 'No active institute announcements.'}
                   </p>
                 </div>
               ) : (
@@ -828,44 +882,33 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
                         setSelectedBroadcastId(bId);
                         fetchBroadcastDetail(bId);
                       }}
-                      className={`p-3.5 cursor-pointer transition-all flex items-start gap-3 hover:bg-amber-50/40 relative ${
-                        isSelected ? 'bg-white shadow-2xs border-l-4 border-amber-500' : ''
+                      className={`pl-3.5 cursor-pointer transition-colors flex items-center gap-3 hover:bg-amber-50/40 active:bg-amber-50/70 ${
+                        isSelected ? 'bg-amber-50/70 border-l-4 border-amber-500 pl-2.5' : ''
                       }`}
                     >
-                      <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-900 flex items-center justify-center flex-shrink-0 font-bold shadow-2xs border border-amber-200">
+                      <div className="w-12 h-12 rounded-full bg-amber-100 text-amber-800 flex items-center justify-center flex-shrink-0 font-bold border border-amber-200/80">
                         <Megaphone className="w-5 h-5 text-amber-700" />
                       </div>
 
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between gap-1 mb-0.5">
-                          <h4 className={`text-xs truncate ${isUnread ? 'font-black text-slate-900' : 'font-bold text-slate-800'}`}>
+                      <div className="flex-1 min-w-0 py-3 pr-3.5 border-b border-slate-100">
+                        <div className="flex items-center justify-between gap-2 mb-0.5">
+                          <h4 className={`text-sm truncate ${isUnread ? 'font-bold text-slate-900' : 'font-semibold text-slate-800'}`}>
                             {b.title}
                           </h4>
-                          <span className="text-[10px] text-slate-400 flex-shrink-0 font-medium">
+                          <span className="text-[11px] text-slate-400 flex-shrink-0">
                             {formatTime(b.createdAt)}
                           </span>
                         </div>
 
-                        <div className="flex items-center gap-1.5 mb-1 flex-wrap">
-                          <span className="text-[9px] font-black px-1.5 py-0.2 rounded bg-amber-500 text-slate-950 uppercase">
-                            Broadcast
-                          </span>
-                          <span className="text-[9px] font-semibold px-1.5 py-0.2 rounded bg-slate-100 text-slate-600">
-                            {b.audienceType?.replace('_', ' ')}
-                          </span>
-                        </div>
-
-                        <div className="flex items-center justify-between gap-1">
-                          <p className="text-xs text-slate-500 truncate">
-                            {b.body}
-                          </p>
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-sm text-slate-500 truncate">{b.body}</p>
                           {isAdmin ? (
                             <span className="text-[10px] text-slate-500 font-mono flex-shrink-0">
-                              {b.readCount}/{b.recipientCount} Read
+                              {b.readCount}/{b.recipientCount}
                             </span>
                           ) : (
                             isUnread && (
-                              <span className="px-1.5 py-0.2 text-[9px] font-black bg-amber-500 text-white rounded-full">
+                              <span className="px-2 py-0.5 text-[10px] font-bold bg-emerald-500 text-white rounded-full flex-shrink-0">
                                 NEW
                               </span>
                             )
@@ -909,7 +952,11 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
                     >
                       <ChevronLeft className="w-5 h-5" />
                     </button>
-                    <div className="w-9 h-9 rounded-full bg-slate-900 text-[#FFD978] flex items-center justify-center font-bold text-sm shrink-0">
+                    <div
+                      className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm shrink-0 ${getAvatarColor(
+                        activeThread?.conversation?.otherParticipant?.role
+                      )}`}
+                    >
                       {activeThread?.conversation?.otherParticipant?.displayName?.charAt(0).toUpperCase() || <User className="w-4 h-4" />}
                     </div>
                     <div className="min-w-0 flex-1">
@@ -933,107 +980,122 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
                 {/* Message Stream (ONLY this inner container scrolls) */}
                 <div
                   ref={messageListRef}
-                  className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-4 py-4 space-y-2 overscroll-contain bg-slate-50"
+                  className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-5 py-4 overscroll-contain bg-slate-50/80"
                 >
                   {threadLoading && !activeThread ? (
                     <div className="h-full flex items-center justify-center">
                       <RefreshCw className="w-5 h-5 animate-spin text-slate-400" />
                     </div>
                   ) : (
-                    activeThread?.messages?.map((msg) => {
+                    activeThread?.messages?.map((msg, index) => {
                       const isMine = msg.isMine;
+                      const prevMsg = index > 0 ? activeThread.messages[index - 1] : null;
+                      const currDateKey = msg.createdAt ? new Date(msg.createdAt).toDateString() : '';
+                      const prevDateKey = prevMsg?.createdAt ? new Date(prevMsg.createdAt).toDateString() : '';
+                      const showDateDivider = currDateKey && currDateKey !== prevDateKey;
+                      const isSameSenderAsPrev = !showDateDivider && prevMsg && prevMsg.isMine === msg.isMine;
+
                       return (
-                        <div key={msg.id} className={`flex flex-col ${isMine ? 'items-end' : 'items-start'} group`}>
-                          {!isMine && (
-                            <span className="text-[10px] font-semibold text-slate-500 mb-0.5 ml-1">
-                              {msg.sender?.displayName || msg.sender?.username || 'User'}
-                            </span>
+                        <React.Fragment key={msg.id}>
+                          {showDateDivider && (
+                            <div className={`flex justify-center ${index === 0 ? 'mb-3' : 'my-4'}`}>
+                              <span className="px-3 py-1 rounded-full bg-white/90 border border-slate-200/80 text-[11px] font-semibold text-slate-500 shadow-2xs">
+                                {formatDateDivider(msg.createdAt)}
+                              </span>
+                            </div>
                           )}
+
                           <div
-                            className={`max-w-[82%] md:max-w-[70%] rounded-2xl px-3.5 py-2.5 text-[13px] shadow-2xs relative ${
-                              isMine
-                                ? 'bg-slate-900 text-white rounded-tr-sm'
-                                : 'bg-white border border-slate-200/90 text-slate-900 rounded-tl-sm'
+                            className={`flex flex-col ${isMine ? 'items-end' : 'items-start'} group ${
+                              index === 0 || showDateDivider ? '' : isSameSenderAsPrev ? 'mt-1.5' : 'mt-4'
                             }`}
                           >
-                            {msg.replyTo && (
-                              <div
-                                className={`mb-2 px-2.5 py-1.5 rounded-lg text-[11px] border-l-2 border-[#FFD978] ${
-                                  isMine ? 'bg-white/10' : 'bg-slate-100'
-                                }`}
-                              >
-                                <p className="font-bold text-[10px] opacity-80">{msg.replyTo.senderName}</p>
-                                <p className="truncate italic">{msg.replyTo.body}</p>
-                              </div>
-                            )}
-                            <p className={`whitespace-pre-wrap break-words leading-relaxed ${msg.isDeleted ? 'italic opacity-60' : ''}`}>
-                              {msg.body}
-                            </p>
-
-                            {msg.attachments?.map((att) => (
-                              <div
-                                key={att.id}
-                                className={`mt-2 flex items-center justify-between gap-2 p-2 rounded-xl border ${
-                                  isMine ? 'bg-white/10 border-white/15' : 'bg-slate-50 border-slate-200'
-                                }`}
-                              >
-                                <div className="flex items-center gap-2 min-w-0">
-                                  {att.isImage ? (
-                                    <ImageIcon className="w-4 h-4 text-[#FFD978] shrink-0" />
-                                  ) : (
-                                    <FileText className="w-4 h-4 text-blue-400 shrink-0" />
-                                  )}
-                                  <span className="text-[11px] font-semibold truncate">{att.originalName}</span>
+                            <div
+                              className={`max-w-[82%] md:max-w-[68%] rounded-2xl px-3.5 py-2.5 text-[13px] relative ${
+                                isMine
+                                  ? 'bg-slate-900 text-white rounded-tr-sm shadow-2xs'
+                                  : 'bg-white border border-slate-200/80 text-slate-900 rounded-tl-sm shadow-sm'
+                              }`}
+                            >
+                              {msg.replyTo && (
+                                <div
+                                  className={`mb-2 px-2.5 py-1.5 rounded-lg text-[11px] border-l-2 border-[#FFD978] ${
+                                    isMine ? 'bg-white/10' : 'bg-slate-100'
+                                  }`}
+                                >
+                                  <p className="font-bold text-[10px] opacity-80">{msg.replyTo.senderName}</p>
+                                  <p className="truncate italic">{msg.replyTo.body}</p>
                                 </div>
-                                <div className="flex items-center gap-1 shrink-0">
-                                  {att.isImage && (
+                              )}
+                              <p className={`whitespace-pre-wrap break-words leading-relaxed ${msg.isDeleted ? 'italic opacity-60' : ''}`}>
+                                {msg.body}
+                              </p>
+
+                              {msg.attachments?.map((att) => (
+                                <div
+                                  key={att.id}
+                                  className={`mt-2 flex items-center justify-between gap-2 p-2 rounded-xl border ${
+                                    isMine ? 'bg-white/10 border-white/15' : 'bg-slate-50 border-slate-200'
+                                  }`}
+                                >
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    {att.isImage ? (
+                                      <ImageIcon className="w-4 h-4 text-[#FFD978] shrink-0" />
+                                    ) : (
+                                      <FileText className="w-4 h-4 text-blue-400 shrink-0" />
+                                    )}
+                                    <span className="text-[11px] font-semibold truncate">{att.originalName}</span>
+                                  </div>
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    {att.isImage && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handlePreviewImage(att, false)}
+                                        className="p-1 hover:bg-white/20 rounded"
+                                      >
+                                        <Eye className="w-3.5 h-3.5" />
+                                      </button>
+                                    )}
                                     <button
                                       type="button"
-                                      onClick={() => handlePreviewImage(att, false)}
+                                      onClick={() => handleDownloadFile(att, false)}
                                       className="p-1 hover:bg-white/20 rounded"
                                     >
-                                      <Eye className="w-3.5 h-3.5" />
+                                      <Download className="w-3.5 h-3.5" />
                                     </button>
-                                  )}
-                                  <button
-                                    type="button"
-                                    onClick={() => handleDownloadFile(att, false)}
-                                    className="p-1 hover:bg-white/20 rounded"
-                                  >
-                                    <Download className="w-3.5 h-3.5" />
-                                  </button>
+                                  </div>
                                 </div>
+                              ))}
+
+                              <div className="flex items-center justify-end gap-1 mt-1 text-[10px] opacity-65 leading-none">
+                                {msg.isEdited && <span className="italic">Edited</span>}
+                                <span>{formatBubbleTime(msg.createdAt)}</span>
+                                {isMine && !msg.isDeleted && (
+                                  <span className="inline-flex items-center">
+                                    {msg.status === 'READ' ? (
+                                      <CheckCheck className="w-3.5 h-3.5 text-[#FFD978]" />
+                                    ) : (
+                                      <Check className="w-3.5 h-3.5" />
+                                    )}
+                                  </span>
+                                )}
                               </div>
-                            ))}
-
-                            <div className="flex items-center justify-end gap-1 mt-1 text-[10px] opacity-65 leading-none">
-                              {msg.isEdited && <span className="italic">Edited</span>}
-                              <span>{formatTime(msg.createdAt)}</span>
-                              {isMine && !msg.isDeleted && (
-                                <span className="inline-flex items-center">
-                                  {msg.status === 'READ' ? (
-                                    <CheckCheck className="w-3.5 h-3.5 text-[#FFD978]" />
-                                  ) : (
-                                    <Check className="w-3.5 h-3.5" />
-                                  )}
-                                </span>
-                              )}
                             </div>
+
+                            {!msg.isDeleted && (
+                              <div className="flex items-center gap-1 mt-0.5 px-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
+                                <button
+                                  type="button"
+                                  onClick={() => setReplyToMessage(msg)}
+                                  className="p-0.5 text-slate-400 hover:text-slate-700 text-[10px] flex items-center gap-0.5"
+                                >
+                                  <Reply className="w-3 h-3" />
+                                  <span>Reply</span>
+                                </button>
+                              </div>
+                            )}
                           </div>
-
-                          {!msg.isDeleted && (
-                            <div className="flex items-center gap-1 mt-0.5 px-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
-                              <button
-                                type="button"
-                                onClick={() => setReplyToMessage(msg)}
-                                className="p-1 text-slate-400 hover:text-slate-700 text-[10px] flex items-center gap-0.5"
-                              >
-                                <Reply className="w-3 h-3" />
-                                <span>Reply</span>
-                              </button>
-                            </div>
-                          )}
-                        </div>
+                        </React.Fragment>
                       );
                     })
                   )}
@@ -1735,6 +1797,26 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN' }) {
             </form>
           </div>
         </div>
+      )}
+
+      {/* WhatsApp-Style Mobile Floating Action Button (FAB) */}
+      {!isMobileActiveView && (workspaceMode === 'DIRECT' || isAdmin) && (
+        <button
+          type="button"
+          onClick={() =>
+            workspaceMode === 'DIRECT'
+              ? setIsNewModalOpen(true)
+              : setIsBroadcastModalOpen(true)
+          }
+          aria-label={workspaceMode === 'DIRECT' ? 'New Message' : 'New Broadcast'}
+          className="md:hidden fixed bottom-20 right-4 z-30 w-14 h-14 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg flex items-center justify-center active:scale-95 transition-all cursor-pointer"
+        >
+          {workspaceMode === 'DIRECT' ? (
+            <MessageSquarePlus className="w-6 h-6" />
+          ) : (
+            <Radio className="w-6 h-6" />
+          )}
+        </button>
       )}
 
       {/* Shared Image Preview Modal */}

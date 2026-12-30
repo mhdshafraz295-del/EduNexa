@@ -272,11 +272,11 @@ export default function TeacherPortal() {
  </header>
 
  {/* Main Workspace */}
- <main className="max-w-6xl mx-auto p-3.5 sm:p-4 md:p-8 pb-24 md:pb-8 space-y-4 sm:space-y-6 flex-1 w-full min-w-0">
+ <main className={`max-w-6xl mx-auto md:p-8 md:pb-8 flex-1 w-full min-w-0 ${activeTab === 'messages' ? 'p-0 pb-20 space-y-0 md:space-y-6' : 'p-3.5 sm:p-4 pb-24 space-y-4 sm:space-y-6'}`}>
  {/* Compact Mobile Dark Navy / Desktop Warm Amber Welcome Header */}
  <GlassCard
  padding="p-4 sm:p-6"
- className="bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 text-white border-slate-800 md:bg-gradient-to-r md:from-amber-50/90 md:via-orange-50/40 md:to-white md:text-slate-900 md:border-amber-200/70 flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4"
+ className={`${activeTab === 'messages' ? 'hidden md:flex' : 'flex'} bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 text-white border-slate-800 md:bg-gradient-to-r md:from-amber-50/90 md:via-orange-50/40 md:to-white md:text-slate-900 md:border-amber-200/70 flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4`}
  >
  <div className="min-w-0">
  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
