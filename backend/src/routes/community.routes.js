@@ -21,6 +21,9 @@ import {
   editGroupMessage,
   deleteGroupMessage,
   listGroupMembers,
+  pingGroupTyping,
+  createGroupPoll,
+  voteGroupPoll,
   togglePinGroupMessage,
   toggleMessageReaction,
   listStories,
@@ -49,6 +52,9 @@ groupRouter.post('/:id/read', markGroupRead);
 groupRouter.post('/:id/avatar', uploadTenantAvatar.single('avatar'), uploadGroupAvatar);
 groupRouter.delete('/:id/avatar', removeGroupAvatar);
 groupRouter.get('/:id/members', listGroupMembers);
+groupRouter.post('/:id/typing', pingGroupTyping);
+groupRouter.post('/:id/polls', createGroupPoll);
+groupRouter.post('/:id/polls/:pollId/vote', voteGroupPoll);
 groupRouter.get('/:id/messages', getGroupMessages);
 groupRouter.post('/:id/messages', uploadGroupMedia.single('media'), postGroupMessage);
 groupRouter.patch('/:id/messages/:msgId', editGroupMessage);

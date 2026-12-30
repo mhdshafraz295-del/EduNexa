@@ -432,6 +432,7 @@ model Institute {
   communityGroupMembers       GroupMember[]
   communityGroupMessages      GroupMessage[]
   communityMessageReactions   GroupMessageReaction[]
+  communityGroupPolls         GroupPoll[]
   communityStories            Story[]
   communityStoryViews         StoryView[]
 
@@ -445,6 +446,7 @@ model User {
   passwordHash  String
   role          Role
   isActive      Boolean        @default(true)
+  lastSeenAt    DateTime?
   avatarUrl     String?        @db.LongText
   instituteId   Int?
   institute     Institute?     @relation(fields: [instituteId], references: [id], onDelete: Cascade)
@@ -492,6 +494,7 @@ model User {
   sentCommunityMessages        GroupMessage[]                @relation("CommunityMessageSender")
   reviewedCommunityMessages    GroupMessage[]                @relation("CommunityMessageReviewer")
   communityMessageReactions    GroupMessageReaction[]        @relation("CommunityMessageReactor")
+  communityPollVotes           GroupPollVote[]               @relation("CommunityPollVoter")
   communityStories             Story[]                       @relation("CommunityStoryAuthor")
   reviewedCommunityStories     Story[]                       @relation("CommunityStoryReviewer")
   communityStoryViews          StoryView[]                   @relation("CommunityStoryViewer")
@@ -2628,6 +2631,7 @@ model Group {
 
   members         GroupMember[]
   messages        GroupMessage[]
+  polls           GroupPoll[]
 
   @@index([instituteId])
   @@index([instituteId, type])
@@ -2681,6 +2685,7 @@ model GroupMessage {
   createdAt       DateTime                @default(now())
 
   reactions       GroupMessageReaction[]
+  poll            GroupPoll?
 
   @@index([instituteId])
   @@index([groupId, status, createdAt])
@@ -2704,6 +2709,57 @@ model GroupMessageReaction {
   @@index([instituteId])
   @@index([messageId])
   @@map("communitygroupmessagereaction")
+}
+
+model GroupPoll {
+  id            Int               @id @default(autoincrement())
+  instituteId   Int
+  institute     Institute         @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+  groupId       Int
+  group         Group             @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  messageId     Int               @unique
+  message       GroupMessage      @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  question      String            @db.VarChar(255)
+  allowMultiple Boolean           @default(false)
+  expiresAt     DateTime?
+  createdAt     DateTime          @default(now())
+
+  options       GroupPollOption[]
+  votes         GroupPollVote[]
+
+  @@index([instituteId])
+  @@index([groupId])
+  @@map("communitygrouppoll")
+}
+
+model GroupPollOption {
+  id     Int             @id @default(autoincrement())
+  pollId Int
+  poll   GroupPoll       @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  text   String          @db.VarChar(160)
+  order  Int             @default(0)
+
+  votes  GroupPollVote[]
+
+  @@index([pollId])
+  @@map("communitygrouppolloption")
+}
+
+model GroupPollVote {
+  id        Int             @id @default(autoincrement())
+  pollId    Int
+  poll      GroupPoll       @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  optionId  Int
+  option    GroupPollOption @relation(fields: [optionId], references: [id], onDelete: Cascade)
+  userId    Int
+  user      User            @relation("CommunityPollVoter", fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime        @default(now())
+
+  @@unique([pollId, optionId, userId])
+  @@index([pollId])
+  @@index([optionId])
+  @@index([userId])
+  @@map("communitygrouppollvote")
 }
 
 model Story {

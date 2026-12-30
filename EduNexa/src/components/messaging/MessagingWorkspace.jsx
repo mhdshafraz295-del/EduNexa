@@ -351,6 +351,7 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
   const [composerError, setComposerError] = useState('');
   const [dmEmojiOpen, setDmEmojiOpen] = useState(false);
   const dmInputRef = useRef(null);
+  const lastDmTypingPingRef = useRef(0);
 
   // Voice Note Recording State (Compact WhatsApp-Style, Web Audio 100Hz HPF + 1.45x Gain + Limiter, 128kbps)
   const [isRecording, setIsRecording] = useState(false);
@@ -1411,6 +1412,21 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
     return date.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
   };
 
+  // Last Seen Formatter for WhatsApp-style DM presence header
+  const formatLastSeen = (dateStr) => {
+    if (!dateStr) return null;
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return null;
+    const now = new Date();
+    const timeStr = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    if (d.toDateString() === now.toDateString()) return `Last seen today at ${timeStr}`;
+    const yesterday = new Date();
+    yesterday.setDate(now.getDate() - 1);
+    if (d.toDateString() === yesterday.toDateString()) return `Last seen yesterday at ${timeStr}`;
+    const datePart = d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+    return `Last seen ${datePart} at ${timeStr}`;
+  };
+
   // Role-based Circular Avatar Color Helper
   const getAvatarColor = (role) => {
     switch ((role || '').toUpperCase()) {
@@ -1788,8 +1804,28 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
                           </span>
                         )}
                       </div>
-                      <p className="text-[11px] text-slate-500 truncate">
-                        {activeThread?.conversation?.otherParticipant?.context || activeThread?.conversation?.subject || 'Direct Message'}
+                      <p className="text-[11px] truncate">
+                        {activeThread?.isTyping ? (
+                          <span className="font-semibold text-emerald-600 inline-flex items-center gap-1">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                            <span>typing...</span>
+                          </span>
+                        ) : activeThread?.conversation?.otherParticipant?.isOnline ? (
+                          <span className="font-semibold text-emerald-600 inline-flex items-center gap-1">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                            <span>Online</span>
+                          </span>
+                        ) : activeThread?.conversation?.otherParticipant?.lastSeenAt ? (
+                          <span className="text-slate-500">
+                            {formatLastSeen(activeThread.conversation.otherParticipant.lastSeenAt)}
+                          </span>
+                        ) : (
+                          <span className="text-slate-500">
+                            {activeThread?.conversation?.otherParticipant?.context ||
+                              activeThread?.conversation?.subject ||
+                              'Direct Message'}
+                          </span>
+                        )}
                       </p>
                     </div>
                   </div>
@@ -2290,7 +2326,19 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
                           ref={dmInputRef}
                           rows={1}
                           value={messageText}
-                          onChange={(e) => setMessageText(e.target.value)}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setMessageText(val);
+                            if (val.trim() && selectedConvId && !editingDmMessage) {
+                              const now = Date.now();
+                              if (now - lastDmTypingPingRef.current >= 2000) {
+                                lastDmTypingPingRef.current = now;
+                                apiRequest(`/messages/conversations/${selectedConvId}/typing`, {
+                                  method: 'POST',
+                                }).catch(() => {});
+                              }
+                            }
+                          }}
                           onFocus={() => {
                             if (window.innerWidth < 768) {
                               setTimeout(() => scrollMessagesToBottom(false), 120);

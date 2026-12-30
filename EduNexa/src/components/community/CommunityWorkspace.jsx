@@ -26,6 +26,7 @@ import {
   Smile,
   Pin,
   Mic,
+  BarChart2,
 } from 'lucide-react';
 import { apiRequest, downloadAuthenticatedFile } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -104,6 +105,15 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
   const [savingModeration, setSavingModeration] = useState(false);
   const [slowModeCooldown, setSlowModeCooldown] = useState(0);
   const moderationMenuRef = useRef(null);
+
+  // Live Typing Indicator & Quick Group Polls State
+  const [typingUsers, setTypingUsers] = useState([]);
+  const lastTypingPingRef = useRef(0);
+  const [pollModalOpen, setPollModalOpen] = useState(false);
+  const [pollQuestion, setPollQuestion] = useState('');
+  const [pollOptions, setPollOptions] = useState(['', '']);
+  const [pollAllowMultiple, setPollAllowMultiple] = useState(false);
+  const [pollSubmitting, setPollSubmitting] = useState(false);
 
   useEffect(() => {
     if (!moderationMenuOpen) return;
@@ -456,6 +466,7 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
       const res = await apiRequest(`/groups/${groupId}/messages?limit=40`);
       if (res.success && res.data) {
         setActiveGroup(res.data.group);
+        setTypingUsers(Array.isArray(res.data.typingUsers) ? res.data.typingUsers : []);
         const incoming = res.data.messages || [];
 
         if (!silent) {
@@ -820,6 +831,15 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
     const cursorPos = e.target.selectionStart ?? val.length;
     setText(val);
 
+    // Throttled live typing ping (~2s)
+    if (val.trim() && selectedGroupId && !editingMessage) {
+      const now = Date.now();
+      if (now - lastTypingPingRef.current >= 2000) {
+        lastTypingPingRef.current = now;
+        apiRequest(`/groups/${selectedGroupId}/typing`, { method: 'POST' }).catch(() => {});
+      }
+    }
+
     const beforeCursor = val.slice(0, cursorPos);
     const match = beforeCursor.match(/(?:^|\s)@([^\s@]{0,30})$/);
     if (match) {
@@ -890,6 +910,67 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
     }
   };
 
+  const handleCreatePoll = async (e) => {
+    e.preventDefault();
+    if (!selectedGroupId || pollSubmitting) return;
+    const cleanQ = pollQuestion.trim();
+    const cleanOpts = pollOptions.map((o) => o.trim()).filter(Boolean);
+    if (!cleanQ || cleanOpts.length < 2) {
+      setComposerNotice('Enter a question and at least 2 options.');
+      return;
+    }
+    setPollSubmitting(true);
+    try {
+      const res = await apiRequest(`/groups/${selectedGroupId}/polls`, {
+        method: 'POST',
+        body: JSON.stringify({
+          question: cleanQ,
+          options: cleanOpts,
+          allowMultiple: pollAllowMultiple,
+        }),
+      });
+      if (res.success && res.data) {
+        setMessages((prev) => [...prev, res.data]);
+        setPollModalOpen(false);
+        setPollQuestion('');
+        setPollOptions(['', '']);
+        setPollAllowMultiple(false);
+        if (!isModerator && (activeGroup?.slowModeSeconds || 0) > 0) {
+          setSlowModeCooldown(activeGroup.slowModeSeconds);
+        }
+        requestAnimationFrame(() => scrollToBottom(true));
+        fetchGroups(true);
+      } else {
+        throw new Error(res.message || 'Failed to create poll.');
+      }
+    } catch (err) {
+      setComposerNotice(err?.message || 'Failed to create poll.');
+    } finally {
+      setPollSubmitting(false);
+    }
+  };
+
+  const handleVotePoll = async (pollId, optionId) => {
+    if (!selectedGroupId || !pollId || !optionId) return;
+    try {
+      const res = await apiRequest(`/groups/${selectedGroupId}/polls/${pollId}/vote`, {
+        method: 'POST',
+        body: JSON.stringify({ optionId }),
+      });
+      if (res.success && res.data?.poll) {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === res.data.messageId || m.poll?.id === pollId
+              ? { ...m, poll: res.data.poll }
+              : m
+          )
+        );
+      }
+    } catch {
+      // non-blocking
+    }
+  };
+
   const handleSelectGroup = (g) => {
     if (isRecording) handleStopRecording('cancel');
     shouldScrollBottomRef.current = true;
@@ -897,6 +978,7 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
     setReplyTo(null);
     setEditingMessage(null);
     setMentionQuery(null);
+    setTypingUsers([]);
     setModerationMenuOpen(false);
     setSlowModeCooldown(0);
     setComposerNotice('');
@@ -1799,9 +1881,20 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
                     <div className="min-w-0 flex-1">
                       <h3 className="text-sm font-semibold text-slate-900 truncate">{activeGroup.name}</h3>
                       <div className="flex items-center flex-wrap gap-1.5 mt-0.5">
-                        <p className="text-[11px] text-slate-500 truncate">
-                          {(GROUP_TYPE_META[activeGroup.type] || GROUP_TYPE_META.BATCH).label}
-                        </p>
+                        {typingUsers.length > 0 ? (
+                          <p className="text-[11px] font-semibold text-emerald-700 inline-flex items-center gap-1 truncate">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+                            <span>
+                              {typingUsers.length === 1
+                                ? `${typingUsers[0].name} is typing...`
+                                : `${typingUsers.length} people typing...`}
+                            </span>
+                          </p>
+                        ) : (
+                          <p className="text-[11px] text-slate-500 truncate">
+                            {(GROUP_TYPE_META[activeGroup.type] || GROUP_TYPE_META.BATCH).label}
+                          </p>
+                        )}
                         {activeGroup.isAdminOnly && (
                           <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200/80 text-amber-800 text-[9.5px] font-semibold leading-none">
                             Announcements Only
@@ -2069,6 +2162,7 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
                             onReact={handleReactToMessage}
                             onPin={handlePinMessage}
                             onEdit={handleStartEditMessage}
+                            onVotePoll={handleVotePoll}
                             onJumpToReply={handleJumpToReply}
                             onOpenImage={(url, name) => setLightbox({ url, name })}
                             onDownloadMedia={(url, name) =>
@@ -2318,14 +2412,26 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
                             className="flex-1 min-w-0 px-1.5 py-1 text-[14.5px] leading-snug chat-emoji-font bg-transparent text-[#111B21] placeholder:text-slate-400 focus:outline-none"
                           />
                           {!editingMessage && (
-                            <button
-                              type="button"
-                              onClick={() => mediaInputRef.current?.click()}
-                              aria-label="Attach media"
-                              className="p-1.5 rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-700 shrink-0 cursor-pointer transition-colors"
-                            >
-                              <Paperclip className="w-5 h-5" />
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => setPollModalOpen(true)}
+                                disabled={!isModerator && slowModeCooldown > 0}
+                                aria-label="Create poll"
+                                title="Create Poll"
+                                className="p-1.5 rounded-full text-slate-500 hover:bg-slate-100 hover:text-emerald-700 shrink-0 cursor-pointer transition-colors disabled:opacity-40"
+                              >
+                                <BarChart2 className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => mediaInputRef.current?.click()}
+                                aria-label="Attach media"
+                                className="p-1.5 rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-700 shrink-0 cursor-pointer transition-colors"
+                              >
+                                <Paperclip className="w-5 h-5" />
+                              </button>
+                            </>
                           )}
                         </div>
                         {text.trim() || mediaFile || editingMessage ? (
@@ -2617,6 +2723,119 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
                   className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-40 cursor-pointer"
                 >
                   {storySubmitting ? 'Uploading...' : 'Submit Story'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Quick Create Group Poll Modal */}
+      {pollModalOpen && (
+        <div
+          onClick={() => setPollModalOpen(false)}
+          className="fixed inset-0 z-[75] bg-slate-900/50 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden"
+          >
+            <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <BarChart2 className="w-4 h-4 text-emerald-700" />
+                <h3 className="text-sm font-semibold text-slate-900">Create Group Poll</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPollModalOpen(false)}
+                className="p-1 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleCreatePoll} className="p-4 space-y-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Question</label>
+                <input
+                  type="text"
+                  value={pollQuestion}
+                  onChange={(e) => setPollQuestion(e.target.value)}
+                  maxLength={255}
+                  placeholder="Ask a question..."
+                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 focus:outline-none focus:border-emerald-600"
+                  required
+                />
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-semibold text-slate-700">Options (2–6)</label>
+                  {pollOptions.length < 6 && (
+                    <button
+                      type="button"
+                      onClick={() => setPollOptions((prev) => [...prev, ''])}
+                      className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 inline-flex items-center gap-0.5 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Add option
+                    </button>
+                  )}
+                </div>
+                {pollOptions.map((opt, idx) => (
+                  <div key={idx} className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={opt}
+                      onChange={(e) =>
+                        setPollOptions((prev) => prev.map((v, i) => (i === idx ? e.target.value : v)))
+                      }
+                      maxLength={160}
+                      placeholder={`Option ${idx + 1}`}
+                      className="flex-1 px-3 py-1.5 text-sm rounded-lg border border-slate-200 focus:outline-none focus:border-emerald-600"
+                      required={idx < 2}
+                    />
+                    {pollOptions.length > 2 && (
+                      <button
+                        type="button"
+                        onClick={() => setPollOptions((prev) => prev.filter((_, i) => i !== idx))}
+                        className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                        aria-label="Remove option"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <label className="flex items-center justify-between gap-3 pt-1 cursor-pointer">
+                <span className="text-xs font-medium text-slate-700">Allow multiple answers</span>
+                <input
+                  type="checkbox"
+                  checked={pollAllowMultiple}
+                  onChange={(e) => setPollAllowMultiple(e.target.checked)}
+                  className="w-4 h-4 rounded accent-emerald-600 cursor-pointer"
+                />
+              </label>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setPollModalOpen(false)}
+                  className="px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={
+                    pollSubmitting ||
+                    !pollQuestion.trim() ||
+                    pollOptions.filter((o) => o.trim()).length < 2
+                  }
+                  className="px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-45 cursor-pointer"
+                >
+                  {pollSubmitting ? 'Creating...' : 'Send Poll'}
                 </button>
               </div>
             </form>

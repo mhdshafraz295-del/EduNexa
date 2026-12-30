@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Reply, Trash2, Clock, FileText, ImageOff, SmilePlus, Check, CheckCheck, Pin, Play, Pause, Mic, Copy, Edit2, Ban } from 'lucide-react';
+import { Reply, Trash2, Clock, FileText, ImageOff, SmilePlus, Check, CheckCheck, Pin, Play, Pause, Mic, Copy, Edit2, Ban, BarChart2 } from 'lucide-react';
 import ProtectedCommunityImage, { useProtectedMediaUrl } from './ProtectedCommunityImage';
 
 const EDIT_WINDOW_MS = 15 * 60 * 1000;
@@ -286,6 +286,7 @@ export default function SwipeableMessageBubble({
   onReact,
   onPin,
   onEdit,
+  onVotePoll,
   onJumpToReply,
   onOpenImage,
   onDownloadMedia,
@@ -397,9 +398,11 @@ export default function SwipeableMessageBubble({
 
   const isMine = message.isMine;
   const isDeleted = Boolean(message.isDeletedForAll);
+  const isPollBubble = Boolean(!isDeleted && message.poll);
   const canEdit = Boolean(
     isMine &&
       !isDeleted &&
+      !isPollBubble &&
       !message.isOptimistic &&
       message.content &&
       isWithinEditWindow(message.createdAt) &&
@@ -691,7 +694,7 @@ export default function SwipeableMessageBubble({
               </div>
             ) : null}
 
-            {/* Text Content (or Deleted-for-Everyone Muted Bubble) with Inline Timestamp & Ticks */}
+            {/* Text Content (or Interactive Poll Card / Deleted-for-Everyone Bubble) */}
             {isDeleted ? (
               <div
                 style={NO_SELECT_STYLE}
@@ -702,6 +705,74 @@ export default function SwipeableMessageBubble({
                   <span>This message was deleted</span>
                 </span>
                 {renderInlineMeta('float-right ml-2.5 mt-[3px] -mb-[1px]')}
+              </div>
+            ) : isPollBubble ? (
+              <div className="w-[245px] sm:w-[285px] max-w-full space-y-2 py-0.5">
+                <div className="space-y-0.5">
+                  <div className="flex items-start gap-1.5">
+                    <BarChart2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                    <p className="text-[14px] font-semibold text-[#111B21] leading-snug break-words">
+                      {message.poll.question}
+                    </p>
+                  </div>
+                  <p className="text-[10.5px] text-slate-500 pl-5">
+                    {message.poll.allowMultiple ? 'Select one or more' : 'Select one'}
+                  </p>
+                </div>
+
+                <div className="space-y-1.5">
+                  {(message.poll.options || []).map((opt) => {
+                    const total = message.poll.totalVotes || 0;
+                    const pct = total > 0 ? Math.round((opt.voteCount / total) * 100) : 0;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => onVotePoll && onVotePoll(message.poll.id, opt.id)}
+                        className={`w-full text-left rounded-lg border px-2.5 py-1.5 transition-all cursor-pointer relative overflow-hidden ${
+                          opt.hasVoted
+                            ? 'border-emerald-500/60 bg-emerald-500/[0.08]'
+                            : 'border-black/10 bg-black/[0.025] hover:bg-black/[0.05]'
+                        }`}
+                      >
+                        {/* Live animated emerald percentage fill bar */}
+                        <div
+                          className={`absolute inset-y-0 left-0 transition-[width] duration-300 ease-out pointer-events-none ${
+                            opt.hasVoted ? 'bg-emerald-500/20' : 'bg-emerald-500/10'
+                          }`}
+                          style={{ width: `${pct}%` }}
+                        />
+                        <div className="relative z-10 flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
+                                opt.hasVoted
+                                  ? 'bg-emerald-600 border-emerald-600 text-white'
+                                  : 'border-slate-400 bg-white'
+                              }`}
+                            >
+                              {opt.hasVoted && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                            </span>
+                            <span className="text-[13px] font-medium text-[#111B21] truncate">
+                              {opt.text}
+                            </span>
+                          </div>
+                          <span className="text-[11px] font-semibold text-slate-600 shrink-0 tabular-nums">
+                            {opt.voteCount} {total > 0 ? `(${pct}%)` : ''}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-0.5 text-[10.5px] text-[#54656F] leading-none">
+                  <span>
+                    {message.poll.totalVotes || 0}{' '}
+                    {(message.poll.totalVotes || 0) === 1 ? 'vote' : 'votes'}
+                  </span>
+                  {renderInlineMeta()}
+                </div>
               </div>
             ) : message.content ? (
               <div

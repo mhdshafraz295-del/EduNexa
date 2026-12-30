@@ -4,6 +4,12 @@ import prisma from '../config/prisma.js';
 import { validateUserCanMessage, getAllowedRecipients, formatRecipientInfo } from './messageRelationship.service.js';
 import { validateMessageAttachmentMagicBytes, PROTECTED_MESSAGE_DIR } from '../middleware/upload.middleware.js';
 import { processStorageUpload } from './storage/storageResolver.js';
+import {
+  touchUserPresence,
+  getPresenceStatus,
+  setDmTyping,
+  isOtherDmUserTyping,
+} from './chatPresence.service.js';
 
 const DM_ATTACHMENT_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days (168 hours)
 
@@ -684,7 +690,14 @@ export async function getConversationThread(instituteId, userId, conversationId,
 
   const conv = participant.conversation;
   const otherPart = conv.participants.find((cp) => cp.userId !== userId);
-  const otherUser = otherPart?.user ? formatRecipientInfo(otherPart.user) : null;
+  const otherUserBase = otherPart?.user ? formatRecipientInfo(otherPart.user) : null;
+  const otherPresence = otherPart?.user
+    ? getPresenceStatus(otherPart.user.id, otherPart.user.lastSeenAt)
+    : { lastSeenAt: null, isOnline: false };
+  const otherUser = otherUserBase
+    ? { ...otherUserBase, lastSeenAt: otherPresence.lastSeenAt, isOnline: otherPresence.isOnline }
+    : null;
+  touchUserPresence(userId);
 
   const formattedMessages = messages.map((m) => formatMessageRecord(m, userId, otherPart?.lastReadAt));
   const unreadMessages = formattedMessages.filter(
@@ -749,6 +762,7 @@ export async function getConversationThread(instituteId, userId, conversationId,
       })),
     },
     messages: formattedMessages,
+    isTyping: isOtherDmUserTyping(instituteId, convId, userId),
     unreadCount: unreadMessages.length,
     firstUnreadMessageId: unreadMessages[0]?.id || null,
     pagination: {
@@ -1094,6 +1108,36 @@ export async function togglePinConversationMessage(instituteId, userId, conversa
     pinnedMessageId: targetId,
     pinnedMessage,
   };
+}
+
+/**
+ * Records active typing state for a DM participant (in-memory TTL, tenant-scoped).
+ */
+export async function pingConversationTyping(instituteId, userId, conversationId) {
+  const convId = parseInt(conversationId, 10);
+  if (!convId || isNaN(convId)) {
+    const error = new Error('Invalid conversation ID.');
+    error.status = 400;
+    throw error;
+  }
+
+  const participant = await prisma.conversationParticipant.findFirst({
+    where: {
+      conversationId: convId,
+      userId,
+      conversation: { instituteId },
+    },
+    select: { id: true },
+  });
+  if (!participant) {
+    const error = new Error('Conversation not found or access denied.');
+    error.status = 404;
+    throw error;
+  }
+
+  touchUserPresence(userId);
+  setDmTyping(instituteId, convId, userId);
+  return { success: true };
 }
 
 /**

@@ -15,6 +15,46 @@ import {
   uploadToR2,
   getObjectFromR2,
 } from '../services/storage/r2Storage.service.js';
+import {
+  touchUserPresence,
+  setGroupTyping,
+  getGroupTypingUsers,
+} from '../services/chatPresence.service.js';
+
+function serializeGroupPoll(poll, currentUserId = null) {
+  if (!poll) return null;
+  const votes = Array.isArray(poll.votes) ? poll.votes : [];
+  const voterSet = new Set(votes.map((v) => v.userId));
+  const selectedOptionIds = [];
+
+  const options = (poll.options || [])
+    .slice()
+    .sort((a, b) => (a.order || 0) - (b.order || 0))
+    .map((opt) => {
+      const optVotes = votes.filter((v) => v.optionId === opt.id);
+      const hasVoted = Boolean(currentUserId && optVotes.some((v) => v.userId === currentUserId));
+      if (hasVoted) selectedOptionIds.push(opt.id);
+      return {
+        id: opt.id,
+        text: opt.text,
+        order: opt.order,
+        voteCount: optVotes.length,
+        hasVoted,
+      };
+    });
+
+  return {
+    id: poll.id,
+    question: poll.question,
+    allowMultiple: Boolean(poll.allowMultiple),
+    expiresAt: poll.expiresAt || null,
+    createdAt: poll.createdAt,
+    totalVotes: votes.length,
+    totalVoters: voterSet.size,
+    selectedOptionIds,
+    options,
+  };
+}
 
 function getStrictInstituteId(req) {
   const id = Number(req.user?.instituteId || req.instituteId);
@@ -800,6 +840,7 @@ export async function getGroupMessages(req, res) {
     const group = access.group;
 
     const userId = req.user.id;
+    touchUserPresence(userId);
     const isMod = isInstituteAdminOrTeacher(req.user);
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 40, 10), 100);
     const cursorId = req.query.cursor ? parseInt(req.query.cursor, 10) : null;
@@ -844,6 +885,12 @@ export async function getGroupMessages(req, res) {
           where: { instituteId },
           select: { emoji: true, userId: true },
         },
+        poll: {
+          include: {
+            options: { orderBy: { order: 'asc' } },
+            votes: { select: { optionId: true, userId: true } },
+          },
+        },
       },
       orderBy: { id: 'desc' },
       take: limit + 1,
@@ -878,6 +925,7 @@ export async function getGroupMessages(req, res) {
         isMine: m.senderId === userId,
         sender,
         reactions: isDeleted ? [] : summarizeReactions(m.reactions || [], userId),
+        poll: isDeleted ? null : serializeGroupPoll(m.poll, userId),
         replyTo:
           !isDeleted && m.replyTo
             ? {
@@ -942,6 +990,7 @@ export async function getGroupMessages(req, res) {
           pinnedMessage,
         },
         messages,
+        typingUsers: getGroupTypingUsers(instituteId, groupId, userId),
         unreadCount,
         firstUnreadMessageId,
         nextCursor,
@@ -968,6 +1017,7 @@ export async function postGroupMessage(req, res) {
     const group = access.group;
 
     const userId = req.user.id;
+    touchUserPresence(userId);
     const isAdminUser = isInstituteAdmin(req.user);
     const isStaff = isInstituteAdminOrTeacher(req.user);
     const content = (req.body.content || '').trim();
@@ -1263,6 +1313,235 @@ export async function updateGroupSettings(req, res) {
   } catch (error) {
     console.error('[Community] updateGroupSettings error:', error.message);
     res.status(500).json({ success: false, message: 'Failed to update group settings.' });
+  }
+}
+
+export async function pingGroupTyping(req, res) {
+  try {
+    const instituteId = getStrictInstituteId(req);
+    if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
+
+    const groupId = parseInt(req.params.id, 10);
+    const access = await assertGroupAccess(instituteId, groupId, req.user);
+    if (access.errorStatus) {
+      return res.status(access.errorStatus).json({ success: false, message: access.errorMessage });
+    }
+
+    touchUserPresence(req.user.id);
+    const displayName = req.user.name || req.user.username || 'Member';
+    setGroupTyping(instituteId, groupId, req.user.id, displayName);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('[Community] pingGroupTyping error:', error.message);
+    res.status(500).json({ success: false, message: 'Failed to update typing status.' });
+  }
+}
+
+export async function createGroupPoll(req, res) {
+  try {
+    const instituteId = getStrictInstituteId(req);
+    if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
+
+    const groupId = parseInt(req.params.id, 10);
+    const access = await assertGroupAccess(instituteId, groupId, req.user);
+    if (access.errorStatus) {
+      return res.status(access.errorStatus).json({ success: false, message: access.errorMessage });
+    }
+    const group = access.group;
+    const userId = req.user.id;
+    const isStaff = isInstituteAdminOrTeacher(req.user);
+    touchUserPresence(userId);
+
+    // Enforce Admin-Only & Noticeboard rules
+    if ((group.isAdminOnly || group.type === 'NOTICEBOARD') && !isStaff) {
+      return res.status(403).json({
+        success: false,
+        message: 'Only admins and teachers can post in this group.',
+      });
+    }
+
+    // Enforce Slow Mode cooldown for non-moderators
+    const slowModeSec = Number(group.slowModeSeconds) || 0;
+    if (slowModeSec > 0 && !isStaff) {
+      const lastSent = await prisma.groupMessage.findFirst({
+        where: { instituteId, groupId, senderId: userId, isDeletedForAll: false },
+        orderBy: { createdAt: 'desc' },
+        select: { createdAt: true },
+      });
+      if (lastSent?.createdAt) {
+        const elapsedMs = Date.now() - new Date(lastSent.createdAt).getTime();
+        const cooldownMs = slowModeSec * 1000;
+        if (elapsedMs < cooldownMs) {
+          const retryAfterSeconds = Math.max(1, Math.ceil((cooldownMs - elapsedMs) / 1000));
+          return res.status(429).json({
+            success: false,
+            retryAfterSeconds,
+            message: `Slow mode active. Please wait ${retryAfterSeconds} second${retryAfterSeconds === 1 ? '' : 's'}.`,
+          });
+        }
+      }
+    }
+
+    const question = String(req.body?.question || '').trim();
+    const rawOptions = Array.isArray(req.body?.options) ? req.body.options : [];
+    const cleanOptions = rawOptions
+      .map((o) => String(o || '').trim())
+      .filter((o) => o.length > 0)
+      .slice(0, 6);
+    const allowMultiple = Boolean(req.body?.allowMultiple);
+
+    if (!question || question.length > 255) {
+      return res.status(400).json({ success: false, message: 'Poll question is required (max 255 chars).' });
+    }
+    if (cleanOptions.length < 2) {
+      return res.status(400).json({ success: false, message: 'At least 2 poll options are required.' });
+    }
+
+    const now = new Date();
+    const createdMsg = await prisma.$transaction(async (tx) => {
+      const msg = await tx.groupMessage.create({
+        data: {
+          instituteId,
+          groupId,
+          senderId: userId,
+          content: question,
+          mediaType: 'POLL',
+          status: 'APPROVED',
+          reviewedById: userId,
+          reviewedAt: now,
+        },
+      });
+
+      const poll = await tx.groupPoll.create({
+        data: {
+          instituteId,
+          groupId,
+          messageId: msg.id,
+          question,
+          allowMultiple,
+          options: {
+            create: cleanOptions.map((text, idx) => ({ text: text.slice(0, 160), order: idx })),
+          },
+        },
+        include: {
+          options: { orderBy: { order: 'asc' } },
+          votes: { select: { optionId: true, userId: true } },
+        },
+      });
+
+      await tx.group.update({
+        where: { id: groupId },
+        data: { updatedAt: now },
+      });
+
+      const senderRow = await tx.user.findUnique({
+        where: { id: userId },
+        select: USER_PROFILE_SELECT,
+      });
+
+      return { msg, poll, senderRow };
+    });
+
+    res.status(201).json({
+      success: true,
+      data: {
+        id: createdMsg.msg.id,
+        groupId,
+        content: createdMsg.msg.content,
+        mediaUrl: null,
+        mediaType: 'POLL',
+        mediaName: null,
+        mediaExpired: false,
+        status: 'APPROVED',
+        createdAt: createdMsg.msg.createdAt,
+        editedAt: null,
+        isEdited: false,
+        isDeletedForAll: false,
+        isMine: true,
+        sender: formatSender(createdMsg.senderRow),
+        reactions: [],
+        poll: serializeGroupPoll(createdMsg.poll, userId),
+        replyTo: null,
+      },
+    });
+  } catch (error) {
+    console.error('[Community] createGroupPoll error:', error.message);
+    res.status(500).json({ success: false, message: 'Failed to create group poll.' });
+  }
+}
+
+export async function voteGroupPoll(req, res) {
+  try {
+    const instituteId = getStrictInstituteId(req);
+    if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
+
+    const groupId = parseInt(req.params.id, 10);
+    const pollId = parseInt(req.params.pollId, 10);
+    const optionId = parseInt(req.body?.optionId, 10);
+    const userId = req.user.id;
+    touchUserPresence(userId);
+
+    const access = await assertGroupAccess(instituteId, groupId, req.user);
+    if (access.errorStatus) {
+      return res.status(access.errorStatus).json({ success: false, message: access.errorMessage });
+    }
+
+    if (!optionId || isNaN(optionId)) {
+      return res.status(400).json({ success: false, message: 'Valid optionId is required.' });
+    }
+
+    const poll = await prisma.groupPoll.findFirst({
+      where: { id: pollId, groupId, instituteId },
+      include: { options: { select: { id: true } } },
+    });
+    if (!poll) {
+      return res.status(404).json({ success: false, message: 'Poll not found in this group.' });
+    }
+    if (!poll.options.some((o) => o.id === optionId)) {
+      return res.status(400).json({ success: false, message: 'Option does not belong to this poll.' });
+    }
+
+    const existingVote = await prisma.groupPollVote.findUnique({
+      where: { pollId_optionId_userId: { pollId: poll.id, optionId, userId } },
+    });
+
+    if (poll.allowMultiple) {
+      if (existingVote) {
+        await prisma.groupPollVote.delete({ where: { id: existingVote.id } });
+      } else {
+        await prisma.groupPollVote.create({
+          data: { pollId: poll.id, optionId, userId },
+        });
+      }
+    } else {
+      if (existingVote) {
+        await prisma.groupPollVote.delete({ where: { id: existingVote.id } });
+      } else {
+        await prisma.$transaction([
+          prisma.groupPollVote.deleteMany({ where: { pollId: poll.id, userId } }),
+          prisma.groupPollVote.create({ data: { pollId: poll.id, optionId, userId } }),
+        ]);
+      }
+    }
+
+    const refreshed = await prisma.groupPoll.findUnique({
+      where: { id: poll.id },
+      include: {
+        options: { orderBy: { order: 'asc' } },
+        votes: { select: { optionId: true, userId: true } },
+      },
+    });
+
+    res.json({
+      success: true,
+      data: {
+        messageId: refreshed.messageId,
+        poll: serializeGroupPoll(refreshed, userId),
+      },
+    });
+  } catch (error) {
+    console.error('[Community] voteGroupPoll error:', error.message);
+    res.status(500).json({ success: false, message: 'Failed to record poll vote.' });
   }
 }
 

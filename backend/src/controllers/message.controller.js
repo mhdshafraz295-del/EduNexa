@@ -135,6 +135,16 @@ export const togglePinMessage = async (req, res, next) => {
   }
 };
 
+export const pingConversationTyping = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const result = await messageService.pingConversationTyping(req.instituteId, req.user.id, id);
+    res.json({ success: true, ...result });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const deleteConversation = async (req, res, next) => {
   try {
     const { id } = req.params;
