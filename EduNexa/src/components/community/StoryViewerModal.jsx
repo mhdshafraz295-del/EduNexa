@@ -203,6 +203,7 @@ export default function StoryViewerModal({
   const author = currentAuthorGroup.user;
   const remainingHours = getRemainingHours(currentStory.expiresAt, currentStory.hoursLeft);
   const displayViewCount = liveViewCount ?? currentStory.viewCount ?? 0;
+  const storyMediaUrl = currentStory.mediaUrl || currentStory.imageUrl || null;
 
   return (
     <div
@@ -284,7 +285,7 @@ export default function StoryViewerModal({
         </div>
 
         {/* Story Canvas / Tap Zones */}
-        <div className="flex-1 relative flex items-center justify-center bg-gradient-to-b from-slate-900 via-slate-950 to-slate-900">
+        <div className="flex-1 min-h-0 relative flex items-center justify-center bg-gradient-to-b from-slate-900 via-slate-950 to-slate-900 overflow-hidden">
           {/* Left / Right Tap Areas */}
           <button
             type="button"
@@ -299,14 +300,22 @@ export default function StoryViewerModal({
             className="absolute right-0 top-16 bottom-20 w-2/3 z-10 cursor-pointer"
           />
 
-          {currentStory.mediaUrl ? (
+          {storyMediaUrl ? (
             <ProtectedCommunityImage
-              url={currentStory.mediaUrl}
+              url={storyMediaUrl}
               alt={currentStory.caption || 'Story'}
+              eager
               className="w-full h-full object-contain"
+              loadingFallback={
+                <div className="flex flex-col items-center justify-center gap-2 text-white/60">
+                  <div className="w-7 h-7 border-2 border-white/25 border-t-white rounded-full animate-spin" />
+                  <span className="text-[11px]">Loading story...</span>
+                </div>
+              }
               fallback={
-                <div className="text-xs text-white/50 px-6 text-center">
-                  Story media expired or unavailable
+                <div className="text-xs text-white/60 px-6 text-center space-y-1">
+                  <p className="font-medium">Story image unavailable</p>
+                  <p className="text-[11px] text-white/40">Media may have expired or been removed.</p>
                 </div>
               }
             />
@@ -319,7 +328,7 @@ export default function StoryViewerModal({
           )}
 
           {/* Bottom-Anchored Caption Overlay (sits cleanly at bottom / right above reply or views bar) */}
-          {currentStory.mediaUrl && currentStory.caption && (
+          {storyMediaUrl && currentStory.caption && (
             <div
               className={`pointer-events-none absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/85 via-black/45 to-transparent pt-10 px-4 ${
                 currentStory.status === 'APPROVED' && !currentStory.isMine

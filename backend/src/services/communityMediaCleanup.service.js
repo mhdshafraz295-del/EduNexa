@@ -1,10 +1,16 @@
 import fs from 'fs';
 import path from 'path';
 import prisma from '../config/prisma.js';
+import { isR2Configured, deleteFromR2 } from './storage/r2Storage.service.js';
 
-export const COMMUNITY_MEDIA_TTL_MS = 48 * 60 * 60 * 1000; // 48 hours
+export const COMMUNITY_MEDIA_TTL_MS = 48 * 60 * 60 * 1000; // 48 hours (Stories)
+export const GROUP_CHAT_MEDIA_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days / 168 hours (Group Chat media & voice notes)
 export const COMMUNITY_UPLOADS_ROOT = path.resolve(process.cwd(), 'uploads', 'community');
 export const AVATARS_UPLOADS_ROOT = path.resolve(process.cwd(), 'uploads', 'avatars');
+
+export function buildCommunityR2Key(category, instituteId, filename) {
+  return `institutes/${instituteId}/community/${category}/${path.basename(filename)}`;
+}
 
 /**
  * Safely delete a community media file (groups or stories ONLY).
@@ -24,15 +30,25 @@ export function safeUnlinkCommunityMedia(mediaUrl) {
   // Path traversal guard
   if (!fullPath.startsWith(COMMUNITY_UPLOADS_ROOT)) return false;
 
+  let deleted = false;
   try {
     if (fs.existsSync(fullPath)) {
       fs.unlinkSync(fullPath);
-      return true;
+      deleted = true;
     }
   } catch (err) {
     console.warn(`[CommunityCleanup] Could not unlink ${fullPath}:`, err.message);
   }
-  return false;
+
+  if (isR2Configured()) {
+    const r2Key = buildCommunityR2Key(category, instId, safeName);
+    deleteFromR2(r2Key).catch((err) => {
+      console.warn(`[CommunityCleanup] Could not delete R2 object ${r2Key}:`, err.message);
+    });
+    deleted = true;
+  }
+
+  return deleted;
 }
 
 /**
@@ -91,7 +107,7 @@ export async function cleanupExpiredCommunityMedia() {
 
     if (deletedMessages > 0 || deletedStories > 0) {
       console.log(
-        `[CommunityCleanup] Expired 48h media cleaned: ${deletedMessages} group attachments, ${deletedStories} stories.`
+        `[CommunityCleanup] Expired media cleaned: ${deletedMessages} group attachments (7d), ${deletedStories} stories (48h).`
       );
     }
   } catch (err) {

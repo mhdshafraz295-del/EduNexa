@@ -33,9 +33,23 @@ const GROUP_MEDIA_MIMES = new Set([
   'application/pdf',
   'application/msword',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'audio/webm',
+  'audio/ogg',
+  'audio/mp4',
+  'audio/mpeg',
+  'audio/mp3',
+  'audio/wav',
+  'audio/aac',
+  'audio/x-m4a',
+  'audio/m4a',
+  'video/webm',
 ]);
 
-// 1. Group Message Media (48h auto-delete) -> uploads/community/<instituteId>/groups/
+function normalizeMime(mimetype) {
+  return String(mimetype || '').split(';')[0].trim().toLowerCase();
+}
+
+// 1. Group Message Media & Voice Notes (7d auto-delete) -> uploads/community/<instituteId>/groups/
 export const uploadGroupMedia = multer({
   storage: multer.diskStorage({
     destination: (req, file, cb) => {
@@ -51,10 +65,11 @@ export const uploadGroupMedia = multer({
   }),
   limits: { fileSize: 15 * 1024 * 1024 }, // 15MB
   fileFilter: (req, file, cb) => {
-    if (GROUP_MEDIA_MIMES.has((file.mimetype || '').toLowerCase())) {
+    const cleanMime = normalizeMime(file.mimetype);
+    if (GROUP_MEDIA_MIMES.has(cleanMime) || cleanMime.startsWith('audio/')) {
       return cb(null, true);
     }
-    return cb(new Error('Unsupported file type. Allowed: Images (JPG, PNG, WEBP, GIF), PDF, DOC, DOCX.'));
+    return cb(new Error('Unsupported file type. Allowed: Images, Audio/Voice Notes, PDF, DOC, DOCX.'));
   },
 });
 

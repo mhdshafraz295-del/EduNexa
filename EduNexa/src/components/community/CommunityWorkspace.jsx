@@ -25,6 +25,7 @@ import {
   UserPlus,
   Smile,
   Pin,
+  Mic,
 } from 'lucide-react';
 import { apiRequest, downloadAuthenticatedFile } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -90,6 +91,16 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
   const [highlightedMsgId, setHighlightedMsgId] = useState(null);
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
   const composerInputRef = useRef(null);
+
+  // Voice Note Recording State (Compact WhatsApp-Style, max 60s)
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordSeconds, setRecordSeconds] = useState(0);
+  const mediaRecorderRef = useRef(null);
+  const recordChunksRef = useRef([]);
+  const recordStreamRef = useRef(null);
+  const recordTimerRef = useRef(null);
+  const recordActionRef = useRef('cancel'); // 'send' | 'cancel'
+  const recordSecondsRef = useRef(0);
 
   const handleInsertEmoji = (emoji) => {
     const inputEl = composerInputRef.current;
@@ -496,8 +507,156 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
     if (isModerator) fetchApprovals();
   }, [fetchGroups, fetchStories, fetchApprovals, isModerator]);
 
+  const stopRecordingResources = useCallback(() => {
+    if (recordTimerRef.current) {
+      clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+    if (recordStreamRef.current) {
+      recordStreamRef.current.getTracks().forEach((t) => {
+        try { t.stop(); } catch {}
+      });
+      recordStreamRef.current = null;
+    }
+    mediaRecorderRef.current = null;
+    setIsRecording(false);
+    setRecordSeconds(0);
+  }, []);
+
+  useEffect(() => () => stopRecordingResources(), [stopRecordingResources]);
+
+  const sendVoiceBlob = async (blob, mimeType, durationSec) => {
+    if (!blob || !selectedGroupId) return;
+    const ext = mimeType.includes('mp4') ? 'mp4' : mimeType.includes('ogg') ? 'ogg' : 'webm';
+    const safeSec = Math.max(1, Math.min(60, Math.round(durationSec || 1)));
+    const voiceFile = new File([blob], `voice_${safeSec}s.${ext}`, { type: mimeType });
+    const replySnapshot = replyTo;
+
+    const optimisticId = `opt-voice-${Date.now()}`;
+    const optimisticMsg = {
+      id: optimisticId,
+      groupId: selectedGroupId,
+      content: null,
+      mediaUrl: null,
+      mediaType: 'AUDIO',
+      mediaName: voiceFile.name,
+      mediaExpired: false,
+      status: 'APPROVED',
+      createdAt: new Date().toISOString(),
+      isMine: true,
+      isOptimistic: true,
+      sender: { id: user?.id, name: user?.name || user?.username || 'Me', avatarUrl: myAvatarUrl },
+      replyTo: replySnapshot
+        ? {
+            id: replySnapshot.id,
+            content: replySnapshot.content,
+            senderName: replySnapshot.sender?.name || 'Member',
+          }
+        : null,
+    };
+
+    setReplyTo(null);
+    setComposerNotice('');
+    setSending(true);
+    setMessages((prev) => [...prev, optimisticMsg]);
+    requestAnimationFrame(() => scrollToBottom(true));
+
+    try {
+      const formData = new FormData();
+      formData.append('media', voiceFile);
+      if (replySnapshot) formData.append('replyToId', String(replySnapshot.id));
+      const res = await apiRequest(`/groups/${selectedGroupId}/messages`, {
+        method: 'POST',
+        body: formData,
+      });
+      if (res.success && res.data) {
+        setMessages((prev) => prev.map((m) => (m.id === optimisticId ? res.data : m)));
+        fetchGroups(true);
+      } else {
+        throw new Error(res.message || 'Failed to send voice note.');
+      }
+    } catch (err) {
+      setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
+      setComposerNotice(err.message || 'Failed to send voice note.');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleStartRecording = async () => {
+    if (isRecording || sending || !selectedGroupId) return;
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setComposerNotice('Voice recording is not supported on this browser.');
+      return;
+    }
+    setComposerNotice('');
+    setEmojiPickerOpen(false);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const preferredMimes = [
+        'audio/webm;codecs=opus',
+        'audio/webm',
+        'audio/mp4',
+        'audio/ogg;codecs=opus',
+      ];
+      const chosenMime =
+        preferredMimes.find((m) => typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(m)) ||
+        '';
+      const recorder = chosenMime ? new MediaRecorder(stream, { mimeType: chosenMime }) : new MediaRecorder(stream);
+
+      recordStreamRef.current = stream;
+      mediaRecorderRef.current = recorder;
+      recordChunksRef.current = [];
+      recordActionRef.current = 'cancel';
+      recordSecondsRef.current = 0;
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) recordChunksRef.current.push(ev.data);
+      };
+      recorder.onstop = () => {
+        const action = recordActionRef.current;
+        const chunks = recordChunksRef.current;
+        const finalMime = recorder.mimeType || chosenMime || 'audio/webm';
+        const finalSec = recordSecondsRef.current;
+        stopRecordingResources();
+        if (action === 'send' && chunks.length > 0) {
+          const blob = new Blob(chunks, { type: finalMime });
+          sendVoiceBlob(blob, finalMime, finalSec);
+        }
+      };
+
+      recorder.start(250);
+      setIsRecording(true);
+      setRecordSeconds(0);
+
+      recordTimerRef.current = setInterval(() => {
+        recordSecondsRef.current += 1;
+        setRecordSeconds(recordSecondsRef.current);
+        if (recordSecondsRef.current >= 60) {
+          recordActionRef.current = 'send';
+          if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+            mediaRecorderRef.current.stop();
+          }
+        }
+      }, 1000);
+    } catch {
+      stopRecordingResources();
+      setComposerNotice('Microphone permission denied. Please allow mic access to record voice notes.');
+    }
+  };
+
+  const handleStopRecording = (action = 'send') => {
+    recordActionRef.current = action;
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      mediaRecorderRef.current.stop();
+    } else {
+      stopRecordingResources();
+    }
+  };
+
   // --- ACTIONS ---
   const handleSelectGroup = (g) => {
+    if (isRecording) handleStopRecording('cancel');
     shouldScrollBottomRef.current = true;
     setSelectedGroupId(g.id);
     setReplyTo(null);
@@ -1397,6 +1556,8 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
                         {activeGroup.pinnedMessage.content ||
                           (activeGroup.pinnedMessage.mediaType === 'IMAGE'
                             ? 'Shared Photo'
+                            : activeGroup.pinnedMessage.mediaType === 'AUDIO'
+                            ? 'Voice Message'
                             : activeGroup.pinnedMessage.mediaName || 'Attachment')}
                       </span>
                     </button>
@@ -1567,7 +1728,7 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
                   {mediaFile && (
                     <div className="px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs flex items-center justify-between gap-2">
                       <span className="truncate font-medium">
-                        {mediaFile.name} <span className="text-[10px] text-emerald-700">(Auto-deletes after 48h)</span>
+                        {mediaFile.name} <span className="text-[10px] text-emerald-700">(Auto-deletes after 7d)</span>
                       </span>
                       <button
                         type="button"
@@ -1583,59 +1744,102 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
                   )}
 
                   {canPostInActiveGroup ? (
-                    <form onSubmit={handleSendMessage} className="relative flex items-center gap-1.5">
-                      <EmojiPickerPopover
-                        open={emojiPickerOpen}
-                        onSelect={handleInsertEmoji}
-                        onClose={() => setEmojiPickerOpen(false)}
-                      />
-                      <input
-                        ref={mediaInputRef}
-                        type="file"
-                        accept="image/*,application/pdf,.doc,.docx"
-                        onChange={(e) => setMediaFile(e.target.files?.[0] || null)}
-                        className="hidden"
-                      />
-                      <div className="flex-1 min-w-0 flex items-center gap-1 bg-white border border-slate-200/90 rounded-full px-1.5 py-1 shadow-2xs focus-within:border-emerald-500/60">
+                    isRecording ? (
+                      <div className="flex items-center gap-1.5">
+                        <div className="flex-1 min-w-0 flex items-center justify-between gap-2 bg-white border border-rose-200 rounded-full px-3 py-2 shadow-2xs">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse shrink-0" />
+                            <span className="text-xs font-mono font-semibold text-slate-800">
+                              {`${Math.floor(recordSeconds / 60)}:${String(recordSeconds % 60).padStart(2, '0')}`}
+                            </span>
+                            <span className="text-[11px] text-slate-500 truncate">Recording voice note...</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleStopRecording('cancel')}
+                            aria-label="Cancel voice recording"
+                            className="p-1 rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer shrink-0 transition-colors"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
                         <button
                           type="button"
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => setEmojiPickerOpen((prev) => !prev)}
-                          aria-label="Insert emoji"
-                          className={`p-1.5 rounded-full shrink-0 cursor-pointer transition-colors ${
-                            emojiPickerOpen
-                              ? 'bg-emerald-50 text-emerald-700'
-                              : 'text-slate-500 hover:bg-slate-100 hover:text-slate-700'
-                          }`}
+                          onClick={() => handleStopRecording('send')}
+                          aria-label="Send voice message"
+                          className="w-10 h-10 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center shrink-0 shadow-xs active:scale-95 transition-all cursor-pointer"
                         >
-                          <Smile className="w-5 h-5" />
-                        </button>
-                        <input
-                          ref={composerInputRef}
-                          type="text"
-                          value={text}
-                          onChange={(e) => setText(e.target.value)}
-                          placeholder="Type a message..."
-                          className="flex-1 min-w-0 px-1.5 py-1 text-[14.5px] leading-snug chat-emoji-font bg-transparent text-[#111B21] placeholder:text-slate-400 focus:outline-none"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => mediaInputRef.current?.click()}
-                          aria-label="Attach media"
-                          className="p-1.5 rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-700 shrink-0 cursor-pointer transition-colors"
-                        >
-                          <Paperclip className="w-5 h-5" />
+                          <Send className="w-4 h-4 translate-x-[0.5px]" />
                         </button>
                       </div>
-                      <button
-                        type="submit"
-                        disabled={(!text.trim() && !mediaFile) || sending}
-                        aria-label="Send message"
-                        className="w-10 h-10 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-45 flex items-center justify-center shrink-0 shadow-xs active:scale-95 transition-all cursor-pointer"
-                      >
-                        <Send className="w-4 h-4 translate-x-[0.5px]" />
-                      </button>
-                    </form>
+                    ) : (
+                      <form onSubmit={handleSendMessage} className="relative flex items-center gap-1.5">
+                        <EmojiPickerPopover
+                          open={emojiPickerOpen}
+                          onSelect={handleInsertEmoji}
+                          onClose={() => setEmojiPickerOpen(false)}
+                        />
+                        <input
+                          ref={mediaInputRef}
+                          type="file"
+                          accept="image/*,application/pdf,.doc,.docx,audio/*"
+                          onChange={(e) => setMediaFile(e.target.files?.[0] || null)}
+                          className="hidden"
+                        />
+                        <div className="flex-1 min-w-0 flex items-center gap-1 bg-white border border-slate-200/90 rounded-full px-1.5 py-1 shadow-2xs focus-within:border-emerald-500/60">
+                          <button
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => setEmojiPickerOpen((prev) => !prev)}
+                            aria-label="Insert emoji"
+                            className={`p-1.5 rounded-full shrink-0 cursor-pointer transition-colors ${
+                              emojiPickerOpen
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : 'text-slate-500 hover:bg-slate-100 hover:text-slate-700'
+                            }`}
+                          >
+                            <Smile className="w-5 h-5" />
+                          </button>
+                          <input
+                            ref={composerInputRef}
+                            type="text"
+                            value={text}
+                            onChange={(e) => setText(e.target.value)}
+                            placeholder="Type a message..."
+                            className="flex-1 min-w-0 px-1.5 py-1 text-[14.5px] leading-snug chat-emoji-font bg-transparent text-[#111B21] placeholder:text-slate-400 focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => mediaInputRef.current?.click()}
+                            aria-label="Attach media"
+                            className="p-1.5 rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-700 shrink-0 cursor-pointer transition-colors"
+                          >
+                            <Paperclip className="w-5 h-5" />
+                          </button>
+                        </div>
+                        {text.trim() || mediaFile ? (
+                          <button
+                            type="submit"
+                            disabled={sending}
+                            aria-label="Send message"
+                            className="w-10 h-10 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-45 flex items-center justify-center shrink-0 shadow-xs active:scale-95 transition-all cursor-pointer"
+                          >
+                            <Send className="w-4 h-4 translate-x-[0.5px]" />
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={handleStartRecording}
+                            disabled={sending}
+                            aria-label="Record voice message"
+                            title="Record voice message"
+                            className="w-10 h-10 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-45 flex items-center justify-center shrink-0 shadow-xs active:scale-95 transition-all cursor-pointer"
+                          >
+                            <Mic className="w-4 h-4" />
+                          </button>
+                        )}
+                      </form>
+                    )
                   ) : (
                     <p className="text-center text-xs text-slate-500 py-1.5">
                       {activeGroup.allowReplies

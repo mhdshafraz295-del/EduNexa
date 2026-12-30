@@ -54,6 +54,7 @@ export function useProtectedMediaUrl(url) {
       })
       .catch((err) => {
         if (cancelled) return;
+        console.warn('[ProtectedCommunityImage] Failed to fetch protected media:', url, err?.message || err);
         const isPermanentAvatar = typeof url === 'string' && url.includes('/media/avatars/');
         if (!isPermanentAvatar && err?.status === 410) {
           setExpired(true);
@@ -77,11 +78,18 @@ export default function ProtectedCommunityImage({
   alt = '',
   className = '',
   fallback = null,
+  loadingFallback = null,
+  eager = false,
   onClick,
 }) {
   // Instant 0ms render for Base64 Data URLs (permanent DPs stored in DB — zero fetch, works offline)
   const isDirectDataUrl = typeof url === 'string' && url.startsWith('data:image/');
-  const { src, expired } = useProtectedMediaUrl(isDirectDataUrl ? null : url);
+  const { src, expired, loading } = useProtectedMediaUrl(isDirectDataUrl ? null : url);
+  const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [url, src]);
 
   if (isDirectDataUrl) {
     return (
@@ -90,11 +98,19 @@ export default function ProtectedCommunityImage({
         alt={alt}
         onClick={onClick}
         className={className}
+        onError={() => {
+          console.warn('[ProtectedCommunityImage] Direct data URL image failed to render');
+          setImgError(true);
+        }}
       />
     );
   }
 
-  if (!src || expired) {
+  if (loading && !src) {
+    return loadingFallback;
+  }
+
+  if (!src || expired || imgError) {
     return fallback;
   }
 
@@ -104,7 +120,11 @@ export default function ProtectedCommunityImage({
       alt={alt}
       onClick={onClick}
       className={className}
-      loading="lazy"
+      loading={eager ? 'eager' : 'lazy'}
+      onError={() => {
+        console.warn('[ProtectedCommunityImage] Image element failed to load:', url);
+        setImgError(true);
+      }}
     />
   );
 }

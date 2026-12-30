@@ -110,7 +110,9 @@ export async function fetchProtectedAssetBlobUrl(endpoint) {
         // ignore json parse error
       }
     }
-    throw new Error(errMsg);
+    const err = new Error(errMsg);
+    err.status = response.status;
+    throw err;
   }
 
   const blob = await response.blob();

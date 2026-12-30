@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Reply, Trash2, Clock, FileText, ImageOff, SmilePlus, Check, CheckCheck, Pin } from 'lucide-react';
-import ProtectedCommunityImage from './ProtectedCommunityImage';
+import { Reply, Trash2, Clock, FileText, ImageOff, SmilePlus, Check, CheckCheck, Pin, Play, Pause, Mic } from 'lucide-react';
+import ProtectedCommunityImage, { useProtectedMediaUrl } from './ProtectedCommunityImage';
 
 const QUICK_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 
@@ -41,12 +41,150 @@ function getRemainingHours(expiresAt, fallbackHoursLeft = null) {
   if (expiresAt) {
     const diffMs = new Date(expiresAt).getTime() - Date.now();
     if (diffMs <= 0) return null;
-    return Math.min(48, Math.max(1, Math.ceil(diffMs / (60 * 60 * 1000))));
+    return Math.min(168, Math.max(1, Math.ceil(diffMs / (60 * 60 * 1000))));
   }
   if (typeof fallbackHoursLeft === 'number' && fallbackHoursLeft > 0) {
-    return Math.min(48, Math.max(1, Math.ceil(fallbackHoursLeft)));
+    return Math.min(168, Math.max(1, Math.ceil(fallbackHoursLeft)));
   }
   return null;
+}
+
+function formatExpiryLabel(hours) {
+  if (hours === null || hours === undefined) return null;
+  if (hours > 24) {
+    return `${Math.ceil(hours / 24)}d left`;
+  }
+  return `${hours}h left`;
+}
+
+function formatAudioSeconds(sec) {
+  if (!Number.isFinite(sec) || sec < 0) return '0:00';
+  const total = Math.floor(sec);
+  const mins = Math.floor(total / 60);
+  const rem = total % 60;
+  return `${mins}:${String(rem).padStart(2, '0')}`;
+}
+
+function parseDurationHint(mediaName) {
+  if (!mediaName || typeof mediaName !== 'string') return 0;
+  const match = mediaName.match(/voice_(\d+)s/i);
+  return match ? parseInt(match[1], 10) : 0;
+}
+
+function VoiceMessagePlayer({ url, mediaName, isMine, expiryLabel }) {
+  const { src, expired, loading } = useProtectedMediaUrl(url);
+  const audioRef = useRef(null);
+  const [playing, setPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(() => parseDurationHint(mediaName));
+
+  useEffect(() => {
+    setPlaying(false);
+    setCurrentTime(0);
+  }, [url]);
+
+  const togglePlay = () => {
+    const el = audioRef.current;
+    if (!el || !src) return;
+    if (playing) {
+      el.pause();
+    } else {
+      el.play().catch(() => {});
+    }
+  };
+
+  const handleSeek = (e) => {
+    const el = audioRef.current;
+    if (!el || !duration) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    el.currentTime = ratio * duration;
+    setCurrentTime(el.currentTime);
+  };
+
+  if (expired) {
+    return (
+      <div className="my-0.5 px-2.5 py-1.5 rounded-md bg-slate-100 border border-slate-200/80 flex items-center gap-1.5 text-[12px] text-slate-500">
+        <Mic className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+        <span>Voice note expired • Deleted after 7d</span>
+      </div>
+    );
+  }
+
+  const pct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
+
+  return (
+    <div className="flex items-center gap-2.5 py-0.5 w-[215px] sm:w-[245px] max-w-full">
+      {src && (
+        <audio
+          ref={audioRef}
+          src={src}
+          preload="metadata"
+          onLoadedMetadata={(e) => {
+            const d = e.currentTarget.duration;
+            if (Number.isFinite(d) && d > 0) setDuration(d);
+          }}
+          onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+          onPlay={() => setPlaying(true)}
+          onPause={() => setPlaying(false)}
+          onEnded={() => {
+            setPlaying(false);
+            setCurrentTime(0);
+          }}
+        />
+      )}
+      <button
+        type="button"
+        onClick={togglePlay}
+        disabled={loading || !src}
+        aria-label={playing ? 'Pause voice message' : 'Play voice message'}
+        className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-transform active:scale-95 cursor-pointer disabled:opacity-50 ${
+          isMine
+            ? 'bg-emerald-700 hover:bg-emerald-800 text-white'
+            : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+        }`}
+      >
+        {loading ? (
+          <div className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+        ) : playing ? (
+          <Pause className="w-3.5 h-3.5 fill-current" />
+        ) : (
+          <Play className="w-3.5 h-3.5 fill-current translate-x-[0.5px]" />
+        )}
+      </button>
+
+      <div className="flex-1 min-w-0 space-y-1">
+        <div
+          onClick={handleSeek}
+          role="slider"
+          aria-label="Voice message progress"
+          aria-valuenow={Math.round(pct)}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          className="relative h-4 flex items-center cursor-pointer group/bar"
+        >
+          <div className="w-full h-1 rounded-full bg-black/15 overflow-hidden">
+            <div
+              className="h-full bg-emerald-600 rounded-full transition-[width] duration-75"
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+          <span
+            className="absolute w-2.5 h-2.5 rounded-full bg-emerald-700 shadow-2xs -translate-x-1/2 pointer-events-none"
+            style={{ left: `${pct}%` }}
+          />
+        </div>
+        <div className="flex items-center justify-between text-[10px] text-[#54656F] leading-none">
+          <span className="font-mono">
+            {playing || currentTime > 0
+              ? formatAudioSeconds(currentTime)
+              : formatAudioSeconds(duration)}
+          </span>
+          {expiryLabel && <span className="text-[9.5px] opacity-80">{expiryLabel}</span>}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 /**
@@ -165,6 +303,7 @@ export default function SwipeableMessageBubble({
   const isMine = message.isMine;
   const isImageBubble = Boolean(message.mediaUrl && !message.mediaExpired && message.mediaType === 'IMAGE');
   const remainingHours = getRemainingHours(message.expiresAt, message.hoursLeft);
+  const expiryLabel = formatExpiryLabel(remainingHours);
   const iconOpacity = Math.min(1, dragX / TRIGGER_THRESHOLD);
   const iconScale = 0.7 + 0.3 * iconOpacity;
   const reactions = Array.isArray(message.reactions) ? message.reactions : [];
@@ -334,16 +473,18 @@ export default function SwipeableMessageBubble({
                       ? 'Media expired'
                       : message.replyTo.mediaType === 'IMAGE'
                       ? 'Photo'
+                      : message.replyTo.mediaType === 'AUDIO'
+                      ? 'Voice message'
                       : 'Attachment')}
                 </p>
               </button>
             )}
 
-            {/* Media Content or 48h Expired Placeholder */}
+            {/* Media Content or 7-Day Expired Placeholder */}
             {message.mediaExpired ? (
               <div className="my-0.5 px-2.5 py-1.5 rounded-md bg-slate-100 border border-slate-200/80 flex items-center gap-1.5 text-[12px] text-slate-500">
                 <ImageOff className="w-3.5 h-3.5 shrink-0 text-slate-400" />
-                <span>Media expired • Deleted after 48h</span>
+                <span>Media expired • Deleted after 7d</span>
               </div>
             ) : message.mediaUrl ? (
               <div className="my-0.5">
@@ -354,16 +495,21 @@ export default function SwipeableMessageBubble({
                       alt={message.mediaName || 'Shared image'}
                       onClick={() => onOpenImage && onOpenImage(message.mediaUrl, message.mediaName)}
                       className="w-full max-h-[260px] sm:max-h-[300px] object-cover cursor-pointer hover:opacity-95 transition-opacity block"
+                      loadingFallback={
+                        <div className="h-[160px] flex items-center justify-center bg-slate-100">
+                          <div className="w-5 h-5 border-2 border-slate-300 border-t-emerald-600 rounded-full animate-spin" />
+                        </div>
+                      }
                       fallback={
                         <div className="px-3 py-5 text-[11px] text-slate-400 text-center">
-                          Media expired • Deleted after 48h
+                          Media expired • Deleted after 7d
                         </div>
                       }
                     />
-                    {remainingHours !== null && (
+                    {expiryLabel && (
                       <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/60 text-white text-[9.5px] font-medium inline-flex items-center gap-0.5">
                         <Clock className="w-2.5 h-2.5" />
-                        {remainingHours}h
+                        {expiryLabel}
                       </span>
                     )}
                     {!message.content && (
@@ -373,6 +519,13 @@ export default function SwipeableMessageBubble({
                       </span>
                     )}
                   </div>
+                ) : message.mediaType === 'AUDIO' ? (
+                  <VoiceMessagePlayer
+                    url={message.mediaUrl}
+                    mediaName={message.mediaName}
+                    isMine={isMine}
+                    expiryLabel={expiryLabel}
+                  />
                 ) : (
                   <button
                     type="button"
@@ -384,8 +537,8 @@ export default function SwipeableMessageBubble({
                       <p className="text-[12.5px] font-semibold text-slate-800 truncate leading-tight">
                         {message.mediaName || 'Document'}
                       </p>
-                      {remainingHours !== null && (
-                        <p className="text-[10px] text-slate-500">{remainingHours}h left</p>
+                      {expiryLabel && (
+                        <p className="text-[10px] text-slate-500">{expiryLabel}</p>
                       )}
                     </div>
                   </button>

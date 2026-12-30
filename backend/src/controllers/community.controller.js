@@ -1,12 +1,20 @@
 import fs from 'fs';
 import path from 'path';
+import mime from 'mime-types';
 import prisma from '../config/prisma.js';
 import {
   COMMUNITY_MEDIA_TTL_MS,
+  GROUP_CHAT_MEDIA_TTL_MS,
   COMMUNITY_UPLOADS_ROOT,
   AVATARS_UPLOADS_ROOT,
+  buildCommunityR2Key,
   safeUnlinkCommunityMedia,
 } from '../services/communityMediaCleanup.service.js';
+import {
+  isR2Configured,
+  uploadToR2,
+  getObjectFromR2,
+} from '../services/storage/r2Storage.service.js';
 
 function getStrictInstituteId(req) {
   const id = Number(req.user?.instituteId || req.instituteId);
@@ -51,19 +59,38 @@ function formatSender(u) {
   };
 }
 
-function computeHoursLeft(expiresAt) {
+function computeHoursLeft(expiresAt, maxHours = 168) {
   if (!expiresAt) return null;
   const diffMs = new Date(expiresAt).getTime() - Date.now();
   if (diffMs <= 0) return 0;
-  return Math.min(48, Math.max(1, Math.ceil(diffMs / (60 * 60 * 1000))));
+  return Math.min(maxHours, Math.max(1, Math.ceil(diffMs / (60 * 60 * 1000))));
 }
 
 function classifyMediaType(mimetype, originalName) {
-  const mime = (mimetype || '').toLowerCase();
+  const cleanMime = String(mimetype || '').split(';')[0].trim().toLowerCase();
   const name = (originalName || '').toLowerCase();
-  if (mime.startsWith('image/') || /\.(jpg|jpeg|png|webp|gif)$/.test(name)) return 'IMAGE';
-  if (mime === 'application/pdf' || name.endsWith('.pdf')) return 'PDF';
+  if (cleanMime.startsWith('image/') || /\.(jpg|jpeg|png|webp|gif)$/.test(name)) return 'IMAGE';
+  if (
+    cleanMime.startsWith('audio/') ||
+    cleanMime === 'video/webm' ||
+    /\.(webm|ogg|mp3|m4a|wav|aac|mp4)$/.test(name)
+  ) {
+    return 'AUDIO';
+  }
+  if (cleanMime === 'application/pdf' || name.endsWith('.pdf')) return 'PDF';
   return 'FILE';
+}
+
+async function persistCommunityFileToR2(category, instituteId, localFilePath, mimeType) {
+  if (!isR2Configured() || !localFilePath || !fs.existsSync(localFilePath)) return;
+  try {
+    const buffer = fs.readFileSync(localFilePath);
+    const key = buildCommunityR2Key(category, instituteId, path.basename(localFilePath));
+    const cleanContentType = String(mimeType || '').split(';')[0].trim() || mime.lookup(localFilePath) || 'application/octet-stream';
+    await uploadToR2({ buffer, key, contentType: cleanContentType });
+  } catch (err) {
+    console.warn(`[Community] R2 mirror upload failed (${category}):`, err.message);
+  }
 }
 
 function summarizeReactions(reactions = [], currentUserId = null) {
@@ -973,10 +1000,14 @@ export async function postGroupMessage(req, res) {
     const mediaType = hasMedia ? classifyMediaType(req.file.mimetype, req.file.originalname) : null;
     const mediaName = hasMedia ? req.file.originalname : null;
 
-    // Always publish messages immediately as APPROVED (no pending approval delay)
+    // Always publish messages immediately as APPROVED (7-day retention for group media & voice notes)
     const now = new Date();
     const status = 'APPROVED';
-    const expiresAt = hasMedia ? new Date(Date.now() + COMMUNITY_MEDIA_TTL_MS) : null;
+    const expiresAt = hasMedia ? new Date(Date.now() + GROUP_CHAT_MEDIA_TTL_MS) : null;
+
+    if (hasMedia && req.file?.path) {
+      await persistCommunityFileToR2('groups', instituteId, req.file.path, req.file.mimetype);
+    }
 
     const created = await prisma.groupMessage.create({
       data: {
@@ -1240,7 +1271,7 @@ export async function listStories(req, res) {
         caption: s.caption,
         status: s.status,
         expiresAt: s.expiresAt,
-        hoursLeft: s.status === 'APPROVED' ? computeHoursLeft(s.expiresAt) : null,
+        hoursLeft: s.status === 'APPROVED' ? computeHoursLeft(s.expiresAt, 48) : null,
         createdAt: s.createdAt,
         viewedByMe,
         viewCount: s.views.filter((v) => v.viewerId !== s.userId).length,
@@ -1295,6 +1326,10 @@ export async function createStory(req, res) {
     const mediaUrl = req.file
       ? `/api/community/media/stories/${instituteId}/${path.basename(req.file.path)}`
       : null;
+
+    if (req.file?.path) {
+      await persistCommunityFileToR2('stories', instituteId, req.file.path, req.file.mimetype);
+    }
 
     const story = await prisma.story.create({
       data: {
@@ -1592,8 +1627,8 @@ export async function reviewGroupMessage(req, res) {
           reviewedById: req.user.id,
           reviewedAt: now,
           rejectionReason: null,
-          // Start full 48h timer from approval time for media attachments
-          expiresAt: msg.mediaUrl ? new Date(Date.now() + COMMUNITY_MEDIA_TTL_MS) : null,
+          // Start full 7-day timer from approval time for group media attachments
+          expiresAt: msg.mediaUrl ? new Date(Date.now() + GROUP_CHAT_MEDIA_TTL_MS) : null,
         },
       });
       await prisma.group.update({ where: { id: msg.groupId }, data: { updatedAt: now } });
@@ -1757,7 +1792,7 @@ export async function streamCommunityMedia(req, res) {
           return res.status(410).json({
             success: false,
             expired: true,
-            message: 'Media expired or deleted after 48 hours.',
+            message: 'Media expired or deleted after 7 days.',
           });
         }
       }
@@ -1794,6 +1829,30 @@ export async function streamCommunityMedia(req, res) {
     }
 
     if (!fs.existsSync(fullPath)) {
+      // Fallback to Cloudflare R2 if configured (survives ephemeral container redeploys)
+      if ((category === 'stories' || category === 'groups') && isR2Configured()) {
+        try {
+          const r2Key = buildCommunityR2Key(category, targetInstituteId, safeName);
+          const r2Obj = await getObjectFromR2(r2Key);
+          if (r2Obj && r2Obj.Body) {
+            const contentType =
+              r2Obj.ContentType || mime.lookup(safeName) || 'application/octet-stream';
+            res.setHeader('Content-Type', contentType);
+            res.setHeader('Cache-Control', 'private, max-age=3600');
+            if (r2Obj.ContentLength) {
+              res.setHeader('Content-Length', String(r2Obj.ContentLength));
+            }
+            if (typeof r2Obj.Body.pipe === 'function') {
+              return r2Obj.Body.pipe(res);
+            }
+            const bytes = await r2Obj.Body.transformToByteArray();
+            return res.send(Buffer.from(bytes));
+          }
+        } catch (r2Err) {
+          console.warn(`[Community] R2 stream fallback failed for ${category}/${safeName}:`, r2Err.message);
+        }
+      }
+
       if (category === 'avatars') {
         return res.status(404).json({
           success: false,
@@ -1803,7 +1862,10 @@ export async function streamCommunityMedia(req, res) {
       return res.status(410).json({
         success: false,
         expired: true,
-        message: 'Media expired or deleted after 48 hours.',
+        message:
+          category === 'groups'
+            ? 'Media expired or deleted after 7 days.'
+            : 'Media expired or deleted after 48 hours.',
       });
     }
 
@@ -1811,6 +1873,10 @@ export async function streamCommunityMedia(req, res) {
       'Cache-Control',
       category === 'avatars' ? 'private, max-age=86400' : 'private, max-age=3600'
     );
+    const detectedMime = mime.lookup(fullPath);
+    if (detectedMime) {
+      res.setHeader('Content-Type', detectedMime);
+    }
     return res.sendFile(fullPath);
   } catch (error) {
     console.error('[Community] streamCommunityMedia error:', error.message);
