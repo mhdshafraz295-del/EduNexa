@@ -23,6 +23,31 @@ export default function StoryViewerModal({
   const [sendingReply, setSendingReply] = useState(false);
   const [replySent, setReplySent] = useState(false);
   const touchStartXRef = useRef(null);
+  const closedByPopstateRef = useRef(false);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  // Trap mobile hardware/browser Back button so pressing Back closes the Story instead of leaving Community
+  useEffect(() => {
+    closedByPopstateRef.current = false;
+    window.history.pushState({ edunexaModal: 'story' }, '');
+
+    const handlePopState = () => {
+      closedByPopstateRef.current = true;
+      if (onCloseRef.current) onCloseRef.current();
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      if (!closedByPopstateRef.current && window.history.state?.edunexaModal === 'story') {
+        window.history.back();
+      }
+    };
+  }, []);
 
   const currentAuthorGroup = groups[authorIdx];
   const currentStory = currentAuthorGroup?.stories?.[storyIdx];

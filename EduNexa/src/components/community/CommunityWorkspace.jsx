@@ -220,6 +220,31 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
     };
   }, [isMobileActiveChat]);
 
+  // Trap mobile Back button while a group chat is open so Back returns to the Groups list instead of leaving Community
+  useEffect(() => {
+    if (!isMobileActiveChat || window.innerWidth >= 768) return;
+
+    let closedByPopstate = false;
+    window.history.pushState({ edunexaModal: 'community-group' }, '');
+
+    const handlePopState = () => {
+      // Ignore if returning from a Story modal opened above the group
+      if (window.history.state?.edunexaModal === 'community-group') return;
+      closedByPopstate = true;
+      setSelectedGroupId(null);
+      setActiveGroup(null);
+      setReplyTo(null);
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      if (!closedByPopstate && window.history.state?.edunexaModal === 'community-group') {
+        window.history.back();
+      }
+    };
+  }, [isMobileActiveChat]);
+
   const scrollToBottom = useCallback((smooth = false) => {
     const el = messageListRef.current;
     if (!el) return;
