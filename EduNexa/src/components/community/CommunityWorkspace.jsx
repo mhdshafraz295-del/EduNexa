@@ -24,6 +24,7 @@ import {
   ChevronDown,
   UserPlus,
   Smile,
+  Pin,
 } from 'lucide-react';
 import { apiRequest, downloadAuthenticatedFile } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -47,6 +48,17 @@ function formatListTime(dateStr) {
     return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
   return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+}
+
+function formatDateDivider(dateStr) {
+  if (!dateStr) return '';
+  const d = new Date(dateStr);
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) return 'Today';
+  const yesterday = new Date();
+  yesterday.setDate(now.getDate() - 1);
+  if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
+  return d.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent = false }) {
@@ -135,6 +147,7 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
   const prevMsgCountRef = useRef(0);
   const [hasNewMessagePill, setHasNewMessagePill] = useState(false);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
+  const [unreadDivider, setUnreadDivider] = useState({ count: 0, firstMessageId: null });
 
   // Sync myAvatarUrl whenever AuthContext user hydrates or changes
   useEffect(() => {
@@ -269,13 +282,23 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
     if (!selectedGroupId) {
       prevMsgCountRef.current = 0;
       setHasNewMessagePill(false);
+      setUnreadDivider({ count: 0, firstMessageId: null });
       return;
     }
     if (shouldScrollBottomRef.current && messages.length > 0) {
       shouldScrollBottomRef.current = false;
       prevMsgCountRef.current = messages.length;
       setHasNewMessagePill(false);
-      requestAnimationFrame(() => scrollToBottom(false));
+      requestAnimationFrame(() => {
+        if (unreadDivider.count > 0 && unreadDivider.firstMessageId) {
+          const dividerEl = document.getElementById('community-unread-divider');
+          if (dividerEl) {
+            dividerEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            return;
+          }
+        }
+        scrollToBottom(false);
+      });
       return;
     }
     if (messages.length > prevMsgCountRef.current) {
@@ -288,7 +311,7 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
       }
     }
     prevMsgCountRef.current = messages.length;
-  }, [selectedGroupId, messages.length, scrollToBottom, isNearBottom]);
+  }, [selectedGroupId, messages.length, scrollToBottom, isNearBottom, unreadDivider.count, unreadDivider.firstMessageId]);
 
   // Close fullscreen lightbox on Escape key
   useEffect(() => {
@@ -299,6 +322,32 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [lightbox]);
+
+  const handlePinMessage = async (msg) => {
+    if (!selectedGroupId || !isModerator) return;
+    const targetId = msg && activeGroup?.pinnedMessage?.id !== msg.id ? msg.id : null;
+    try {
+      const res = await apiRequest(`/groups/${selectedGroupId}/pin`, {
+        method: 'PATCH',
+        body: JSON.stringify({ messageId: targetId }),
+      });
+      if (res.success && res.data) {
+        setActiveGroup((prev) =>
+          prev
+            ? {
+                ...prev,
+                pinnedMessageId: res.data.pinnedMessageId,
+                pinnedMessage: res.data.pinnedMessage,
+              }
+            : prev
+        );
+        setToast(targetId ? 'Announcement pinned' : 'Announcement unpinned');
+        setTimeout(() => setToast(''), 2200);
+      }
+    } catch {
+      // ignore
+    }
+  };
 
   // --- DATA FETCHERS (Spinner ONLY on initial load; never loops) ---
   const broadcastCommunityUnread = useCallback((total) => {
@@ -365,6 +414,10 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
           setMessages(incoming);
           setNextCursor(res.data.nextCursor || null);
           setHasMore(Boolean(res.data.hasMore));
+          setUnreadDivider({
+            count: res.data.unreadCount || 0,
+            firstMessageId: res.data.firstUnreadMessageId || null,
+          });
         } else {
           // Smoothly merge latest messages without flickering or discarding older scrolled-up messages
           setMessages((prev) => {
@@ -1328,6 +1381,39 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
                   )}
                 </div>
 
+                {/* Slim Pinned Announcement Banner (Groups Only) */}
+                {activeGroup.pinnedMessage && (
+                  <div className="shrink-0 px-3 sm:px-4 py-1.5 bg-white border-b border-slate-200/80 flex items-center justify-between gap-2 z-10">
+                    <button
+                      type="button"
+                      onClick={() => handleJumpToReply(activeGroup.pinnedMessage.id)}
+                      className="flex-1 min-w-0 flex items-center gap-2 text-left group cursor-pointer"
+                    >
+                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200/80 text-emerald-800 text-[10.5px] font-semibold shrink-0">
+                        <Pin className="w-3 h-3" />
+                        <span>Pinned</span>
+                      </span>
+                      <span className="text-[12.5px] text-slate-700 group-hover:text-slate-950 truncate chat-emoji-font">
+                        {activeGroup.pinnedMessage.content ||
+                          (activeGroup.pinnedMessage.mediaType === 'IMAGE'
+                            ? 'Shared Photo'
+                            : activeGroup.pinnedMessage.mediaName || 'Attachment')}
+                      </span>
+                    </button>
+                    {isModerator && (
+                      <button
+                        type="button"
+                        onClick={() => handlePinMessage(null)}
+                        title="Unpin announcement"
+                        aria-label="Unpin announcement"
+                        className="p-1 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 shrink-0 cursor-pointer transition-colors"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                )}
+
                 {/* Inner Scrollable Message Stream + Floating Scroll-to-Bottom Button */}
                 <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden bg-[#EFEAE2]/75">
                 <div
@@ -1368,28 +1454,61 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
                   ) : (
                     messages.map((msg, idx) => {
                       const prevMsg = idx > 0 ? messages[idx - 1] : null;
+                      const currDateKey = msg.createdAt ? new Date(msg.createdAt).toDateString() : '';
+                      const prevDateKey = prevMsg?.createdAt ? new Date(prevMsg.createdAt).toDateString() : '';
+                      const showDateDivider = Boolean(currDateKey && currDateKey !== prevDateKey);
+                      const showUnreadDivider = Boolean(
+                        unreadDivider.count > 0 && unreadDivider.firstMessageId === msg.id
+                      );
                       const isSameSenderAsPrev = Boolean(
-                        prevMsg &&
+                        !showDateDivider &&
+                          !showUnreadDivider &&
+                          prevMsg &&
                           prevMsg.isMine === msg.isMine &&
                           prevMsg.sender?.id &&
                           prevMsg.sender?.id === msg.sender?.id
                       );
                       return (
-                        <SwipeableMessageBubble
-                          key={msg.id}
-                          message={msg}
-                          isHighlighted={highlightedMsgId === msg.id}
-                          isSameSenderAsPrev={isSameSenderAsPrev}
-                          canDelete={msg.isMine || isAdmin}
-                          onReply={(m) => setReplyTo(m)}
-                          onReact={handleReactToMessage}
-                          onJumpToReply={handleJumpToReply}
-                          onOpenImage={(url, name) => setLightbox({ url, name })}
-                          onDownloadMedia={(url, name) =>
-                            downloadAuthenticatedFile(url.replace(/^\/api/, ''), name || 'attachment').catch(() => {})
-                          }
-                          onDelete={handleDeleteMessage}
-                        />
+                        <React.Fragment key={msg.id}>
+                          {showDateDivider && (
+                            <div className="my-2.5 flex justify-center">
+                              <span className="bg-white/90 text-slate-600 text-[11px] font-medium px-2.5 py-0.5 rounded-md shadow-sm border border-slate-200/70">
+                                {formatDateDivider(msg.createdAt)}
+                              </span>
+                            </div>
+                          )}
+
+                          {showUnreadDivider && (
+                            <div
+                              id="community-unread-divider"
+                              className="my-3 flex items-center gap-2.5 scroll-mt-2"
+                            >
+                              <div className="flex-1 h-px bg-emerald-500/25" />
+                              <span className="px-3 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200/80 text-[11px] font-semibold shadow-2xs">
+                                {unreadDivider.count} Unread {unreadDivider.count === 1 ? 'Message' : 'Messages'}
+                              </span>
+                              <div className="flex-1 h-px bg-emerald-500/25" />
+                            </div>
+                          )}
+
+                          <SwipeableMessageBubble
+                            message={msg}
+                            isHighlighted={highlightedMsgId === msg.id}
+                            isSameSenderAsPrev={isSameSenderAsPrev}
+                            canDelete={msg.isMine || isAdmin}
+                            canPin={isModerator}
+                            isPinned={activeGroup?.pinnedMessage?.id === msg.id}
+                            onReply={(m) => setReplyTo(m)}
+                            onReact={handleReactToMessage}
+                            onPin={handlePinMessage}
+                            onJumpToReply={handleJumpToReply}
+                            onOpenImage={(url, name) => setLightbox({ url, name })}
+                            onDownloadMedia={(url, name) =>
+                              downloadAuthenticatedFile(url.replace(/^\/api/, ''), name || 'attachment').catch(() => {})
+                            }
+                            onDelete={handleDeleteMessage}
+                          />
+                        </React.Fragment>
                       );
                     })
                   )}

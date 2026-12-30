@@ -258,6 +258,7 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
   const [mobileViewportStyle, setMobileViewportStyle] = useState(null);
   const [hasNewMessagePill, setHasNewMessagePill] = useState(false);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
+  const [unreadDivider, setUnreadDivider] = useState({ count: 0, firstMessageId: null });
   const [highlightedMsgId, setHighlightedMsgId] = useState(null);
 
   const isNearBottom = useCallback(() => {
@@ -310,6 +311,7 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
     if (!selectedConvId) {
       prevMsgCountRef.current = 0;
       setHasNewMessagePill(false);
+      setUnreadDivider({ count: 0, firstMessageId: null });
       return;
     }
 
@@ -317,7 +319,16 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
       shouldScrollToBottomRef.current = false;
       prevMsgCountRef.current = msgs.length;
       setHasNewMessagePill(false);
-      requestAnimationFrame(() => scrollMessagesToBottom(false));
+      requestAnimationFrame(() => {
+        if (unreadDivider.count > 0 && unreadDivider.firstMessageId) {
+          const dividerEl = document.getElementById('dm-unread-divider');
+          if (dividerEl) {
+            dividerEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            return;
+          }
+        }
+        scrollMessagesToBottom(false);
+      });
       return;
     }
 
@@ -331,7 +342,7 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
       }
     }
     prevMsgCountRef.current = msgs.length;
-  }, [selectedConvId, activeThread?.messages?.length, scrollMessagesToBottom, isNearBottom]);
+  }, [selectedConvId, activeThread?.messages?.length, scrollMessagesToBottom, isNearBottom, unreadDivider.count, unreadDivider.firstMessageId]);
 
   // Lock active mobile chat container to window.visualViewport so the virtual keyboard never pushes the header off-screen
   useEffect(() => {
@@ -425,6 +436,12 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
       const res = await apiRequest(`/messages/conversations/${convId}`);
       if (res.success) {
         setActiveThread(res);
+        if (!silent) {
+          setUnreadDivider({
+            count: res.unreadCount || 0,
+            firstMessageId: res.firstUnreadMessageId || null,
+          });
+        }
         setConversations((prev) =>
           prev.map((c) => (c.id === convId ? { ...c, unreadCount: 0 } : c))
         );
@@ -1281,9 +1298,17 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
                       const currDateKey = msg.createdAt ? new Date(msg.createdAt).toDateString() : '';
                       const prevDateKey = prevMsg?.createdAt ? new Date(prevMsg.createdAt).toDateString() : '';
                       const showDateDivider = currDateKey && currDateKey !== prevDateKey;
-                      const isSameSenderAsPrev = !showDateDivider && prevMsg && prevMsg.isMine === msg.isMine;
+                      const showUnreadDivider = Boolean(
+                        unreadDivider.count > 0 && unreadDivider.firstMessageId === msg.id
+                      );
+                      const isSameSenderAsPrev =
+                        !showDateDivider && !showUnreadDivider && prevMsg && prevMsg.isMine === msg.isMine;
                       const spacingClass =
-                        index === 0 || showDateDivider ? '' : isSameSenderAsPrev ? 'mt-1' : 'mt-2.5';
+                        index === 0 || showDateDivider || showUnreadDivider
+                          ? ''
+                          : isSameSenderAsPrev
+                          ? 'mt-1'
+                          : 'mt-2.5';
 
                       const renderDmInlineMeta = (extraClass = '') => (
                         <span
@@ -1310,10 +1335,23 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
                       return (
                         <React.Fragment key={msg.id}>
                           {showDateDivider && (
-                            <div className={`flex justify-center ${index === 0 ? 'mb-2.5' : 'my-3'}`}>
-                              <span className="px-2.5 py-0.5 rounded-full bg-white/95 border border-slate-200/80 text-[11px] font-semibold text-slate-500 shadow-2xs">
+                            <div className="my-2.5 flex justify-center">
+                              <span className="bg-white/90 text-slate-600 text-[11px] font-medium px-2.5 py-0.5 rounded-md shadow-sm border border-slate-200/70">
                                 {formatDateDivider(msg.createdAt)}
                               </span>
+                            </div>
+                          )}
+
+                          {showUnreadDivider && (
+                            <div
+                              id="dm-unread-divider"
+                              className="my-3 flex items-center gap-2.5 scroll-mt-2"
+                            >
+                              <div className="flex-1 h-px bg-emerald-500/25" />
+                              <span className="px-3 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200/80 text-[11px] font-semibold shadow-2xs">
+                                {unreadDivider.count} Unread {unreadDivider.count === 1 ? 'Message' : 'Messages'}
+                              </span>
+                              <div className="flex-1 h-px bg-emerald-500/25" />
                             </div>
                           )}
 

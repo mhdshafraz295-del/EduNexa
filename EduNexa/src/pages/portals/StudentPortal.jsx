@@ -332,17 +332,17 @@ export default function StudentPortal() {
  const currentDaySessions = sessionsByDay[selectedDay] || [];
 
  const visibleStudentTabs = [
- { key: 'overview', label: 'Today & Overview', shortLabel: 'Home', icon: Clock },
+ { key: 'overview', label: 'Overview', shortLabel: 'Home', icon: Clock },
  {
  key: 'exams',
- label: `Online Exams / Live Exams${(examsData.available?.length || 0) + (examsData.upcoming?.length || 0) > 0 ? ` (${(examsData.available?.length || 0) + (examsData.upcoming?.length || 0)})` : ''}`,
+ label: `Live Exams${(examsData.available?.length || 0) + (examsData.upcoming?.length || 0) > 0 ? ` (${(examsData.available?.length || 0) + (examsData.upcoming?.length || 0)})` : ''}`,
  shortLabel: 'Exams',
  badge: (examsData.available?.length || 0) + (examsData.upcoming?.length || 0),
  icon: Award,
  feature: 'ONLINE_EXAMS',
  },
- { key: 'term_reports', label: 'Term Report Cards', shortLabel: 'Reports', icon: FileText, feature: 'ONLINE_EXAMS' },
- { key: 'attendance', label: 'My Attendance', shortLabel: 'Attendance', icon: UserCheck, feature: 'ATTENDANCE' },
+ { key: 'term_reports', label: 'Report Cards', shortLabel: 'Reports', icon: FileText, feature: 'ONLINE_EXAMS' },
+ { key: 'attendance', label: 'Attendance', shortLabel: 'Attendance', icon: UserCheck, feature: 'ATTENDANCE' },
  { key: 'fees', label: 'Fees & Slips', shortLabel: 'Fees', icon: Receipt, feature: 'INVOICES' },
  {
  key: 'messages',
@@ -354,24 +354,24 @@ export default function StudentPortal() {
  },
  {
  key: 'community',
- label: unreadCommunity > 0 ? `Community (${unreadCommunity})` : 'Community & Stories',
+ label: unreadCommunity > 0 ? `Community (${unreadCommunity})` : 'Community',
  shortLabel: 'Community',
  badge: unreadCommunity,
  icon: Users,
  },
- { key: 'gallery', label: 'Campus Gallery', shortLabel: 'Gallery', icon: GalleryIcon, feature: 'GALLERY' },
+ { key: 'gallery', label: 'Gallery', shortLabel: 'Gallery', icon: GalleryIcon, feature: 'GALLERY' },
  {
  key: 'study_materials',
- label: 'Study Notes & Tutes',
+ label: 'Study Notes',
  shortLabel: 'Notes',
  icon: BookOpen,
  feature: 'STUDY_MATERIALS',
  },
- { key: 'polls', label: 'Polls & Voting', shortLabel: 'Polls', icon: Vote, feature: 'POLLS' },
- { key: 'subjects', label: `My Subjects (${stats.enrolledSubjectsCount || 0})`, shortLabel: 'Subjects', icon: BookOpen },
- { key: 'timetable', label: `Class Timetable (${stats.weeklySessionsCount || 0})`, shortLabel: 'Timetable', icon: Calendar, feature: 'TIMETABLE' },
- { key: 'profile', label: 'Student Profile', shortLabel: 'Profile', icon: GraduationCap },
- { key: 'about', label: 'About EduNexa', shortLabel: 'About', icon: Info },
+ { key: 'polls', label: 'Polls', shortLabel: 'Polls', icon: Vote, feature: 'POLLS' },
+ { key: 'subjects', label: `Subjects (${stats.enrolledSubjectsCount || 0})`, shortLabel: 'Subjects', icon: BookOpen },
+ { key: 'timetable', label: `Timetable (${stats.weeklySessionsCount || 0})`, shortLabel: 'Timetable', icon: Calendar, feature: 'TIMETABLE' },
+ { key: 'profile', label: 'Profile', shortLabel: 'Profile', icon: GraduationCap },
+ { key: 'about', label: 'About', shortLabel: 'About', icon: Info },
  ].filter((t) => !t.feature || hasFeature(t.feature));
 
  return (
@@ -405,7 +405,7 @@ export default function StudentPortal() {
  </header>
 
  {/* Main Workspace */}
- <main className={`max-w-6xl mx-auto md:p-8 md:pb-8 flex-1 w-full min-w-0 ${activeTab === 'messages' || activeTab === 'community' ? 'p-0 pb-20 space-y-0 md:space-y-6' : 'p-3.5 sm:p-4 pb-24 space-y-4 sm:space-y-6'}`}>
+ <main className={`max-w-6xl mx-auto md:px-6 lg:px-8 md:py-5 flex-1 w-full min-w-0 ${activeTab === 'messages' || activeTab === 'community' ? 'p-0 pb-20 space-y-0 md:space-y-4' : 'p-3.5 sm:p-4 pb-24 space-y-4 sm:space-y-5'}`}>
  {/* Compact Mobile Dark Navy / Desktop Warm Amber Welcome Card */}
  <GlassCard
  padding="p-4 sm:p-6"
@@ -457,8 +457,8 @@ export default function StudentPortal() {
  </div>
  )}
 
- {/* Desktop Navigation Tabs (Mobile uses Fixed Bottom Nav) */}
- <div className="hidden md:flex flex-wrap items-center gap-1.5 pb-2 border-b border-slate-200 text-sm">
+ {/* Tablet (horizontal pill bar) & Desktop (balanced 2-row 7-col grid) Navigation Tabs */}
+ <div className="hidden md:flex md:flex-nowrap md:overflow-x-auto no-scrollbar lg:grid lg:grid-cols-7 lg:overflow-visible gap-2 pb-2.5 border-b border-slate-200">
  {visibleStudentTabs.map((t) => {
  const Icon = t.icon;
  const isActive = activeTab === t.key;
@@ -466,14 +466,14 @@ export default function StudentPortal() {
  <button
  key={t.key}
  onClick={() => handleTabChange(t.key)}
- className={`flex items-center gap-2 px-3.5 py-2 rounded-lg font-semibold transition-all duration-150 ease-out active:scale-[0.98] whitespace-nowrap text-xs md:text-[13px] cursor-pointer ${
+ className={`flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg font-semibold transition-all duration-150 ease-out active:scale-[0.98] whitespace-nowrap shrink-0 text-[13px] cursor-pointer ${
  isActive
- ? 'bg-[#FFD978] text-slate-900 border border-amber-300/80'
+ ? 'bg-[#FFD978] text-slate-900 border border-amber-300/80 shadow-2xs'
  : 'bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 border border-slate-200'
  }`}
  >
- <Icon className="w-4 h-4" />
- <span>{t.label}</span>
+ <Icon className="w-4 h-4 shrink-0" />
+ <span className="truncate">{t.label}</span>
  </button>
  );
  })}

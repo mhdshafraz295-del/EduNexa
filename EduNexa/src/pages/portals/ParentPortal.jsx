@@ -326,10 +326,10 @@ export default function ParentPortal() {
 
  // Define Navigation Tabs with Feature Guard Enforcement
  const allTabs = useMemo(() => [
- { key: 'overview', label: "Child's Daily Schedule", shortLabel: 'Home', icon: Clock, feature: 'TIMETABLE' },
- { key: 'exams', label: 'Online Exams & Results', shortLabel: 'Exams', icon: Award, feature: 'ONLINE_EXAMS' },
- { key: 'term_reports', label: 'Term Report Cards', shortLabel: 'Reports', icon: FileText, feature: 'ONLINE_EXAMS' },
- { key: 'attendance', label: 'Attendance Record', shortLabel: 'Attendance', icon: UserCheck, feature: 'ATTENDANCE' },
+ { key: 'overview', label: 'Daily Schedule', shortLabel: 'Home', icon: Clock, feature: 'TIMETABLE' },
+ { key: 'exams', label: 'Live Exams', shortLabel: 'Exams', icon: Award, feature: 'ONLINE_EXAMS' },
+ { key: 'term_reports', label: 'Report Cards', shortLabel: 'Reports', icon: FileText, feature: 'ONLINE_EXAMS' },
+ { key: 'attendance', label: 'Attendance', shortLabel: 'Attendance', icon: UserCheck, feature: 'ATTENDANCE' },
  {
  key: 'messages',
  label: unreadMessages > 0 ? `Messages (${unreadMessages})` : 'Messages',
@@ -340,19 +340,19 @@ export default function ParentPortal() {
  },
  {
  key: 'community',
- label: unreadCommunity > 0 ? `Community (${unreadCommunity})` : 'Community & Stories',
+ label: unreadCommunity > 0 ? `Community (${unreadCommunity})` : 'Community',
  shortLabel: 'Community',
  badge: unreadCommunity,
  icon: Users,
  feature: null,
  },
- { key: 'gallery', label: 'Campus Gallery', shortLabel: 'Gallery', icon: GalleryIcon, feature: 'GALLERY' },
- { key: 'polls', label: 'Polls & Voting', shortLabel: 'Polls', icon: Vote, feature: 'POLLS' },
+ { key: 'gallery', label: 'Gallery', shortLabel: 'Gallery', icon: GalleryIcon, feature: 'GALLERY' },
+ { key: 'polls', label: 'Polls', shortLabel: 'Polls', icon: Vote, feature: 'POLLS' },
  { key: 'subjects', label: `Subjects (${subjects.length})`, shortLabel: 'Subjects', icon: BookOpen, feature: null },
- { key: 'timetable', label: `Weekly Timetable (${weeklyTimetable.length})`, shortLabel: 'Timetable', icon: Calendar, feature: 'TIMETABLE' },
- { key: 'invoices', label: `Fees & Invoices (${invoices.length})`, shortLabel: 'Fees', icon: Receipt, feature: 'INVOICES' },
- { key: 'profile', label: 'Parent Profile', shortLabel: 'Profile', icon: User, feature: null },
- { key: 'about', label: 'About EduNexa', shortLabel: 'About', icon: Info, feature: null },
+ { key: 'timetable', label: `Timetable (${weeklyTimetable.length})`, shortLabel: 'Timetable', icon: Calendar, feature: 'TIMETABLE' },
+ { key: 'invoices', label: `Fees (${invoices.length})`, shortLabel: 'Fees', icon: Receipt, feature: 'INVOICES' },
+ { key: 'profile', label: 'Profile', shortLabel: 'Profile', icon: User, feature: null },
+ { key: 'about', label: 'About', shortLabel: 'About', icon: Info, feature: null },
  ], [subjects.length, weeklyTimetable.length, invoices.length, unreadMessages, unreadCommunity]);
 
  const visibleTabs = useMemo(() => {
@@ -388,7 +388,7 @@ export default function ParentPortal() {
  </header>
 
  {/* Main Workspace */}
- <main className={`max-w-6xl mx-auto md:p-8 md:pb-8 flex-1 w-full min-w-0 ${activeTab === 'messages' || activeTab === 'community' ? 'p-0 pb-20 space-y-0 md:space-y-6' : 'p-3.5 sm:p-4 pb-24 space-y-4 sm:space-y-6'}`}>
+ <main className={`max-w-6xl mx-auto md:px-6 lg:px-8 md:py-5 flex-1 w-full min-w-0 ${activeTab === 'messages' || activeTab === 'community' ? 'p-0 pb-20 space-y-0 md:space-y-4' : 'p-3.5 sm:p-4 pb-24 space-y-4 sm:space-y-5'}`}>
  {/* Compact Mobile Dark Navy / Desktop Warm Amber Welcome Card */}
  <GlassCard
  padding="p-4 sm:p-6"
@@ -463,8 +463,8 @@ export default function ParentPortal() {
  </GlassCard>
  )}
 
- {/* Desktop Navigation Tabs Bar (Mobile uses Fixed Bottom Nav) */}
- <div className="hidden md:flex flex-wrap items-center gap-1.5 pb-2 border-b border-slate-200 text-sm">
+ {/* Tablet (horizontal pill bar) & Desktop (balanced 2-row 7-col grid) Navigation Tabs */}
+ <div className="hidden md:flex md:flex-nowrap md:overflow-x-auto no-scrollbar lg:grid lg:grid-cols-7 lg:overflow-visible gap-2 pb-2.5 border-b border-slate-200">
  {visibleTabs.map((tab) => {
  const Icon = tab.icon;
  const isActive = activeTab === tab.key;
@@ -472,14 +472,14 @@ export default function ParentPortal() {
  <button
  key={tab.key}
  onClick={() => handleTabChange(tab.key)}
- className={`flex items-center gap-2 px-3.5 py-2 rounded-lg font-semibold transition-all duration-150 ease-out whitespace-nowrap text-xs md:text-[13px] cursor-pointer ${
+ className={`flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg font-semibold transition-all duration-150 ease-out active:scale-[0.98] whitespace-nowrap shrink-0 text-[13px] cursor-pointer ${
  isActive
- ? 'bg-[#FFD978] text-slate-900 border border-amber-300/80'
+ ? 'bg-[#FFD978] text-slate-900 border border-amber-300/80 shadow-2xs'
  : 'bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 border border-slate-200'
  }`}
  >
- <Icon className="w-4 h-4" />
- <span>{tab.label}</span>
+ <Icon className="w-4 h-4 shrink-0" />
+ <span className="truncate">{tab.label}</span>
  </button>
  );
  })}

@@ -253,10 +253,10 @@ export default function TeacherPortal() {
  const currentDaySessions = sessionsByDay[selectedDay] || [];
 
  const visibleTeacherTabs = [
- { key: 'overview', label: 'Overview & Today', shortLabel: 'Home', icon: Clock },
- { key: 'exams', label: 'Online Assessments', shortLabel: 'Exams', icon: Award },
- { key: 'attendance', label: 'Mark Attendance', shortLabel: 'Attendance', icon: UserCheck },
- { key: 'classes', label: `My Classes (${stats.assignedClassesCount || 0})`, shortLabel: 'Classes', icon: School },
+ { key: 'overview', label: 'Overview', shortLabel: 'Home', icon: Clock },
+ { key: 'exams', label: 'Live Exams', shortLabel: 'Exams', icon: Award },
+ { key: 'attendance', label: 'Attendance', shortLabel: 'Attendance', icon: UserCheck },
+ { key: 'classes', label: `Classes (${stats.assignedClassesCount || 0})`, shortLabel: 'Classes', icon: School },
  {
  key: 'messages',
  label: unreadMessages > 0 ? `Messages (${unreadMessages})` : 'Messages',
@@ -267,17 +267,17 @@ export default function TeacherPortal() {
  },
  {
  key: 'community',
- label: unreadCommunity > 0 ? `Community (${unreadCommunity})` : 'Community & Stories',
+ label: unreadCommunity > 0 ? `Community (${unreadCommunity})` : 'Community',
  shortLabel: 'Community',
  badge: unreadCommunity,
  icon: Users,
  },
- { key: 'gallery', label: 'Campus Gallery', shortLabel: 'Gallery', icon: GalleryIcon, feature: 'GALLERY' },
- { key: 'polls', label: 'Polls & Voting', shortLabel: 'Polls', icon: Vote, feature: 'POLLS' },
- { key: 'subjects', label: `My Subjects (${stats.assignedSubjectsCount || 0})`, shortLabel: 'Subjects', icon: BookOpen },
- { key: 'timetable', label: `Weekly Timetable (${stats.weeklySessionsCount || 0})`, shortLabel: 'Timetable', icon: Calendar },
- { key: 'profile', label: 'Faculty Profile', shortLabel: 'Profile', icon: Award },
- { key: 'about', label: 'About EduNexa', shortLabel: 'About', icon: Info },
+ { key: 'gallery', label: 'Gallery', shortLabel: 'Gallery', icon: GalleryIcon, feature: 'GALLERY' },
+ { key: 'polls', label: 'Polls', shortLabel: 'Polls', icon: Vote, feature: 'POLLS' },
+ { key: 'subjects', label: `Subjects (${stats.assignedSubjectsCount || 0})`, shortLabel: 'Subjects', icon: BookOpen },
+ { key: 'timetable', label: `Timetable (${stats.weeklySessionsCount || 0})`, shortLabel: 'Timetable', icon: Calendar },
+ { key: 'profile', label: 'Profile', shortLabel: 'Profile', icon: Award },
+ { key: 'about', label: 'About', shortLabel: 'About', icon: Info },
  ].filter((tab) => !tab.feature || hasFeature(tab.feature));
 
  return (
@@ -309,7 +309,7 @@ export default function TeacherPortal() {
  </header>
 
  {/* Main Workspace */}
- <main className={`max-w-6xl mx-auto md:p-8 md:pb-8 flex-1 w-full min-w-0 ${activeTab === 'messages' || activeTab === 'community' ? 'p-0 pb-20 space-y-0 md:space-y-6' : 'p-3.5 sm:p-4 pb-24 space-y-4 sm:space-y-6'}`}>
+ <main className={`max-w-6xl mx-auto md:px-6 lg:px-8 md:py-5 flex-1 w-full min-w-0 ${activeTab === 'messages' || activeTab === 'community' ? 'p-0 pb-20 space-y-0 md:space-y-4' : 'p-3.5 sm:p-4 pb-24 space-y-4 sm:space-y-5'}`}>
  {/* Compact Mobile Dark Navy / Desktop Warm Amber Welcome Header */}
  <GlassCard
  padding="p-4 sm:p-6"
@@ -355,8 +355,8 @@ export default function TeacherPortal() {
  </div>
  )}
 
- {/* Desktop Navigation Tabs (Mobile uses Fixed Bottom Nav) */}
- <div className="hidden md:flex flex-wrap items-center gap-1.5 pb-2 border-b border-slate-200 text-sm">
+ {/* Tablet (horizontal pill bar) & Desktop (balanced 2-row 6-col grid) Navigation Tabs */}
+ <div className="hidden md:flex md:flex-nowrap md:overflow-x-auto no-scrollbar lg:grid lg:grid-cols-6 lg:overflow-visible gap-2 pb-2.5 border-b border-slate-200">
  {visibleTeacherTabs.map((tab) => {
  const Icon = tab.icon;
  const isActive = activeTab === tab.key;
@@ -364,14 +364,14 @@ export default function TeacherPortal() {
  <button
  key={tab.key}
  onClick={() => setActiveTab(tab.key)}
- className={`flex items-center gap-2 px-3.5 py-2 rounded-lg font-semibold transition-all duration-150 ease-out active:scale-[0.98] whitespace-nowrap text-xs md:text-[13px] cursor-pointer ${
+ className={`flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg font-semibold transition-all duration-150 ease-out active:scale-[0.98] whitespace-nowrap shrink-0 text-[13px] cursor-pointer ${
  isActive
- ? 'bg-[#FFD978] text-slate-900 border border-amber-300/80'
+ ? 'bg-[#FFD978] text-slate-900 border border-amber-300/80 shadow-2xs'
  : 'bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 border border-slate-200'
  }`}
  >
- <Icon className="w-4 h-4" />
- <span>{tab.label}</span>
+ <Icon className="w-4 h-4 shrink-0" />
+ <span className="truncate">{tab.label}</span>
  </button>
  );
  })}
