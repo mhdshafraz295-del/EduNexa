@@ -251,7 +251,7 @@ export default function PdfCanvasViewer({
             <div className="min-w-0 flex-1">
               <h3 className="text-xs sm:text-sm font-semibold text-slate-900 truncate">{title}</h3>
               {watermarkBadge && (
-                <div className="inline-flex items-center gap-1 mt-0.5 text-[10px] sm:text-[11px] font-semibold text-emerald-700">
+                <div className="inline-flex items-center gap-1 mt-0.5 text-[10px] sm:text-[11px] font-semibold text-emerald-700 max-w-[190px] sm:max-w-none">
                   <ShieldCheck className="w-3 h-3 shrink-0" />
                   <span className="truncate">{watermarkBadge}</span>
                 </div>

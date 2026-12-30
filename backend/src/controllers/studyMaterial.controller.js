@@ -278,7 +278,10 @@ export async function getMyPurchases(req, res) {
  */
 export async function streamMaterialPdf(req, res) {
   try {
-    const isDownload = req.query.download === 'true' || req.query.download === '1';
+    const isDownload =
+      req.query.download === 'true' ||
+      req.query.download === '1' ||
+      req.query.mode === 'download';
     const result = await studyMaterialService.getStudyMaterialPdfStream(
       req.instituteId,
       req.user,
@@ -305,6 +308,7 @@ export async function streamMaterialPdf(req, res) {
       contentType.toLowerCase().includes('pdf') ||
       (result.fileName || '').toLowerCase().endsWith('.pdf');
     const shouldWatermark =
+      isDownload &&
       isPdf &&
       result.watermarkEnabled !== false &&
       (req.user?.role === 'STUDENT' || req.user?.role === 'PARENT') &&
@@ -326,11 +330,13 @@ export async function streamMaterialPdf(req, res) {
           `[PDF Watermark] Failed to stamp material #${req.params.id} (falling back to original PDF):`,
           wmErr.message
         );
+        res.setHeader('X-Watermarked', 'false');
         res.setHeader('Content-Length', originalBuffer.length);
         return res.end(originalBuffer);
       }
     }
 
+    res.setHeader('X-Watermarked', 'false');
     if (resource.contentLength) {
       res.setHeader('Content-Length', resource.contentLength);
     }

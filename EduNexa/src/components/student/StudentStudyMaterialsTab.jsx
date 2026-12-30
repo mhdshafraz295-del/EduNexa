@@ -861,7 +861,7 @@ export default function StudentStudyMaterialsTab({ student, institute }) {
  )}
 
  {/* ========================================================= */}
- {/* 6. IN-APP PDF VIEWER MODAL (CANVAS RENDERER + ANTI-LEAK) */}
+ {/* 6. IN-APP PDF VIEWER MODAL (CLEAN IN-APP READING; WATERMARK ON DOWNLOAD) */}
  {/* ========================================================= */}
  <PdfCanvasViewer
  open={pdfModal.open}
@@ -870,10 +870,10 @@ export default function StudentStudyMaterialsTab({ student, institute }) {
  blobUrl={pdfModal.blobUrl}
  loading={pdfModal.loading}
  error={pdfModal.error}
- watermarkText={pdfModal.watermarkEnabled ? watermarkOverlayText : ''}
+ watermarkText=""
  watermarkBadge={
  pdfModal.watermarkEnabled
- ? `Protected Document • Watermarked for ${watermarkStudentId}`
+ ? `Protected Download • ${watermarkStudentId}`
  : ''
  }
  onDownload={pdfModal.material ? () => handleDownload(pdfModal.material) : undefined}

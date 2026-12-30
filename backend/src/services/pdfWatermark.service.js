@@ -53,30 +53,32 @@ export async function watermarkPdfBuffer(
   const watermarkText = parts.join(' \u2022 ');
 
   const pages = pdfDoc.getPages();
-  const fontSize = 14;
+  const fontSize = 13;
   const textWidth = font.widthOfTextAtSize(watermarkText, fontSize);
-  const stepX = Math.max(textWidth * 0.85, 240);
-  const stepY = 175;
+  // Diagonal projection of rotated 45° text
+  const diagOffset = (textWidth * Math.SQRT1_2) / 2;
 
   for (const page of pages) {
     const { width, height } = page.getSize();
 
-    // Tile diagonally across the entire page including margins so cropping cannot remove it
-    for (let y = -height * 0.25; y < height * 1.25; y += stepY) {
-      for (let x = -width * 0.35; x < width * 1.15; x += stepX) {
-        page.drawText(watermarkText, {
-          x,
-          y,
-          size: fontSize,
-          font,
-          color: rgb(0.12, 0.16, 0.23), // dark slate gray
-          opacity: 0.12,
-          rotate: degrees(45),
-        });
-      }
+    // Place 2–3 subtle, well-spaced diagonal stamps per page so downloaded notes stay clean and readable
+    const yRatios = height >= 650 ? [0.24, 0.52, 0.8] : [0.34, 0.68];
+    const centerX = width / 2;
+
+    for (const ratio of yRatios) {
+      const centerY = height * ratio;
+      page.drawText(watermarkText, {
+        x: Math.max(24, centerX - diagOffset),
+        y: Math.max(36, centerY - diagOffset),
+        size: fontSize,
+        font,
+        color: rgb(0.2, 0.25, 0.33), // light slate gray
+        opacity: 0.055,
+        rotate: degrees(45),
+      });
     }
 
-    // Subtle footer stamp at bottom center for quick traceability
+    // Crisp small bottom footer stamp for quick traceability
     const footerSize = 8;
     const footerWidth = font.widthOfTextAtSize(watermarkText, footerSize);
     page.drawText(watermarkText, {
