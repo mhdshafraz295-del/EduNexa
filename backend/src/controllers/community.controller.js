@@ -476,13 +476,44 @@ export async function deleteGroup(req, res) {
   }
 }
 
+async function canManageGroupDp(instituteId, group, user) {
+  if (isInstituteAdmin(user)) return true;
+  if (group.createdById === user.id) return true;
+  const role = String(user?.role || '').toUpperCase();
+  if (role === 'TEACHER') {
+    const membership = await prisma.groupMember.findUnique({
+      where: { groupId_userId: { groupId: group.id, userId: user.id } },
+      select: { role: true },
+    });
+    if (membership && (membership.role === 'ADMIN' || membership.role === 'MODERATOR')) {
+      return true;
+    }
+    if (group.classId || group.subjectId) {
+      const teacher = await prisma.teacher.findFirst({
+        where: { userId: user.id, instituteId },
+        select: { id: true },
+      });
+      if (teacher) {
+        const assignment = await prisma.teacherAssignment.findFirst({
+          where: {
+            instituteId,
+            teacherId: teacher.id,
+            ...(group.classId ? { classId: group.classId } : {}),
+            ...(group.subjectId ? { subjectId: group.subjectId } : {}),
+          },
+          select: { id: true },
+        });
+        if (assignment) return true;
+      }
+    }
+  }
+  return false;
+}
+
 export async function uploadGroupAvatar(req, res) {
   try {
     const instituteId = getStrictInstituteId(req);
     if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
-    if (!isInstituteAdmin(req.user)) {
-      return res.status(403).json({ success: false, message: 'Only Institute Admins can update group DP.' });
-    }
     if (!req.file) {
       return res.status(400).json({ success: false, message: 'Avatar image file is required.' });
     }
@@ -492,6 +523,15 @@ export async function uploadGroupAvatar(req, res) {
     if (!existing) {
       try { fs.unlinkSync(req.file.path); } catch {}
       return res.status(404).json({ success: false, message: 'Group not found in your institute.' });
+    }
+
+    const allowed = await canManageGroupDp(instituteId, existing, req.user);
+    if (!allowed) {
+      try { fs.unlinkSync(req.file.path); } catch {}
+      return res.status(403).json({
+        success: false,
+        message: 'Only Institute Admins or the assigned Teacher can update this group DP.',
+      });
     }
 
     // Store compressed circular DP directly in DB as Base64 Data URL (survives Railway ephemeral redeploys)
@@ -507,8 +547,40 @@ export async function uploadGroupAvatar(req, res) {
 
     res.json({ success: true, data: { avatarUrl: updated.avatarUrl }, message: 'Group DP updated.' });
   } catch (error) {
+    if (req.file) try { fs.unlinkSync(req.file.path); } catch {}
     console.error('[Community] uploadGroupAvatar error:', error.message);
     res.status(500).json({ success: false, message: 'Failed to upload group DP.' });
+  }
+}
+
+export async function removeGroupAvatar(req, res) {
+  try {
+    const instituteId = getStrictInstituteId(req);
+    if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
+
+    const groupId = parseInt(req.params.id, 10);
+    const existing = await prisma.group.findFirst({ where: { id: groupId, instituteId } });
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Group not found in your institute.' });
+    }
+
+    const allowed = await canManageGroupDp(instituteId, existing, req.user);
+    if (!allowed) {
+      return res.status(403).json({
+        success: false,
+        message: 'Only Institute Admins or the assigned Teacher can remove this group DP.',
+      });
+    }
+
+    await prisma.group.update({
+      where: { id: existing.id },
+      data: { avatarUrl: null },
+    });
+
+    res.json({ success: true, data: { avatarUrl: null }, message: 'Group DP removed.' });
+  } catch (error) {
+    console.error('[Community] removeGroupAvatar error:', error.message);
+    res.status(500).json({ success: false, message: 'Failed to remove group DP.' });
   }
 }
 

@@ -120,6 +120,8 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
     allowReplies: true,
   });
   const [savingGroup, setSavingGroup] = useState(false);
+  const [pendingGroupAvatarFile, setPendingGroupAvatarFile] = useState(null);
+  const [pendingGroupAvatarPreview, setPendingGroupAvatarPreview] = useState(null);
   const [syncingMembers, setSyncingMembers] = useState(false);
   const [classesList, setClassesList] = useState([]);
   const [subjectsList, setSubjectsList] = useState([]);
@@ -588,6 +590,8 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
 
   const openCreateGroupModal = () => {
     setEditingGroupId(null);
+    setPendingGroupAvatarFile(null);
+    setPendingGroupAvatarPreview(null);
     setGroupForm({
       name: '',
       type: 'BATCH',
@@ -603,6 +607,8 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
   const openEditGroupModal = (grp) => {
     if (!grp) return;
     setEditingGroupId(grp.id);
+    setPendingGroupAvatarFile(null);
+    setPendingGroupAvatarPreview(grp.avatarUrl || null);
     setGroupForm({
       name: grp.name || '',
       type: grp.type || 'BATCH',
@@ -613,6 +619,22 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
       allowReplies: grp.allowReplies !== false,
     });
     setCreateGroupOpen(true);
+  };
+
+  const handleRemoveGroupDp = async (groupId) => {
+    try {
+      const res = await apiRequest(`/groups/${groupId}/avatar`, { method: 'DELETE' });
+      if (res.success) {
+        setPendingGroupAvatarPreview(null);
+        setGroups((prev) => prev.map((g) => (g.id === groupId ? { ...g, avatarUrl: null } : g)));
+        if (selectedGroupId === groupId) {
+          setActiveGroup((prev) => (prev ? { ...prev, avatarUrl: null } : prev));
+        }
+        showToast('Group DP removed.');
+      }
+    } catch (err) {
+      showToast(err?.message || 'Failed to remove group DP.');
+    }
   };
 
   const handleSyncGroupMembers = async (groupId) => {
@@ -646,8 +668,26 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
         }),
       });
       if (res.success) {
+        const savedGroupId = res.data?.id || editingGroupId;
+        let uploadedAvatarUrl = res.data?.avatarUrl || null;
+
+        // If a Group DP was cropped during Create/Edit, upload it immediately
+        if (pendingGroupAvatarFile && savedGroupId) {
+          const avForm = new FormData();
+          avForm.append('avatar', pendingGroupAvatarFile);
+          const avRes = await apiRequest(`/groups/${savedGroupId}/avatar`, {
+            method: 'POST',
+            body: avForm,
+          }).catch(() => null);
+          if (avRes?.success && avRes.data?.avatarUrl) {
+            uploadedAvatarUrl = avRes.data.avatarUrl;
+          }
+        }
+
         setCreateGroupOpen(false);
         setEditingGroupId(null);
+        setPendingGroupAvatarFile(null);
+        setPendingGroupAvatarPreview(null);
         setGroupForm({
           name: '',
           type: 'BATCH',
@@ -658,8 +698,9 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
           allowReplies: true,
         });
         if (isEditing && res.data) {
-          setActiveGroup((prev) => (prev && prev.id === res.data.id ? { ...prev, ...res.data } : prev));
-          setGroups((prev) => prev.map((g) => (g.id === res.data.id ? { ...g, ...res.data } : g)));
+          const merged = { ...res.data, ...(uploadedAvatarUrl ? { avatarUrl: uploadedAvatarUrl } : {}) };
+          setActiveGroup((prev) => (prev && prev.id === merged.id ? { ...prev, ...merged } : prev));
+          setGroups((prev) => prev.map((g) => (g.id === merged.id ? { ...g, ...merged } : g)));
         }
         showToast(res.message || (isEditing ? 'Group updated!' : 'Group created!'));
         fetchGroups(true);
@@ -713,6 +754,14 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
   };
 
   const handleUploadCroppedDp = async (file) => {
+    if (dpCropModal.mode === 'GROUP_DRAFT') {
+      setPendingGroupAvatarFile(file);
+      const reader = new FileReader();
+      reader.onload = () => setPendingGroupAvatarPreview(reader.result);
+      reader.readAsDataURL(file);
+      return;
+    }
+
     const formData = new FormData();
     formData.append('avatar', file);
     if (dpCropModal.mode === 'GROUP' && dpCropModal.groupId) {
@@ -721,10 +770,16 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
         body: formData,
       });
       if (res.success) {
+        const newUrl = res.data.avatarUrl;
         showToast('Group DP updated!');
-        fetchGroups(true);
+        setGroups((prev) =>
+          prev.map((g) => (g.id === dpCropModal.groupId ? { ...g, avatarUrl: newUrl } : g))
+        );
         if (selectedGroupId === dpCropModal.groupId) {
-          setActiveGroup((prev) => (prev ? { ...prev, avatarUrl: res.data.avatarUrl } : prev));
+          setActiveGroup((prev) => (prev ? { ...prev, avatarUrl: newUrl } : prev));
+        }
+        if (editingGroupId === dpCropModal.groupId) {
+          setPendingGroupAvatarPreview(newUrl);
         }
       }
     } else {
@@ -1195,9 +1250,9 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
 
                     <button
                       type="button"
-                      disabled={!isAdmin}
+                      disabled={!isModerator}
                       onClick={() =>
-                        isAdmin &&
+                        isModerator &&
                         setDpCropModal({
                           open: true,
                           mode: 'GROUP',
@@ -1205,20 +1260,22 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
                           title: `Update ${activeGroup.name} DP`,
                         })
                       }
-                      title={isAdmin ? 'Change Group DP' : activeGroup.name}
-                      className={`relative w-10 h-10 rounded-full overflow-hidden shrink-0 flex items-center justify-center text-white font-bold ${
+                      title={isModerator ? 'Change Group DP' : activeGroup.name}
+                      className={`relative w-10 h-10 rounded-full shrink-0 flex items-center justify-center text-white font-bold ${
                         (GROUP_TYPE_META[activeGroup.type] || GROUP_TYPE_META.BATCH).bg
-                      } ${isAdmin ? 'cursor-pointer group' : ''}`}
+                      } ${isModerator ? 'cursor-pointer group' : ''}`}
                     >
-                      <ProtectedCommunityImage
-                        url={activeGroup.avatarUrl}
-                        alt={activeGroup.name}
-                        className="w-full h-full object-cover"
-                        fallback={<span>{activeGroup.name.charAt(0).toUpperCase()}</span>}
-                      />
-                      {isAdmin && (
-                        <span className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                          <Camera className="w-4 h-4 text-white" />
+                      <div className="w-10 h-10 rounded-full overflow-hidden flex items-center justify-center">
+                        <ProtectedCommunityImage
+                          url={activeGroup.avatarUrl}
+                          alt={activeGroup.name}
+                          className="w-10 h-10 rounded-full object-cover"
+                          fallback={<span>{activeGroup.name.charAt(0).toUpperCase()}</span>}
+                        />
+                      </div>
+                      {isModerator && (
+                        <span className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-slate-900 text-white border border-white flex items-center justify-center shadow-2xs">
+                          <Camera className="w-2.5 h-2.5" />
                         </span>
                       )}
                     </button>
@@ -1481,6 +1538,51 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
               </button>
             </div>
             <form onSubmit={handleCreateOrUpdateGroup} className="p-5 space-y-3.5">
+              {/* Group DP Preview & Upload */}
+              <div className="flex items-center gap-3.5 pb-1">
+                <div className="relative w-14 h-14 rounded-full bg-emerald-700 text-white flex items-center justify-center overflow-hidden shrink-0 ring-1 ring-slate-200">
+                  {pendingGroupAvatarPreview ? (
+                    <ProtectedCommunityImage
+                      url={pendingGroupAvatarPreview}
+                      alt="Group DP"
+                      className="w-14 h-14 rounded-full object-cover"
+                      fallback={<Users className="w-6 h-6" />}
+                    />
+                  ) : (
+                    <Users className="w-6 h-6" />
+                  )}
+                </div>
+                <div className="space-y-1">
+                  <p className="text-xs font-semibold text-slate-800">Group Profile Photo (DP)</p>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDpCropModal({
+                          open: true,
+                          mode: editingGroupId ? 'GROUP' : 'GROUP_DRAFT',
+                          groupId: editingGroupId || null,
+                          title: editingGroupId ? 'Update Group DP' : 'Crop Group DP',
+                        })
+                      }
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700 cursor-pointer"
+                    >
+                      <Camera className="w-3 h-3 text-emerald-600" />
+                      <span>{pendingGroupAvatarPreview ? 'Change DP' : 'Upload DP'}</span>
+                    </button>
+                    {editingGroupId && pendingGroupAvatarPreview && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveGroupDp(editingGroupId)}
+                        className="text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Group Name *</label>
                 <input
