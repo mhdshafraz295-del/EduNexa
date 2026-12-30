@@ -83,31 +83,159 @@ function summarizeReactions(reactions = [], currentUserId = null) {
 }
 
 // =========================================================================
-// 1. GROUPS CRUD & GROUP AVATAR (STRICTLY TENANT-SCOPED)
+// 1. GROUPS CRUD & GROUP AVATAR (STRICTLY TENANT-SCOPED + LIVE ENROLLMENT)
 // =========================================================================
 
 /**
- * Strict multi-tenant + membership guard for every group endpoint.
- * Admins of the same institute have access; Students/Teachers/Parents MUST be explicit GroupMembers.
+ * Compute live active classIds & subjectIds for a Student, Teacher, or Parent strictly within instituteId.
+ * Never trusts stale GroupMember rows alone when a group is tied to a subjectId or classId.
+ */
+async function getUserActiveScope(instituteId, user) {
+  const classIds = new Set();
+  const subjectIds = new Set();
+  const role = String(user?.role || '').toUpperCase();
+
+  if (role === 'STUDENT') {
+    const st = await prisma.student.findFirst({
+      where: { userId: user.id, instituteId, approvalStatus: 'ACTIVE' },
+      select: {
+        classId: true,
+        studentEnrollments: {
+          where: { instituteId, status: 'ACTIVE' },
+          select: { classId: true },
+        },
+        studentSubjects: {
+          where: { instituteId },
+          select: { subjectId: true },
+        },
+      },
+    });
+    if (st) {
+      if (st.classId) classIds.add(st.classId);
+      for (const e of st.studentEnrollments || []) {
+        if (e.classId) classIds.add(e.classId);
+      }
+      for (const s of st.studentSubjects || []) {
+        if (s.subjectId) subjectIds.add(s.subjectId);
+      }
+    }
+  } else if (role === 'TEACHER') {
+    const teacher = await prisma.teacher.findFirst({
+      where: { userId: user.id, instituteId },
+      select: {
+        id: true,
+        classes: { where: { instituteId }, select: { id: true } },
+        teacherAssignments: {
+          where: { instituteId },
+          select: { classId: true, subjectId: true },
+        },
+      },
+    });
+    if (teacher) {
+      for (const c of teacher.classes || []) {
+        if (c.id) classIds.add(c.id);
+      }
+      for (const ta of teacher.teacherAssignments || []) {
+        if (ta.classId) classIds.add(ta.classId);
+        if (ta.subjectId) subjectIds.add(ta.subjectId);
+      }
+    }
+  } else if (role === 'PARENT') {
+    const parent = await prisma.parent.findFirst({
+      where: { userId: user.id, instituteId },
+      select: {
+        students: {
+          select: {
+            student: {
+              select: {
+                instituteId: true,
+                approvalStatus: true,
+                classId: true,
+                studentEnrollments: {
+                  where: { instituteId, status: 'ACTIVE' },
+                  select: { classId: true },
+                },
+                studentSubjects: {
+                  where: { instituteId },
+                  select: { subjectId: true },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+    for (const link of parent?.students || []) {
+      const child = link.student;
+      if (!child || child.instituteId !== instituteId || child.approvalStatus !== 'ACTIVE') continue;
+      if (child.classId) classIds.add(child.classId);
+      for (const e of child.studentEnrollments || []) {
+        if (e.classId) classIds.add(e.classId);
+      }
+      for (const s of child.studentSubjects || []) {
+        if (s.subjectId) subjectIds.add(s.subjectId);
+      }
+    }
+  }
+
+  return { classIds, subjectIds };
+}
+
+function isUserEligibleForGroup(instituteId, group, user, scope, hasExplicitMembership) {
+  if (!group || group.instituteId !== instituteId) return false;
+  if (isInstituteAdmin(user)) return true;
+
+  // Group creator (e.g., Teacher who created the group) retains access within same institute
+  if (group.createdById === user.id) return true;
+
+  // Strict Subject enrollment check (if group has subjectId, user MUST be actively enrolled/assigned to that subjectId)
+  if (group.subjectId) {
+    if (!scope.subjectIds.has(group.subjectId)) return false;
+    if (group.classId && !scope.classIds.has(group.classId)) return false;
+    return true;
+  }
+
+  // Strict Class/Batch enrollment check (if group has classId and no subjectId)
+  if (group.classId) {
+    return scope.classIds.has(group.classId);
+  }
+
+  // Unscoped/manual group (e.g., Noticeboard or Alumni): require explicit GroupMember row in same institute
+  return Boolean(hasExplicitMembership);
+}
+
+/**
+ * Strict multi-tenant + live Subject/Class enrollment guard for every group endpoint.
+ * Never trusts stale GroupMember rows if the user is no longer enrolled in the group's subjectId/classId.
  */
 async function assertGroupAccess(instituteId, groupId, user) {
   const group = await prisma.group.findFirst({ where: { id: groupId, instituteId } });
   if (!group) {
     return { errorStatus: 404, errorMessage: 'Group not found in your institute.', group: null };
   }
-  if (!isInstituteAdmin(user)) {
-    const membership = await prisma.groupMember.findUnique({
-      where: { groupId_userId: { groupId: group.id, userId: user.id } },
-      select: { id: true, role: true },
-    });
-    if (!membership) {
-      return {
-        errorStatus: 403,
-        errorMessage: 'Access denied. You are not enrolled in this group.',
-        group: null,
-      };
-    }
+  if (isInstituteAdmin(user)) {
+    return { errorStatus: null, errorMessage: null, group };
   }
+
+  const [scope, membership] = await Promise.all([
+    getUserActiveScope(instituteId, user),
+    prisma.groupMember.findUnique({
+      where: { groupId_userId: { groupId: group.id, userId: user.id } },
+      select: { id: true, instituteId: true },
+    }),
+  ]);
+
+  const hasExplicitMembership = Boolean(membership && membership.instituteId === instituteId);
+  const eligible = isUserEligibleForGroup(instituteId, group, user, scope, hasExplicitMembership);
+
+  if (!eligible) {
+    return {
+      errorStatus: 403,
+      errorMessage: 'Access denied. You are not actively enrolled in this subject/class group.',
+      group: null,
+    };
+  }
+
   return { errorStatus: null, errorMessage: null, group };
 }
 
@@ -116,35 +244,37 @@ export async function listGroups(req, res) {
     const instituteId = getStrictInstituteId(req);
     if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
     const userId = req.user.id;
+    const adminUser = isInstituteAdmin(req.user);
 
-    // Strict membership visibility:
-    // Admin sees all groups in their institute; Students/Teachers/Parents ONLY see groups they are explicitly a GroupMember of.
-    const groupWhere = isInstituteAdmin(req.user)
-      ? { instituteId }
-      : {
-          instituteId,
-          members: { some: { userId, instituteId } },
-        };
+    const [scope, allInstituteGroups] = await Promise.all([
+      adminUser ? Promise.resolve(null) : getUserActiveScope(instituteId, req.user),
+      prisma.group.findMany({
+        where: { instituteId },
+        include: {
+          class: { select: { id: true, name: true, section: true } },
+          subject: { select: { id: true, name: true, code: true } },
+          _count: { select: { members: true } },
+          members: {
+            where: { userId, instituteId },
+            select: { id: true, role: true, lastReadAt: true },
+          },
+          messages: {
+            where: { instituteId, status: { in: ['APPROVED', 'PENDING'] } },
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+            include: { sender: { select: USER_PROFILE_SELECT } },
+          },
+        },
+        orderBy: [{ type: 'asc' }, { updatedAt: 'desc' }],
+      }),
+    ]);
 
-    const groups = await prisma.group.findMany({
-      where: groupWhere,
-      include: {
-        class: { select: { id: true, name: true, section: true } },
-        subject: { select: { id: true, name: true, code: true } },
-        _count: { select: { members: true } },
-        members: {
-          where: { userId, instituteId },
-          select: { id: true, role: true, lastReadAt: true },
-        },
-        messages: {
-          where: { instituteId, status: { in: ['APPROVED', 'PENDING'] } },
-          orderBy: { createdAt: 'desc' },
-          take: 1,
-          include: { sender: { select: USER_PROFILE_SELECT } },
-        },
-      },
-      orderBy: [{ type: 'asc' }, { updatedAt: 'desc' }],
-    });
+    // Strictly filter groups by LIVE subjectId/classId enrollment (or explicit membership for unscoped groups)
+    const groups = adminUser
+      ? allInstituteGroups
+      : allInstituteGroups.filter((g) =>
+          isUserEligibleForGroup(instituteId, g, req.user, scope, Boolean(g.members?.length))
+        );
 
     // Compute unread counts efficiently
     const enriched = await Promise.all(
@@ -199,14 +329,14 @@ export async function listGroups(req, res) {
 }
 
 /**
- * Bulk auto-enroll all matching active students & assigned teachers for a Group's classId / subjectId.
- * Strictly scoped to instituteId; uses skipDuplicates so 100+ students enroll in a single DB call.
+ * Bulk auto-enroll ONLY actively enrolled students & assigned teachers matching instituteId + classId/subjectId,
+ * AND prune stale GroupMember rows for users who are no longer enrolled in that subject/class.
  */
 async function syncGroupMembersForScope(instituteId, group) {
-  const { id: groupId, classId, subjectId } = group;
+  const { id: groupId, classId, subjectId, createdById } = group;
   if (!classId && !subjectId) {
     const totalMembers = await prisma.groupMember.count({ where: { groupId, instituteId } });
-    return { addedCount: 0, totalMembers };
+    return { addedCount: 0, removedCount: 0, totalMembers };
   }
 
   const studentWhere = {
@@ -224,12 +354,10 @@ async function syncGroupMembersForScope(instituteId, group) {
     });
   }
 
+  // STRICT subject enrollment check: ONLY students explicitly enrolled in this exact subjectId
   if (subjectId) {
     studentWhere.AND.push({
-      OR: [
-        { studentSubjects: { some: { subjectId, instituteId } } },
-        ...(classId ? [{ subjectsConfigured: false }] : []),
-      ],
+      studentSubjects: { some: { subjectId, instituteId } },
     });
   }
 
@@ -249,22 +377,33 @@ async function syncGroupMembersForScope(instituteId, group) {
   ]);
 
   const memberRows = [];
-  const seenUserIds = new Set();
+  const eligibleUserIds = new Set();
+  if (createdById) eligibleUserIds.add(createdById);
 
   for (const ta of matchingTeacherAssignments) {
     const uid = ta.teacher?.userId;
-    if (uid && !seenUserIds.has(uid)) {
-      seenUserIds.add(uid);
+    if (uid && !eligibleUserIds.has(uid)) {
+      eligibleUserIds.add(uid);
       memberRows.push({ instituteId, groupId, userId: uid, role: 'MODERATOR' });
     }
   }
 
   for (const st of matchingStudents) {
-    if (st.userId && !seenUserIds.has(st.userId)) {
-      seenUserIds.add(st.userId);
+    if (st.userId && !eligibleUserIds.has(st.userId)) {
+      eligibleUserIds.add(st.userId);
       memberRows.push({ instituteId, groupId, userId: st.userId, role: 'MEMBER' });
     }
   }
+
+  // Prune stale GroupMember rows (keep ADMIN members & newly verified eligible users)
+  const pruned = await prisma.groupMember.deleteMany({
+    where: {
+      instituteId,
+      groupId,
+      role: { not: 'ADMIN' },
+      userId: { notIn: Array.from(eligibleUserIds) },
+    },
+  });
 
   let addedCount = 0;
   if (memberRows.length > 0) {
@@ -276,7 +415,7 @@ async function syncGroupMembersForScope(instituteId, group) {
   }
 
   const totalMembers = await prisma.groupMember.count({ where: { groupId, instituteId } });
-  return { addedCount, totalMembers };
+  return { addedCount, removedCount: pruned.count || 0, totalMembers };
 }
 
 export async function createGroup(req, res) {
@@ -1432,21 +1571,19 @@ export async function streamCommunityMedia(req, res) {
     const safeName = path.basename(filename || '');
     if (!safeName) return res.status(404).json({ success: false, message: 'Media not found.' });
 
-    // For group attachments, also verify caller is Admin or an enrolled GroupMember of that group
+    // For group attachments, verify caller has live enrollment/admin access to that group
     if (category === 'groups' && !isInstituteAdmin(req.user)) {
       const expectedMediaUrl = `/api/community/media/groups/${targetInstituteId}/${safeName}`;
       const ownerMsg = await prisma.groupMessage.findFirst({
         where: { instituteId: targetInstituteId, mediaUrl: expectedMediaUrl },
         select: { groupId: true },
       });
-      if (ownerMsg) {
-        const membership = await prisma.groupMember.findUnique({
-          where: { groupId_userId: { groupId: ownerMsg.groupId, userId: req.user.id } },
-          select: { id: true },
-        });
-        if (!membership) {
-          return res.status(403).json({ success: false, message: 'Access denied. You are not enrolled in this group.' });
-        }
+      if (!ownerMsg) {
+        return res.status(404).json({ success: false, message: 'Media not found in your institute.' });
+      }
+      const access = await assertGroupAccess(targetInstituteId, ownerMsg.groupId, req.user);
+      if (access.errorStatus) {
+        return res.status(access.errorStatus).json({ success: false, message: access.errorMessage });
       }
     }
 
