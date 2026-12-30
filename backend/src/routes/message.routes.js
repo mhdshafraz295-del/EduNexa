@@ -27,6 +27,7 @@ router.get('/conversations/:id', messageController.getConversationThread);
 router.post('/conversations/:id/messages', uploadMessageAttachment.single('file'), messageController.sendReply);
 router.patch('/conversations/:id/read', messageController.markConversationRead);
 router.patch('/conversations/:id/archive', messageController.archiveConversation);
+router.patch('/conversations/:id/pin', messageController.togglePinMessage);
 router.delete('/conversations/:id', messageController.deleteConversation);
 
 // 4. Messages (Edit / Delete)

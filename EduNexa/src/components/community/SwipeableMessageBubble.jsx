@@ -49,7 +49,7 @@ function getRemainingHours(expiresAt, fallbackHoursLeft = null) {
   return null;
 }
 
-function formatExpiryLabel(hours) {
+export function formatExpiryLabel(hours) {
   if (hours === null || hours === undefined) return null;
   if (hours > 24) {
     return `${Math.ceil(hours / 24)}d left`;
@@ -71,7 +71,7 @@ function parseDurationHint(mediaName) {
   return match ? parseInt(match[1], 10) : 0;
 }
 
-function VoiceMessagePlayer({ url, mediaName, fallbackDuration = 0, isMine, expiryLabel, meta = null }) {
+export function VoiceMessagePlayer({ url, mediaName, fallbackDuration = 0, isMine, expiryLabel, meta = null }) {
   const { src, expired, loading } = useProtectedMediaUrl(url);
   const audioRef = useRef(null);
   const [playing, setPlaying] = useState(false);

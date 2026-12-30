@@ -279,26 +279,61 @@ const messageStorage = multer.diskStorage({
 });
 
 const messageFileFilter = (req, file, cb) => {
-  const allowedMimeTypes = [
+  const allowedMimeTypes = new Set([
     'application/pdf',
     'image/jpeg',
+    'image/jpg',
     'image/png',
     'image/webp',
+    'image/gif',
     'application/msword',
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  ];
+    'audio/webm',
+    'audio/ogg',
+    'audio/mp4',
+    'audio/mpeg',
+    'audio/mp3',
+    'audio/wav',
+    'audio/aac',
+    'audio/x-m4a',
+    'audio/m4a',
+    'video/webm',
+  ]);
 
   const ext = path.extname(file.originalname).toLowerCase();
-  const allowedExtensions = ['.pdf', '.jpg', '.jpeg', '.png', '.webp', '.doc', '.docx'];
+  const allowedExtensions = [
+    '.pdf',
+    '.jpg',
+    '.jpeg',
+    '.png',
+    '.webp',
+    '.gif',
+    '.doc',
+    '.docx',
+    '.webm',
+    '.mp4',
+    '.m4a',
+    '.ogg',
+    '.mp3',
+    '.wav',
+    '.aac',
+  ];
 
   if (!allowedExtensions.includes(ext)) {
-    return cb(new Error(`Unsupported attachment extension '${ext}'. Allowed: PDF, JPG, PNG, WEBP, DOC, DOCX.`), false);
+    return cb(
+      new Error(`Unsupported attachment extension '${ext}'. Allowed: Images, Audio/Voice Notes, PDF, DOC, DOCX.`),
+      false
+    );
   }
 
-  if (allowedMimeTypes.includes(file.mimetype)) {
+  const cleanMime = String(file.mimetype || '').split(';')[0].trim().toLowerCase();
+  if (allowedMimeTypes.has(cleanMime) || cleanMime.startsWith('audio/')) {
     cb(null, true);
   } else {
-    cb(new Error(`Invalid MIME type '${file.mimetype}'. Allowed: PDF, JPG, PNG, WEBP, DOC, DOCX.`), false);
+    cb(
+      new Error(`Invalid MIME type '${file.mimetype}'. Allowed: Images, Audio/Voice Notes, PDF, DOC, DOCX.`),
+      false
+    );
   }
 };
 
@@ -339,8 +374,22 @@ export function validateMessageAttachmentMagicBytes(filePath) {
     const isDoc = buffer[0] === 0xD0 && buffer[1] === 0xCF && buffer[2] === 0x11 && buffer[3] === 0xE0;
     // DOCX (ZIP archive header): PK\x03\x04 (50 4B 03 04)
     const isDocx = buffer[0] === 0x50 && buffer[1] === 0x4B && buffer[2] === 0x03 && buffer[3] === 0x04;
+    // GIF: GIF87a / GIF89a
+    const isGif = buffer.toString('ascii', 0, 3) === 'GIF';
+    // WebM / Matroska EBML header: 1A 45 DF A3
+    const isWebm = buffer[0] === 0x1A && buffer[1] === 0x45 && buffer[2] === 0xDF && buffer[3] === 0xA3;
+    // MP4 / M4A: ....ftyp
+    const isMp4 = buffer.toString('ascii', 4, 8) === 'ftyp';
+    // OGG: OggS
+    const isOgg = buffer.toString('ascii', 0, 4) === 'OggS';
+    // WAV: RIFF....WAVE
+    const isWav = buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WAVE';
+    // MP3 (ID3 or MPEG frame sync) & AAC ADTS
+    const isMp3OrAac =
+      buffer.toString('ascii', 0, 3) === 'ID3' ||
+      (buffer[0] === 0xFF && (buffer[1] & 0xE0) === 0xE0);
 
-    return isPdf || isJpeg || isPng || isWebp || isDoc || isDocx;
+    return isPdf || isJpeg || isPng || isWebp || isGif || isDoc || isDocx || isWebm || isMp4 || isOgg || isWav || isMp3OrAac;
   } catch (err) {
     console.error('Error checking message attachment magic bytes:', err);
     return false;

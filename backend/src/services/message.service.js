@@ -5,6 +5,22 @@ import { validateUserCanMessage, getAllowedRecipients, formatRecipientInfo } fro
 import { validateMessageAttachmentMagicBytes, PROTECTED_MESSAGE_DIR } from '../middleware/upload.middleware.js';
 import { processStorageUpload } from './storage/storageResolver.js';
 
+const DM_ATTACHMENT_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days (168 hours)
+
+function computeDmAttachmentExpiry(createdAt) {
+  if (!createdAt) return { expiresAt: null, hoursLeft: null, isExpired: false };
+  const expiresAtMs = new Date(createdAt).getTime() + DM_ATTACHMENT_TTL_MS;
+  const diffMs = expiresAtMs - Date.now();
+  if (diffMs <= 0) {
+    return { expiresAt: new Date(expiresAtMs).toISOString(), hoursLeft: 0, isExpired: true };
+  }
+  return {
+    expiresAt: new Date(expiresAtMs).toISOString(),
+    hoursLeft: Math.min(168, Math.max(1, Math.ceil(diffMs / (60 * 60 * 1000)))),
+    isExpired: false,
+  };
+}
+
 /**
  * Creates or reuses a direct conversation and appends the initial message.
  */
@@ -677,6 +693,43 @@ export async function getConversationThread(instituteId, userId, conversationId,
       (!previousLastReadAt || new Date(m.createdAt).getTime() > new Date(previousLastReadAt).getTime())
   );
 
+  // Load pinned message if set (strictly tenant-isolated)
+  let pinnedMessage = null;
+  if (conv.pinnedMessageId) {
+    const pinnedRow = await prisma.message.findFirst({
+      where: {
+        id: conv.pinnedMessageId,
+        conversationId: conv.id,
+        instituteId,
+        deletedAt: null,
+      },
+      include: {
+        sender: {
+          include: { teacher: true, student: true, parent: true },
+        },
+        attachments: true,
+      },
+    });
+    if (pinnedRow) {
+      const firstAtt = pinnedRow.attachments?.[0] || null;
+      const attMime = String(firstAtt?.mimeType || '').split(';')[0].trim().toLowerCase();
+      pinnedMessage = {
+        id: pinnedRow.id,
+        body: pinnedRow.body,
+        senderName: pinnedRow.sender ? formatRecipientInfo(pinnedRow.sender).displayName : 'Member',
+        attachmentType: firstAtt
+          ? attMime.startsWith('audio/') || /\.(webm|ogg|mp3|m4a|wav|aac|mp4)$/i.test(firstAtt.originalName || '')
+            ? 'AUDIO'
+            : attMime.startsWith('image/')
+            ? 'IMAGE'
+            : 'FILE'
+          : null,
+        attachmentName: firstAtt?.originalName || null,
+        createdAt: pinnedRow.createdAt,
+      };
+    }
+  }
+
   return {
     conversation: {
       id: conv.id,
@@ -684,6 +737,8 @@ export async function getConversationThread(instituteId, userId, conversationId,
       subject: conv.subject,
       lastMessageAt: conv.lastMessageAt,
       isArchived: participant.isArchived,
+      pinnedMessageId: pinnedMessage ? pinnedMessage.id : null,
+      pinnedMessage,
       otherParticipant: otherUser,
       otherParticipantLastReadAt: otherPart?.lastReadAt || null,
       participants: conv.participants.map((cp) => ({
@@ -939,10 +994,99 @@ export async function deleteMessage(instituteId, userId, messageId) {
     },
   });
 
+  // Clear pinnedMessageId if this deleted message was pinned
+  await prisma.conversation.updateMany({
+    where: { id: message.conversationId, instituteId, pinnedMessageId: msgId },
+    data: { pinnedMessageId: null },
+  });
+
   return {
     success: true,
     messageId: updated.id,
     deletedAt: updated.deletedAt,
+  };
+}
+
+/**
+ * Allows either participant in a DM conversation to pin or unpin one message (strictly tenant-isolated).
+ */
+export async function togglePinConversationMessage(instituteId, userId, conversationId, messageId = null) {
+  const convId = parseInt(conversationId, 10);
+  if (!convId || isNaN(convId)) {
+    const error = new Error('Invalid conversation ID.');
+    error.status = 400;
+    throw error;
+  }
+
+  const participant = await prisma.conversationParticipant.findFirst({
+    where: {
+      conversationId: convId,
+      userId,
+      conversation: { instituteId },
+    },
+  });
+  if (!participant) {
+    const error = new Error('Conversation not found or access denied.');
+    error.status = 404;
+    throw error;
+  }
+
+  const targetId =
+    messageId === null || messageId === undefined || messageId === ''
+      ? null
+      : parseInt(messageId, 10);
+
+  let pinnedMessage = null;
+  if (targetId !== null) {
+    if (isNaN(targetId)) {
+      const error = new Error('Invalid message ID.');
+      error.status = 400;
+      throw error;
+    }
+    const targetMsg = await prisma.message.findFirst({
+      where: {
+        id: targetId,
+        conversationId: convId,
+        instituteId,
+        deletedAt: null,
+      },
+      include: {
+        sender: { include: { teacher: true, student: true, parent: true } },
+        attachments: true,
+      },
+    });
+    if (!targetMsg) {
+      const error = new Error('Message not found in this conversation.');
+      error.status = 404;
+      throw error;
+    }
+    const firstAtt = targetMsg.attachments?.[0] || null;
+    const attMime = String(firstAtt?.mimeType || '').split(';')[0].trim().toLowerCase();
+    pinnedMessage = {
+      id: targetMsg.id,
+      body: targetMsg.body,
+      senderName: targetMsg.sender ? formatRecipientInfo(targetMsg.sender).displayName : 'Member',
+      attachmentType: firstAtt
+        ? attMime.startsWith('audio/') || /\.(webm|ogg|mp3|m4a|wav|aac|mp4)$/i.test(firstAtt.originalName || '')
+          ? 'AUDIO'
+          : attMime.startsWith('image/')
+          ? 'IMAGE'
+          : 'FILE'
+        : null,
+      attachmentName: firstAtt?.originalName || null,
+      createdAt: targetMsg.createdAt,
+    };
+  }
+
+  await prisma.conversation.update({
+    where: { id: convId },
+    data: { pinnedMessageId: targetId },
+  });
+
+  return {
+    conversationId: convId,
+    pinnedMessageId: targetId,
+    pinnedMessage,
   };
 }
 
@@ -993,6 +1137,14 @@ export async function getAttachmentStream(instituteId, userId, attachmentId) {
   if (attachment.message.deletedAt) {
     const error = new Error('This attachment was deleted.');
     error.status = 404;
+    throw error;
+  }
+
+  // Enforce 7-day retention window on DM media & voice notes
+  const { isExpired } = computeDmAttachmentExpiry(attachment.createdAt);
+  if (isExpired) {
+    const error = new Error('Media expired or deleted after 7 days.');
+    error.status = 410;
     throw error;
   }
 
@@ -1055,13 +1207,26 @@ function formatMessageRecord(m, currentUserId, otherLastReadAt = null) {
       : null,
     attachments: isDeleted
       ? []
-      : (m.attachments || []).map((att) => ({
-          id: att.id,
-          originalName: att.originalName,
-          mimeType: att.mimeType,
-          fileSize: att.fileSize,
-          isImage: att.mimeType.startsWith('image/'),
-          isPdf: att.mimeType === 'application/pdf',
-        })),
+      : (m.attachments || []).map((att) => {
+          const cleanMime = String(att.mimeType || '').split(';')[0].trim().toLowerCase();
+          const isAudio =
+            cleanMime.startsWith('audio/') ||
+            cleanMime === 'video/webm' ||
+            /\.(webm|ogg|mp3|m4a|wav|aac|mp4)$/i.test(att.originalName || '');
+          const expiry = computeDmAttachmentExpiry(att.createdAt || m.createdAt);
+          return {
+            id: att.id,
+            originalName: att.originalName,
+            mimeType: cleanMime || att.mimeType,
+            fileSize: att.fileSize,
+            isImage: cleanMime.startsWith('image/'),
+            isAudio,
+            isPdf: cleanMime === 'application/pdf',
+            contentUrl: expiry.isExpired ? null : `/api/messages/attachments/${att.id}/content`,
+            expiresAt: expiry.expiresAt,
+            hoursLeft: expiry.hoursLeft,
+            isExpired: expiry.isExpired,
+          };
+        }),
   };
 }

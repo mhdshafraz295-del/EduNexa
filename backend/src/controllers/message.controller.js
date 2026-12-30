@@ -119,6 +119,22 @@ export const archiveConversation = async (req, res, next) => {
   }
 };
 
+export const togglePinMessage = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { messageId } = req.body || {};
+    const result = await messageService.togglePinConversationMessage(
+      req.instituteId,
+      req.user.id,
+      id,
+      messageId
+    );
+    res.json({ success: true, data: result });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const deleteConversation = async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -171,6 +187,7 @@ export const streamAttachment = async (req, res, next) => {
     const dispositionType = download === '1' || download === 'true' ? 'attachment' : 'inline';
 
     res.setHeader('Content-Type', fileInfo.mimeType || resource.contentType || 'application/octet-stream');
+    res.setHeader('Cache-Control', 'private, max-age=3600');
     if (resource.contentLength) {
       res.setHeader('Content-Length', resource.contentLength);
     }

@@ -1571,9 +1571,10 @@ model Conversation {
   id            Int                       @id @default(autoincrement())
   instituteId   Int
   institute     Institute                 @relation(fields: [instituteId], references: [id], onDelete: Cascade)
-  type          ConversationType          @default(DIRECT)
-  subject       String?
-  createdById   Int
+  type            ConversationType          @default(DIRECT)
+  subject         String?
+  pinnedMessageId Int?
+  createdById     Int
   createdBy     User                      @relation("ConversationCreator", fields: [createdById], references: [id], onDelete: Cascade)
   lastMessageAt DateTime                  @default(now())
   createdAt     DateTime                  @default(now())

@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import GlassCard from '../common/GlassCard';
 import StatusBadge from '../common/StatusBadge';
 import EmojiPickerPopover from '../common/EmojiPickerPopover';
+import { VoiceMessagePlayer, formatExpiryLabel } from '../community/SwipeableMessageBubble';
 import {
   MessageSquare,
   MessageSquarePlus,
@@ -39,6 +40,8 @@ import {
   ArrowDown,
   Clock,
   Smile,
+  Mic,
+  Pin,
 } from 'lucide-react';
 
 /**
@@ -71,22 +74,72 @@ function parseStoryReply(body) {
 }
 
 /**
- * Smooth rubber-band swipe-right wrapper for Direct Message bubbles (touch & mouse pointer).
+ * Smooth rubber-band swipe-right & mobile long-press wrapper for Direct Message bubbles (touch & mouse pointer).
  */
-function SwipeableDmBubbleWrapper({ message, isMine, isHighlighted, spacingClass, onSwipeReply, children }) {
+function SwipeableDmBubbleWrapper({
+  message,
+  isMine,
+  isHighlighted,
+  isPinned = false,
+  spacingClass,
+  onSwipeReply,
+  onPin,
+  children,
+}) {
   const [dragX, setDragX] = useState(0);
+  const [actionBarOpen, setActionBarOpen] = useState(false);
   const startRef = useRef({ x: 0, y: 0, active: false, axis: null });
+  const longPressTimerRef = useRef(null);
+  const actionBarRef = useRef(null);
   const MAX_DRAG = 66;
   const TRIGGER_THRESHOLD = 42;
 
-  const beginDrag = (x, y) => {
+  const clearLongPress = () => {
+    if (longPressTimerRef.current) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    if (!actionBarOpen) return;
+    const handleOutside = (e) => {
+      if (actionBarRef.current && !actionBarRef.current.contains(e.target)) {
+        setActionBarOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+    };
+  }, [actionBarOpen]);
+
+  useEffect(() => () => clearLongPress(), []);
+
+  const beginDrag = (x, y, enableLongPress = false) => {
     startRef.current = { x, y, active: true, axis: null };
+    if (enableLongPress && !message.isDeleted && !message.isOptimistic) {
+      clearLongPress();
+      longPressTimerRef.current = setTimeout(() => {
+        setActionBarOpen(true);
+        startRef.current.active = false;
+        setDragX(0);
+        if (navigator.vibrate) {
+          try { navigator.vibrate(18); } catch {}
+        }
+      }, 450);
+    }
   };
 
   const moveDrag = (x, y) => {
     if (!startRef.current.active) return;
     const dx = x - startRef.current.x;
     const dy = y - startRef.current.y;
+    if (Math.abs(dx) > 8 || Math.abs(dy) > 8) {
+      clearLongPress();
+    }
     if (!startRef.current.axis) {
       if (Math.abs(dx) > 8 || Math.abs(dy) > 8) {
         startRef.current.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
@@ -99,6 +152,7 @@ function SwipeableDmBubbleWrapper({ message, isMine, isHighlighted, spacingClass
   };
 
   const endDrag = () => {
+    clearLongPress();
     if (!startRef.current.active) return;
     startRef.current.active = false;
     if (dragX >= TRIGGER_THRESHOLD && onSwipeReply && !message.isDeleted) {
@@ -113,12 +167,13 @@ function SwipeableDmBubbleWrapper({ message, isMine, isHighlighted, spacingClass
   return (
     <div
       id={`dm-msg-${message.id}`}
-      onTouchStart={(e) => beginDrag(e.touches[0].clientX, e.touches[0].clientY)}
+      onTouchStart={(e) => beginDrag(e.touches[0].clientX, e.touches[0].clientY, true)}
       onTouchMove={(e) => moveDrag(e.touches[0].clientX, e.touches[0].clientY)}
       onTouchEnd={endDrag}
+      onTouchCancel={endDrag}
       onMouseDown={(e) => {
-        if (e.button === 0 && !e.target.closest('button, a, input, textarea')) {
-          beginDrag(e.clientX, e.clientY);
+        if (e.button === 0 && !e.target.closest('button, a, input, textarea, audio')) {
+          beginDrag(e.clientX, e.clientY, false);
         }
       }}
       onMouseMove={(e) => {
@@ -126,7 +181,7 @@ function SwipeableDmBubbleWrapper({ message, isMine, isHighlighted, spacingClass
       }}
       onMouseUp={endDrag}
       onMouseLeave={endDrag}
-      className={`relative flex flex-col ${isMine ? 'items-end' : 'items-start'} group rounded-xl px-1 py-0.5 transition-colors duration-300 ${spacingClass} ${
+      className={`relative flex flex-col ${isMine ? 'items-end' : 'items-start'} group rounded-lg px-0.5 transition-colors duration-200 ${spacingClass} ${
         isHighlighted ? 'bg-amber-100/80' : ''
       }`}
     >
@@ -136,16 +191,57 @@ function SwipeableDmBubbleWrapper({ message, isMine, isHighlighted, spacingClass
             opacity: iconOpacity,
             transform: `translateY(-50%) scale(${iconScale})`,
           }}
-          className="pointer-events-none absolute left-1.5 top-1/2 w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center shadow-sm"
+          className="pointer-events-none absolute left-1 top-1/2 w-7 h-7 rounded-full bg-slate-900 text-white flex items-center justify-center shadow-sm"
         >
-          <Reply className="w-4 h-4" />
+          <Reply className="w-3.5 h-3.5" />
+        </div>
+      )}
+
+      {/* Mobile Long-Press Action Bar (Reply / Pin) */}
+      {actionBarOpen && !message.isDeleted && !message.isOptimistic && (
+        <div
+          ref={actionBarRef}
+          className={`absolute -top-10 z-30 ${
+            isMine ? 'right-1' : 'left-1'
+          } flex items-center gap-1 px-2 py-1 rounded-full bg-white border border-slate-200 shadow-md`}
+        >
+          {onSwipeReply && (
+            <button
+              type="button"
+              onClick={() => {
+                setActionBarOpen(false);
+                onSwipeReply(message);
+              }}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
+            >
+              <Reply className="w-3.5 h-3.5 text-emerald-700" />
+              <span>Reply</span>
+            </button>
+          )}
+          {onPin && (
+            <button
+              type="button"
+              onClick={() => {
+                setActionBarOpen(false);
+                onPin(message);
+              }}
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-semibold cursor-pointer ${
+                isPinned
+                  ? 'bg-emerald-50 text-emerald-700'
+                  : 'text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              <Pin className="w-3.5 h-3.5" />
+              <span>{isPinned ? 'Unpin' : 'Pin'}</span>
+            </button>
+          )}
         </div>
       )}
 
       <div
         style={{
           transform: dragX > 0 ? `translateX(${dragX}px)` : 'translateX(0px)',
-          transition: dragX === 0 ? 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
+          transition: dragX === 0 ? 'transform 160ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
         }}
         className={`w-full flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
       >
@@ -184,6 +280,39 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
   const [composerError, setComposerError] = useState('');
   const [dmEmojiOpen, setDmEmojiOpen] = useState(false);
   const dmInputRef = useRef(null);
+
+  // Voice Note Recording State (Compact WhatsApp-Style, Web Audio 100Hz HPF + 1.45x Gain + Limiter, 128kbps)
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordSeconds, setRecordSeconds] = useState(0);
+  const mediaRecorderRef = useRef(null);
+  const recordChunksRef = useRef([]);
+  const recordStreamRef = useRef(null);
+  const recordAudioCtxRef = useRef(null);
+  const recordTimerRef = useRef(null);
+  const recordActionRef = useRef('cancel');
+  const recordSecondsRef = useRef(0);
+
+  const stopRecordingResources = useCallback(() => {
+    if (recordTimerRef.current) {
+      clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+    if (recordStreamRef.current) {
+      recordStreamRef.current.getTracks().forEach((t) => {
+        try { t.stop(); } catch {}
+      });
+      recordStreamRef.current = null;
+    }
+    if (recordAudioCtxRef.current) {
+      try { recordAudioCtxRef.current.close(); } catch {}
+      recordAudioCtxRef.current = null;
+    }
+    mediaRecorderRef.current = null;
+    setIsRecording(false);
+    setRecordSeconds(0);
+  }, []);
+
+  useEffect(() => () => stopRecordingResources(), [stopRecordingResources]);
 
   const handleInsertDmEmoji = (emoji) => {
     const el = dmInputRef.current;
@@ -670,6 +799,227 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
     }
   };
 
+  // Pin / Unpin DM Message (Available to both participants)
+  const handlePinDmMessage = async (msg) => {
+    if (!selectedConvId) return;
+    const targetId = msg && activeThread?.conversation?.pinnedMessage?.id !== msg.id ? msg.id : null;
+    try {
+      const res = await apiRequest(`/messages/conversations/${selectedConvId}/pin`, {
+        method: 'PATCH',
+        body: JSON.stringify({ messageId: targetId }),
+      });
+      if (res.success && res.data) {
+        setActiveThread((prev) =>
+          prev
+            ? {
+                ...prev,
+                conversation: {
+                  ...prev.conversation,
+                  pinnedMessageId: res.data.pinnedMessageId,
+                  pinnedMessage: res.data.pinnedMessage,
+                },
+              }
+            : prev
+        );
+      }
+    } catch {
+      // non-blocking
+    }
+  };
+
+  // Send Recorded Voice Note in DM
+  const sendDmVoiceBlob = async (blob, mimeType, durationSec) => {
+    if (!blob || !selectedConvId) return;
+    const ext = mimeType.includes('mp4') ? 'mp4' : mimeType.includes('ogg') ? 'ogg' : 'webm';
+    const safeSec = Math.max(1, Math.min(60, Math.round(durationSec || 1)));
+    const voiceFile = new File([blob], `voice_${safeSec}s.${ext}`, { type: mimeType });
+    const replySnapshot = replyToMessage;
+
+    const optimisticId = `opt-voice-${Date.now()}`;
+    const optimisticMessage = {
+      id: optimisticId,
+      body: '',
+      isMine: true,
+      isOptimistic: true,
+      status: 'SENDING',
+      createdAt: new Date().toISOString(),
+      replyTo: replySnapshot
+        ? {
+            id: replySnapshot.id,
+            senderName: replySnapshot.sender?.displayName || replySnapshot.sender?.username || 'Message',
+            body: replySnapshot.body,
+          }
+        : null,
+      attachments: [
+        {
+          id: optimisticId,
+          originalName: voiceFile.name,
+          mimeType,
+          isAudio: true,
+          isImage: false,
+          contentUrl: null,
+          hoursLeft: 168,
+          isExpired: false,
+        },
+      ],
+    };
+
+    setReplyToMessage(null);
+    setComposerError('');
+    setSending(true);
+    setActiveThread((prev) =>
+      prev ? { ...prev, messages: [...(prev.messages || []), optimisticMessage] } : prev
+    );
+    requestAnimationFrame(() => scrollMessagesToBottom(true));
+
+    try {
+      const formData = new FormData();
+      formData.append('file', voiceFile);
+      if (replySnapshot) formData.append('replyToMessageId', String(replySnapshot.id));
+      const res = await apiRequest(`/messages/conversations/${selectedConvId}/messages`, {
+        method: 'POST',
+        body: formData,
+      });
+      if (res.success) {
+        shouldScrollToBottomRef.current = true;
+        await fetchThread(selectedConvId, true);
+        fetchConversations(true);
+      } else {
+        throw new Error(res.message || 'Failed to send voice note.');
+      }
+    } catch (err) {
+      setActiveThread((prev) =>
+        prev
+          ? { ...prev, messages: (prev.messages || []).filter((m) => m.id !== optimisticId) }
+          : prev
+      );
+      setComposerError(err.message || 'Failed to send voice note.');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleStartDmRecording = async () => {
+    if (isRecording || sending || !selectedConvId) return;
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setComposerError('Voice recording is not supported on this browser.');
+      return;
+    }
+    setComposerError('');
+    setDmEmojiOpen(false);
+    try {
+      const rawStream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: false,
+          autoGainControl: false,
+          channelCount: 1,
+          sampleRate: 48000,
+        },
+      });
+
+      let streamToRecord = rawStream;
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+          const ctx = new AudioCtx({ sampleRate: 48000 });
+          if (ctx.state === 'suspended') await ctx.resume();
+          const source = ctx.createMediaStreamSource(rawStream);
+
+          const highPass = ctx.createBiquadFilter();
+          highPass.type = 'highpass';
+          highPass.frequency.value = 100;
+          highPass.Q.value = 0.7;
+
+          const gainNode = ctx.createGain();
+          gainNode.gain.value = 1.45;
+
+          const limiter = ctx.createDynamicsCompressor();
+          limiter.threshold.value = -6;
+          limiter.knee.value = 12;
+          limiter.ratio.value = 6;
+          limiter.attack.value = 0.005;
+          limiter.release.value = 0.1;
+
+          const destination = ctx.createMediaStreamDestination();
+          source.connect(highPass);
+          highPass.connect(gainNode);
+          gainNode.connect(limiter);
+          limiter.connect(destination);
+
+          recordAudioCtxRef.current = ctx;
+          streamToRecord = destination.stream;
+        }
+      } catch {
+        streamToRecord = rawStream;
+      }
+
+      const preferredMimes = [
+        'audio/mp4;codecs=mp4a.40.2',
+        'audio/mp4',
+        'audio/webm;codecs=opus',
+        'audio/webm',
+        'audio/ogg;codecs=opus',
+      ];
+      const chosenMime =
+        preferredMimes.find(
+          (m) => typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(m)
+        ) || '';
+      const recorderOptions = chosenMime
+        ? { mimeType: chosenMime, audioBitsPerSecond: 128000 }
+        : { audioBitsPerSecond: 128000 };
+      const recorder = new MediaRecorder(streamToRecord, recorderOptions);
+
+      recordStreamRef.current = rawStream;
+      mediaRecorderRef.current = recorder;
+      recordChunksRef.current = [];
+      recordActionRef.current = 'cancel';
+      recordSecondsRef.current = 0;
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) recordChunksRef.current.push(ev.data);
+      };
+      recorder.onstop = () => {
+        const action = recordActionRef.current;
+        const chunks = recordChunksRef.current;
+        const finalMime = recorder.mimeType || chosenMime || 'audio/webm';
+        const finalSec = recordSecondsRef.current;
+        stopRecordingResources();
+        if (action === 'send' && chunks.length > 0) {
+          const blob = new Blob(chunks, { type: finalMime });
+          sendDmVoiceBlob(blob, finalMime, finalSec);
+        }
+      };
+
+      recorder.start();
+      setIsRecording(true);
+      setRecordSeconds(0);
+
+      recordTimerRef.current = setInterval(() => {
+        recordSecondsRef.current += 1;
+        setRecordSeconds(recordSecondsRef.current);
+        if (recordSecondsRef.current >= 60) {
+          recordActionRef.current = 'send';
+          if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+            mediaRecorderRef.current.stop();
+          }
+        }
+      }, 1000);
+    } catch {
+      stopRecordingResources();
+      setComposerError('Microphone permission denied. Please allow mic access to record voice notes.');
+    }
+  };
+
+  const handleStopDmRecording = (action = 'send') => {
+    recordActionRef.current = action;
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      mediaRecorderRef.current.stop();
+    } else {
+      stopRecordingResources();
+    }
+  };
+
   const handleCloseNewModal = () => {
     setIsNewModalOpen(false);
     setSelectedRecipient(null);
@@ -1087,6 +1437,7 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
                     <div
                       key={conv.id}
                       onClick={() => {
+                        if (isRecording) handleStopDmRecording('cancel');
                         shouldScrollToBottomRef.current = true;
                         setSelectedConvId(conv.id);
                         fetchThread(conv.id);
@@ -1273,6 +1624,39 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
                   </div>
                 </div>
 
+                {/* Slim Pinned Message Banner (DM - Both Participants) */}
+                {activeThread?.conversation?.pinnedMessage && (
+                  <div className="shrink-0 px-3 sm:px-4 py-1.5 bg-white border-b border-slate-200/80 flex items-center justify-between gap-2 z-10">
+                    <button
+                      type="button"
+                      onClick={() => handleJumpToReply(activeThread.conversation.pinnedMessage.id)}
+                      className="flex-1 min-w-0 flex items-center gap-2 text-left group cursor-pointer"
+                    >
+                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200/80 text-emerald-800 text-[10.5px] font-semibold shrink-0">
+                        <Pin className="w-3 h-3" />
+                        <span>Pinned</span>
+                      </span>
+                      <span className="text-[12.5px] text-slate-700 group-hover:text-slate-950 truncate chat-emoji-font">
+                        {activeThread.conversation.pinnedMessage.body ||
+                          (activeThread.conversation.pinnedMessage.attachmentType === 'AUDIO'
+                            ? 'Voice Message'
+                            : activeThread.conversation.pinnedMessage.attachmentType === 'IMAGE'
+                            ? 'Shared Photo'
+                            : activeThread.conversation.pinnedMessage.attachmentName || 'Attachment')}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handlePinDmMessage(null)}
+                      title="Unpin message"
+                      aria-label="Unpin message"
+                      className="p-1 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 shrink-0 cursor-pointer transition-colors"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+
                 {/* Message Stream Wrapper (Independent scroll + Floating Scroll-to-Bottom button) */}
                 <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden bg-[#EFEAE2]/75">
                 <div
@@ -1310,6 +1694,12 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
                           ? 'mt-1'
                           : 'mt-2.5';
 
+                      const isPinnedMsg = activeThread?.conversation?.pinnedMessage?.id === msg.id;
+                      const audioAtt = !msg.isDeleted ? msg.attachments?.find((a) => a.isAudio) : null;
+                      const nonAudioAttachments = !msg.isDeleted
+                        ? (msg.attachments || []).filter((a) => !a.isAudio)
+                        : [];
+
                       const renderDmInlineMeta = (extraClass = '') => (
                         <span
                           className={`inline-flex items-center gap-1 text-[10.5px] leading-none select-none whitespace-nowrap ${
@@ -1317,6 +1707,7 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
                           } ${extraClass}`}
                         >
                           {msg.isEdited && <span className="italic text-[10px]">edited</span>}
+                          {isPinnedMsg && <Pin className="w-2.5 h-2.5 text-emerald-700 shrink-0" />}
                           <span>{msg.isOptimistic ? 'Sending' : formatBubbleTime(msg.createdAt)}</span>
                           {isMine && !msg.isDeleted && (
                             <span className="inline-flex items-center">
@@ -1359,109 +1750,164 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
                             message={msg}
                             isMine={isMine}
                             isHighlighted={highlightedMsgId === msg.id}
+                            isPinned={isPinnedMsg}
                             spacingClass={spacingClass}
                             onSwipeReply={(m) => setReplyToMessage(m)}
+                            onPin={handlePinDmMessage}
                           >
-                            <div
-                              className={`max-w-[85%] md:max-w-[70%] rounded-lg px-2.5 py-1.5 chat-emoji-font text-[14.5px] leading-[1.35] relative ${
-                                isMine
-                                  ? `bg-[#D9FDD3] text-[#111B21] shadow-[0_1px_0.5px_rgba(11,20,26,0.13)] ${
-                                      !isSameSenderAsPrev ? 'rounded-tr-[2px]' : ''
-                                    }`
-                                  : `bg-white border border-slate-200/75 text-[#111B21] shadow-[0_1px_0.5px_rgba(11,20,26,0.1)] ${
-                                      !isSameSenderAsPrev ? 'rounded-tl-[2px]' : ''
-                                    }`
-                              } ${msg.isOptimistic ? 'opacity-80' : ''}`}
-                            >
-                              {msg.replyTo && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleJumpToReply(msg.replyTo.id)}
-                                  className="w-full text-left mb-1 px-2 py-1 rounded-md text-[12px] border-l-[3px] border-emerald-600 bg-black/[0.04] hover:bg-black/[0.07] cursor-pointer transition-colors"
-                                >
-                                  <p className="font-semibold text-[11px] text-emerald-800 leading-tight">{msg.replyTo.senderName}</p>
-                                  <p className="truncate text-slate-600 leading-snug">{msg.replyTo.body}</p>
-                                </button>
-                              )}
-                              {(() => {
-                                const storyReply = !msg.isDeleted ? parseStoryReply(msg.body) : null;
-                                if (storyReply) {
-                                  return (
-                                    <div>
-                                      <div className="border-l-[3px] border-emerald-600 rounded-md px-2 py-1 mb-1 bg-black/[0.04]">
-                                        <p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700">
-                                          Story
-                                        </p>
-                                        <p className="text-[12px] truncate text-slate-600">
-                                          {storyReply.storyTitle}
-                                        </p>
-                                      </div>
-                                      {storyReply.replyText ? (
-                                        <div className="flow-root whitespace-pre-wrap break-words">
-                                          <span>{storyReply.replyText}</span>
-                                          {renderDmInlineMeta('float-right ml-2.5 mt-[4px] -mb-[1px]')}
-                                        </div>
-                                      ) : (
-                                        <div className="mt-0.5 flex justify-end">{renderDmInlineMeta()}</div>
-                                      )}
-                                    </div>
-                                  );
-                                }
-                                return (
-                                  <div className={`flow-root whitespace-pre-wrap break-words ${msg.isDeleted ? 'italic opacity-60' : ''}`}>
-                                    <span>{msg.body}</span>
-                                    {renderDmInlineMeta('float-right ml-2.5 mt-[4px] -mb-[1px]')}
-                                  </div>
-                                );
-                              })()}
+                            <div className="relative max-w-[85%] md:max-w-[70%]">
+                              <div
+                                className={`rounded-lg px-2.5 py-1.5 chat-emoji-font text-[14.5px] leading-[1.35] relative ${
+                                  isMine
+                                    ? `bg-[#D9FDD3] text-[#111B21] shadow-[0_1px_0.5px_rgba(11,20,26,0.13)] ${
+                                        !isSameSenderAsPrev ? 'rounded-tr-[2px]' : ''
+                                      }`
+                                    : `bg-white border border-slate-200/75 text-[#111B21] shadow-[0_1px_0.5px_rgba(11,20,26,0.1)] ${
+                                        !isSameSenderAsPrev ? 'rounded-tl-[2px]' : ''
+                                      }`
+                                } ${msg.isOptimistic ? 'opacity-80' : ''}`}
+                              >
+                                {msg.replyTo && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleJumpToReply(msg.replyTo.id)}
+                                    className="w-full text-left mb-1 px-2 py-1 rounded-md text-[12px] border-l-[3px] border-emerald-600 bg-black/[0.04] hover:bg-black/[0.07] cursor-pointer transition-colors"
+                                  >
+                                    <p className="font-semibold text-[11px] text-emerald-800 leading-tight">{msg.replyTo.senderName}</p>
+                                    <p className="truncate text-slate-600 leading-snug">{msg.replyTo.body || 'Attachment'}</p>
+                                  </button>
+                                )}
 
-                              {msg.attachments?.map((att) => (
-                                <div
-                                  key={att.id}
-                                  className="mt-1.5 flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md border bg-black/[0.04] border-black/[0.06]"
-                                >
-                                  <div className="flex items-center gap-2 min-w-0">
-                                    {att.isImage ? (
-                                      <ImageIcon className="w-4 h-4 text-amber-600 shrink-0" />
+                                {/* Compact WhatsApp-Style Voice Message Player */}
+                                {audioAtt && (
+                                  <VoiceMessagePlayer
+                                    url={audioAtt.contentUrl}
+                                    mediaName={audioAtt.originalName}
+                                    isMine={isMine}
+                                    expiryLabel={formatExpiryLabel(audioAtt.hoursLeft)}
+                                    meta={!msg.body ? renderDmInlineMeta() : null}
+                                  />
+                                )}
+
+                                {msg.body &&
+                                  (() => {
+                                    const storyReply = !msg.isDeleted ? parseStoryReply(msg.body) : null;
+                                    if (storyReply) {
+                                      return (
+                                        <div>
+                                          <div className="border-l-[3px] border-emerald-600 rounded-md px-2 py-1 mb-1 bg-black/[0.04]">
+                                            <p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700">
+                                              Story
+                                            </p>
+                                            <p className="text-[12px] truncate text-slate-600">
+                                              {storyReply.storyTitle}
+                                            </p>
+                                          </div>
+                                          {storyReply.replyText ? (
+                                            <div className="flow-root whitespace-pre-wrap break-words">
+                                              <span>{storyReply.replyText}</span>
+                                              {renderDmInlineMeta('float-right ml-2.5 mt-[4px] -mb-[1px]')}
+                                            </div>
+                                          ) : (
+                                            <div className="mt-0.5 flex justify-end">{renderDmInlineMeta()}</div>
+                                          )}
+                                        </div>
+                                      );
+                                    }
+                                    return (
+                                      <div className={`flow-root whitespace-pre-wrap break-words ${msg.isDeleted ? 'italic opacity-60' : ''}`}>
+                                        <span>{msg.body}</span>
+                                        {renderDmInlineMeta('float-right ml-2.5 mt-[4px] -mb-[1px]')}
+                                      </div>
+                                    );
+                                  })()}
+
+                                {nonAudioAttachments.map((att) => (
+                                  <div
+                                    key={att.id}
+                                    className="mt-1.5 flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md border bg-black/[0.04] border-black/[0.06]"
+                                  >
+                                    {att.isExpired ? (
+                                      <span className="text-[11.5px] text-slate-500">
+                                        Media expired • Deleted after 7d
+                                      </span>
                                     ) : (
-                                      <FileText className="w-4 h-4 text-blue-600 shrink-0" />
+                                      <>
+                                        <div className="flex items-center gap-2 min-w-0">
+                                          {att.isImage ? (
+                                            <ImageIcon className="w-4 h-4 text-amber-600 shrink-0" />
+                                          ) : (
+                                            <FileText className="w-4 h-4 text-blue-600 shrink-0" />
+                                          )}
+                                          <div className="min-w-0">
+                                            <p className="text-[12px] font-semibold truncate text-slate-800 leading-tight">
+                                              {att.originalName}
+                                            </p>
+                                            {att.hoursLeft !== null && att.hoursLeft !== undefined && (
+                                              <p className="text-[10px] text-slate-500 leading-none mt-0.5">
+                                                {formatExpiryLabel(att.hoursLeft)}
+                                              </p>
+                                            )}
+                                          </div>
+                                        </div>
+                                        <div className="flex items-center gap-1 shrink-0">
+                                          {att.isImage && (
+                                            <button
+                                              type="button"
+                                              onClick={() => handlePreviewImage(att, false)}
+                                              className="p-1 hover:bg-black/10 rounded text-slate-600 cursor-pointer"
+                                            >
+                                              <Eye className="w-3.5 h-3.5" />
+                                            </button>
+                                          )}
+                                          <button
+                                            type="button"
+                                            onClick={() => handleDownloadFile(att, false)}
+                                            className="p-1 hover:bg-black/10 rounded text-slate-600 cursor-pointer"
+                                          >
+                                            <Download className="w-3.5 h-3.5" />
+                                          </button>
+                                        </div>
+                                      </>
                                     )}
-                                    <span className="text-[12px] font-semibold truncate text-slate-800">{att.originalName}</span>
                                   </div>
-                                  <div className="flex items-center gap-1 shrink-0">
-                                    {att.isImage && (
-                                      <button
-                                        type="button"
-                                        onClick={() => handlePreviewImage(att, false)}
-                                        className="p-1 hover:bg-black/10 rounded text-slate-600"
-                                      >
-                                        <Eye className="w-3.5 h-3.5" />
-                                      </button>
-                                    )}
+                                ))}
+
+                                {!msg.body && !audioAtt && (
+                                  <div className="mt-0.5 flex justify-end">{renderDmInlineMeta()}</div>
+                                )}
+
+                                {/* Desktop Hover Actions (Reply / Pin) */}
+                                {!msg.isDeleted && !msg.isOptimistic && (
+                                  <div
+                                    className={`hidden md:flex items-center gap-0.5 absolute top-0.5 ${
+                                      isMine ? '-left-[60px]' : '-right-[60px]'
+                                    } opacity-0 group-hover:opacity-100 transition-opacity`}
+                                  >
                                     <button
                                       type="button"
-                                      onClick={() => handleDownloadFile(att, false)}
-                                      className="p-1 hover:bg-black/10 rounded text-slate-600"
+                                      onClick={() => setReplyToMessage(msg)}
+                                      title="Reply"
+                                      className="p-1.5 rounded-full bg-white border border-slate-200 text-slate-500 hover:text-emerald-700 hover:border-emerald-300 shadow-2xs cursor-pointer"
                                     >
-                                      <Download className="w-3.5 h-3.5" />
+                                      <Reply className="w-3 h-3" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handlePinDmMessage(msg)}
+                                      title={isPinnedMsg ? 'Unpin Message' : 'Pin Message'}
+                                      className={`p-1.5 rounded-full bg-white border shadow-2xs cursor-pointer ${
+                                        isPinnedMsg
+                                          ? 'border-emerald-300 text-emerald-700 bg-emerald-50'
+                                          : 'border-slate-200 text-slate-500 hover:text-emerald-700 hover:border-emerald-300'
+                                      }`}
+                                    >
+                                      <Pin className="w-3 h-3" />
                                     </button>
                                   </div>
-                                </div>
-                              ))}
-                            </div>
-
-                            {!msg.isDeleted && !msg.isOptimistic && (
-                              <div className="hidden md:flex items-center gap-1 mt-0.5 px-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                                <button
-                                  type="button"
-                                  onClick={() => setReplyToMessage(msg)}
-                                  className="p-0.5 text-slate-500 hover:text-slate-800 text-[10px] flex items-center gap-0.5 cursor-pointer"
-                                >
-                                  <Reply className="w-3 h-3" />
-                                  <span>Reply</span>
-                                </button>
+                                )}
                               </div>
-                            )}
+                            </div>
                           </SwipeableDmBubbleWrapper>
                         </React.Fragment>
                       );
@@ -1513,83 +1959,129 @@ export default function MessagingWorkspace({ portalRole = 'ADMIN', fillParent = 
                     </div>
                   )}
                   {attachedFile && (
-                    <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-amber-50 text-xs text-amber-900 border border-amber-200">
-                      <span className="truncate">{attachedFile.name}</span>
+                    <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-emerald-50 text-xs text-emerald-900 border border-emerald-200">
+                      <span className="truncate font-medium">
+                        {attachedFile.name} <span className="text-[10px] text-emerald-700">(Auto-deletes after 7d)</span>
+                      </span>
                       <button
                         type="button"
                         onClick={() => {
                           setAttachedFile(null);
                           if (fileInputRef.current) fileInputRef.current.value = '';
                         }}
-                        className="shrink-0"
+                        className="shrink-0 cursor-pointer"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   )}
-                  <form onSubmit={handleSendReply} className="relative flex items-center gap-1.5">
-                    <EmojiPickerPopover
-                      open={dmEmojiOpen}
-                      onSelect={handleInsertDmEmoji}
-                      onClose={() => setDmEmojiOpen(false)}
-                    />
-                    <input
-                      type="file"
-                      ref={fileInputRef}
-                      onChange={(e) => setAttachedFile(e.target.files?.[0] || null)}
-                      className="hidden"
-                    />
-                    <div className="flex-1 min-w-0 flex items-center gap-1 bg-white border border-slate-200/90 rounded-full px-1.5 py-1 shadow-2xs focus-within:border-emerald-500/60">
+                  {isRecording ? (
+                    <div className="flex items-center gap-1.5">
+                      <div className="flex-1 min-w-0 flex items-center justify-between gap-2 bg-white border border-rose-200 rounded-full px-3 py-2 shadow-2xs">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse shrink-0" />
+                          <span className="text-xs font-mono font-semibold text-slate-800">
+                            {`${Math.floor(recordSeconds / 60)}:${String(recordSeconds % 60).padStart(2, '0')}`}
+                          </span>
+                          <span className="text-[11px] text-slate-500 truncate">Recording voice note...</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleStopDmRecording('cancel')}
+                          aria-label="Cancel voice recording"
+                          className="p-1 rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer shrink-0 transition-colors"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
                       <button
                         type="button"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => setDmEmojiOpen((prev) => !prev)}
-                        aria-label="Insert emoji"
-                        className={`p-1.5 rounded-full shrink-0 cursor-pointer transition-colors ${
-                          dmEmojiOpen
-                            ? 'bg-emerald-50 text-emerald-700'
-                            : 'text-slate-500 hover:bg-slate-100 hover:text-slate-700'
-                        }`}
+                        onClick={() => handleStopDmRecording('send')}
+                        aria-label="Send voice message"
+                        className="w-10 h-10 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center shrink-0 shadow-xs active:scale-95 transition-all cursor-pointer"
                       >
-                        <Smile className="w-5 h-5" />
-                      </button>
-                      <textarea
-                        ref={dmInputRef}
-                        rows={1}
-                        value={messageText}
-                        onChange={(e) => setMessageText(e.target.value)}
-                        onFocus={() => {
-                          if (window.innerWidth < 768) {
-                            setTimeout(() => scrollMessagesToBottom(false), 120);
-                          }
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' && !e.shiftKey && window.innerWidth >= 768) {
-                            e.preventDefault();
-                            handleSendReply();
-                          }
-                        }}
-                        placeholder="Type a message..."
-                        className="flex-1 min-w-0 px-1.5 py-1 text-[14.5px] leading-snug chat-emoji-font bg-transparent text-[#111B21] placeholder:text-slate-400 focus:outline-none resize-none max-h-24"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => fileInputRef.current?.click()}
-                        aria-label="Attach file"
-                        className="p-1.5 rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-700 shrink-0 cursor-pointer transition-colors"
-                      >
-                        <Paperclip className="w-5 h-5" />
+                        <Send className="w-4 h-4 translate-x-[0.5px]" />
                       </button>
                     </div>
-                    <button
-                      type="submit"
-                      disabled={(!messageText.trim() && !attachedFile) || sending}
-                      aria-label="Send message"
-                      className="w-10 h-10 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-45 flex items-center justify-center shrink-0 shadow-xs active:scale-95 transition-all cursor-pointer"
-                    >
-                      <Send className="w-4 h-4 translate-x-[0.5px]" />
-                    </button>
-                  </form>
+                  ) : (
+                    <form onSubmit={handleSendReply} className="relative flex items-center gap-1.5">
+                      <EmojiPickerPopover
+                        open={dmEmojiOpen}
+                        onSelect={handleInsertDmEmoji}
+                        onClose={() => setDmEmojiOpen(false)}
+                      />
+                      <input
+                        type="file"
+                        ref={fileInputRef}
+                        accept="image/*,application/pdf,.doc,.docx,audio/*"
+                        onChange={(e) => setAttachedFile(e.target.files?.[0] || null)}
+                        className="hidden"
+                      />
+                      <div className="flex-1 min-w-0 flex items-center gap-1 bg-white border border-slate-200/90 rounded-full px-1.5 py-1 shadow-2xs focus-within:border-emerald-500/60">
+                        <button
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => setDmEmojiOpen((prev) => !prev)}
+                          aria-label="Insert emoji"
+                          className={`p-1.5 rounded-full shrink-0 cursor-pointer transition-colors ${
+                            dmEmojiOpen
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : 'text-slate-500 hover:bg-slate-100 hover:text-slate-700'
+                          }`}
+                        >
+                          <Smile className="w-5 h-5" />
+                        </button>
+                        <textarea
+                          ref={dmInputRef}
+                          rows={1}
+                          value={messageText}
+                          onChange={(e) => setMessageText(e.target.value)}
+                          onFocus={() => {
+                            if (window.innerWidth < 768) {
+                              setTimeout(() => scrollMessagesToBottom(false), 120);
+                            }
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && !e.shiftKey && window.innerWidth >= 768) {
+                              e.preventDefault();
+                              handleSendReply();
+                            }
+                          }}
+                          placeholder="Type a message..."
+                          className="flex-1 min-w-0 px-1.5 py-1 text-[14.5px] leading-snug chat-emoji-font bg-transparent text-[#111B21] placeholder:text-slate-400 focus:outline-none resize-none max-h-24"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => fileInputRef.current?.click()}
+                          aria-label="Attach file"
+                          className="p-1.5 rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-700 shrink-0 cursor-pointer transition-colors"
+                        >
+                          <Paperclip className="w-5 h-5" />
+                        </button>
+                      </div>
+                      {messageText.trim() || attachedFile ? (
+                        <button
+                          type="submit"
+                          disabled={sending}
+                          aria-label="Send message"
+                          className="w-10 h-10 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-45 flex items-center justify-center shrink-0 shadow-xs active:scale-95 transition-all cursor-pointer"
+                        >
+                          <Send className="w-4 h-4 translate-x-[0.5px]" />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={handleStartDmRecording}
+                          disabled={sending}
+                          aria-label="Record voice message"
+                          title="Record voice message"
+                          className="w-10 h-10 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-45 flex items-center justify-center shrink-0 shadow-xs active:scale-95 transition-all cursor-pointer"
+                        >
+                          <Mic className="w-4 h-4" />
+                        </button>
+                      )}
+                    </form>
+                  )}
                 </div>
               </>
             ) : (
