@@ -36,6 +36,39 @@ export default function InstituteLayout() {
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [unreadMessages, setUnreadMessages] = useState(0);
+  const [unreadCommunity, setUnreadCommunity] = useState(0);
+
+  // Sync Community unread count on mount + live custom events from CommunityWorkspace
+  useEffect(() => {
+    let active = true;
+    const loadCommunityUnread = async () => {
+      try {
+        const res = await apiRequest('/groups');
+        if (active && res?.success) {
+          const total =
+            typeof res.totalUnread === 'number'
+              ? res.totalUnread
+              : (res.data || []).reduce((sum, g) => sum + (g.unreadCount || 0), 0);
+          setUnreadCommunity(total);
+        }
+      } catch {}
+    };
+    loadCommunityUnread();
+    const onUnreadEvt = (e) => {
+      if (typeof e?.detail?.totalUnread === 'number') {
+        setUnreadCommunity(e.detail.totalUnread);
+      }
+    };
+    window.addEventListener('edunexa:community-unread', onUnreadEvt);
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') loadCommunityUnread();
+    }, 15000);
+    return () => {
+      active = false;
+      window.removeEventListener('edunexa:community-unread', onUnreadEvt);
+      clearInterval(interval);
+    };
+  }, []);
 
   // Fetch unread count if feature enabled
   useEffect(() => {
@@ -107,7 +140,7 @@ export default function InstituteLayout() {
     { label: 'Polls & Voting', path: '/admin/polls', icon: Vote, feature: 'POLLS' },
     { label: 'Gallery Management', path: '/admin/gallery', icon: GalleryIcon, feature: 'GALLERY' },
     { label: 'Messages', path: '/admin/messages', icon: MessageSquare, feature: 'INTERNAL_MESSAGES', badge: unreadMessages },
-    { label: 'Community & Stories', path: '/admin/community', icon: Users },
+    { label: 'Community & Stories', path: '/admin/community', icon: Users, badge: unreadCommunity },
     { label: 'Students Directory', path: '/admin/students', icon: Users, feature: 'STUDENT_MANAGEMENT' },
     { label: 'Teachers & Faculty', path: '/admin/teachers', icon: Users, feature: 'TEACHER_MANAGEMENT' },
     { label: 'Parent Management', path: '/admin/parents', icon: Users, feature: 'PARENT_PORTAL' },

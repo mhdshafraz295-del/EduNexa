@@ -445,7 +445,7 @@ model User {
   passwordHash  String
   role          Role
   isActive      Boolean        @default(true)
-  avatarUrl     String?
+  avatarUrl     String?        @db.LongText
   instituteId   Int?
   institute     Institute?     @relation(fields: [instituteId], references: [id], onDelete: Cascade)
   createdAt     DateTime       @default(now())
@@ -2610,7 +2610,7 @@ model Group {
   name            String
   type            CommunityGroupType @default(BATCH)
   description     String?            @db.Text
-  avatarUrl       String?
+  avatarUrl       String?            @db.LongText
   classId         Int?
   class           Class?             @relation(fields: [classId], references: [id], onDelete: SetNull)
   subjectId       Int?

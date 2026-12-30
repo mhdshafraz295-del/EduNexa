@@ -79,7 +79,20 @@ export default function ProtectedCommunityImage({
   fallback = null,
   onClick,
 }) {
-  const { src, expired } = useProtectedMediaUrl(url);
+  // Instant 0ms render for Base64 Data URLs (permanent DPs stored in DB — zero fetch, works offline)
+  const isDirectDataUrl = typeof url === 'string' && url.startsWith('data:image/');
+  const { src, expired } = useProtectedMediaUrl(isDirectDataUrl ? null : url);
+
+  if (isDirectDataUrl) {
+    return (
+      <img
+        src={url}
+        alt={alt}
+        onClick={onClick}
+        className={className}
+      />
+    );
+  }
 
   if (!src || expired) {
     return fallback;

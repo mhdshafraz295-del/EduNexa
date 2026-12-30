@@ -13,6 +13,7 @@ import {
   deleteGroup,
   syncGroupMembers,
   uploadGroupAvatar,
+  markGroupRead,
   getGroupMessages,
   postGroupMessage,
   deleteGroupMessage,
@@ -37,6 +38,7 @@ groupRouter.post('/', createGroup);
 groupRouter.patch('/:id', updateGroup);
 groupRouter.delete('/:id', deleteGroup);
 groupRouter.post('/:id/sync-members', syncGroupMembers);
+groupRouter.post('/:id/read', markGroupRead);
 groupRouter.post('/:id/avatar', uploadTenantAvatar.single('avatar'), uploadGroupAvatar);
 groupRouter.get('/:id/messages', getGroupMessages);
 groupRouter.post('/:id/messages', uploadGroupMedia.single('media'), postGroupMessage);

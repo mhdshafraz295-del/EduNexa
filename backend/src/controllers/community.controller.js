@@ -86,20 +86,44 @@ function summarizeReactions(reactions = [], currentUserId = null) {
 // 1. GROUPS CRUD & GROUP AVATAR (STRICTLY TENANT-SCOPED)
 // =========================================================================
 
+/**
+ * Strict multi-tenant + membership guard for every group endpoint.
+ * Admins of the same institute have access; Students/Teachers/Parents MUST be explicit GroupMembers.
+ */
+async function assertGroupAccess(instituteId, groupId, user) {
+  const group = await prisma.group.findFirst({ where: { id: groupId, instituteId } });
+  if (!group) {
+    return { errorStatus: 404, errorMessage: 'Group not found in your institute.', group: null };
+  }
+  if (!isInstituteAdmin(user)) {
+    const membership = await prisma.groupMember.findUnique({
+      where: { groupId_userId: { groupId: group.id, userId: user.id } },
+      select: { id: true, role: true },
+    });
+    if (!membership) {
+      return {
+        errorStatus: 403,
+        errorMessage: 'Access denied. You are not enrolled in this group.',
+        group: null,
+      };
+    }
+  }
+  return { errorStatus: null, errorMessage: null, group };
+}
+
 export async function listGroups(req, res) {
   try {
     const instituteId = getStrictInstituteId(req);
     if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
     const userId = req.user.id;
 
+    // Strict membership visibility:
+    // Admin sees all groups in their institute; Students/Teachers/Parents ONLY see groups they are explicitly a GroupMember of.
     const groupWhere = isInstituteAdmin(req.user)
       ? { instituteId }
       : {
           instituteId,
-          OR: [
-            { members: { some: { userId, instituteId } } },
-            { classId: null, subjectId: null },
-          ],
+          members: { some: { userId, instituteId } },
         };
 
     const groups = await prisma.group.findMany({
@@ -131,7 +155,7 @@ export async function listGroups(req, res) {
           where: {
             instituteId,
             groupId: g.id,
-            status: 'APPROVED',
+            status: { in: ['APPROVED', 'PENDING'] },
             senderId: { not: userId },
             ...(lastReadAt ? { createdAt: { gt: lastReadAt } } : {}),
           },
@@ -166,7 +190,8 @@ export async function listGroups(req, res) {
       })
     );
 
-    res.json({ success: true, data: enriched });
+    const totalUnread = enriched.reduce((sum, g) => sum + (g.unreadCount || 0), 0);
+    res.json({ success: true, data: enriched, totalUnread });
   } catch (error) {
     console.error('[Community] listGroups error:', error.message);
     res.status(500).json({ success: false, message: 'Failed to load community groups.' });
@@ -469,7 +494,12 @@ export async function uploadGroupAvatar(req, res) {
       return res.status(404).json({ success: false, message: 'Group not found in your institute.' });
     }
 
-    const avatarUrl = `/api/community/media/avatars/${instituteId}/${path.basename(req.file.path)}`;
+    // Store compressed circular DP directly in DB as Base64 Data URL (survives Railway ephemeral redeploys)
+    const buffer = fs.readFileSync(req.file.path);
+    const mime = req.file.mimetype || 'image/webp';
+    const avatarUrl = `data:${mime};base64,${buffer.toString('base64')}`;
+    try { fs.unlinkSync(req.file.path); } catch {}
+
     const updated = await prisma.group.update({
       where: { id: existing.id },
       data: { avatarUrl },
@@ -486,34 +516,55 @@ export async function uploadGroupAvatar(req, res) {
 // 2. GROUP MESSAGES (PAGINATION, SWIPE-TO-REPLY, MODERATION, 48H MEDIA)
 // =========================================================================
 
+export async function markGroupRead(req, res) {
+  try {
+    const instituteId = getStrictInstituteId(req);
+    if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
+
+    const groupId = parseInt(req.params.id, 10);
+    const access = await assertGroupAccess(instituteId, groupId, req.user);
+    if (access.errorStatus) {
+      return res.status(access.errorStatus).json({ success: false, message: access.errorMessage });
+    }
+
+    const now = new Date();
+    await prisma.groupMember.upsert({
+      where: { groupId_userId: { groupId, userId: req.user.id } },
+      create: {
+        instituteId,
+        groupId,
+        userId: req.user.id,
+        role: isInstituteAdmin(req.user) ? 'ADMIN' : 'MEMBER',
+        lastReadAt: now,
+      },
+      update: { lastReadAt: now },
+    });
+
+    res.json({ success: true, data: { groupId, lastReadAt: now } });
+  } catch (error) {
+    console.error('[Community] markGroupRead error:', error.message);
+    res.status(500).json({ success: false, message: 'Failed to mark group as read.' });
+  }
+}
+
 export async function getGroupMessages(req, res) {
   try {
     const instituteId = getStrictInstituteId(req);
     if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
 
     const groupId = parseInt(req.params.id, 10);
-    const group = await prisma.group.findFirst({ where: { id: groupId, instituteId } });
-    if (!group) {
-      return res.status(404).json({ success: false, message: 'Group not found in your institute.' });
+    const access = await assertGroupAccess(instituteId, groupId, req.user);
+    if (access.errorStatus) {
+      return res.status(access.errorStatus).json({ success: false, message: access.errorMessage });
     }
+    const group = access.group;
 
     const userId = req.user.id;
     const isMod = isInstituteAdminOrTeacher(req.user);
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 40, 10), 100);
     const cursorId = req.query.cursor ? parseInt(req.query.cursor, 10) : null;
 
-    // Enforce strict membership visibility for Batch/Subject-scoped groups
-    if (!isInstituteAdmin(req.user) && (group.classId || group.subjectId)) {
-      const membership = await prisma.groupMember.findUnique({
-        where: { groupId_userId: { groupId, userId } },
-        select: { id: true },
-      });
-      if (!membership) {
-        return res.status(403).json({ success: false, message: 'You are not a member of this batch/subject group.' });
-      }
-    }
-
-    // Auto-record membership & update lastReadAt cleanly
+    // Update lastReadAt cleanly on open
     await prisma.groupMember.upsert({
       where: { groupId_userId: { groupId, userId } },
       create: {
@@ -617,11 +668,12 @@ export async function postGroupMessage(req, res) {
     if (!instituteId) return res.status(403).json({ success: false, message: 'Institute context required.' });
 
     const groupId = parseInt(req.params.id, 10);
-    const group = await prisma.group.findFirst({ where: { id: groupId, instituteId } });
-    if (!group) {
+    const access = await assertGroupAccess(instituteId, groupId, req.user);
+    if (access.errorStatus) {
       if (req.file) try { fs.unlinkSync(req.file.path); } catch {}
-      return res.status(404).json({ success: false, message: 'Group not found in your institute.' });
+      return res.status(access.errorStatus).json({ success: false, message: access.errorMessage });
     }
+    const group = access.group;
 
     const userId = req.user.id;
     const isAdminUser = isInstituteAdmin(req.user);
@@ -768,6 +820,10 @@ export async function toggleMessageReaction(req, res) {
 
     const groupId = parseInt(req.params.id, 10);
     const msgId = parseInt(req.params.msgId, 10);
+    const access = await assertGroupAccess(instituteId, groupId, req.user);
+    if (access.errorStatus) {
+      return res.status(access.errorStatus).json({ success: false, message: access.errorMessage });
+    }
     const emoji = String(req.body?.emoji || '').trim();
     if (!emoji || emoji.length > 16) {
       return res.status(400).json({ success: false, message: 'Valid emoji is required.' });
@@ -1260,7 +1316,12 @@ export async function uploadMyAvatar(req, res) {
       return res.status(400).json({ success: false, message: 'Avatar image file is required.' });
     }
 
-    const avatarUrl = `/api/community/media/avatars/${instituteId}/${path.basename(req.file.path)}`;
+    // Store compressed circular DP directly in DB as Base64 Data URL (survives Railway ephemeral redeploys)
+    const buffer = fs.readFileSync(req.file.path);
+    const mime = req.file.mimetype || 'image/webp';
+    const avatarUrl = `data:${mime};base64,${buffer.toString('base64')}`;
+    try { fs.unlinkSync(req.file.path); } catch {}
+
     await prisma.user.updateMany({
       where: { id: req.user.id, instituteId },
       data: { avatarUrl },
@@ -1298,6 +1359,24 @@ export async function streamCommunityMedia(req, res) {
 
     const safeName = path.basename(filename || '');
     if (!safeName) return res.status(404).json({ success: false, message: 'Media not found.' });
+
+    // For group attachments, also verify caller is Admin or an enrolled GroupMember of that group
+    if (category === 'groups' && !isInstituteAdmin(req.user)) {
+      const expectedMediaUrl = `/api/community/media/groups/${targetInstituteId}/${safeName}`;
+      const ownerMsg = await prisma.groupMessage.findFirst({
+        where: { instituteId: targetInstituteId, mediaUrl: expectedMediaUrl },
+        select: { groupId: true },
+      });
+      if (ownerMsg) {
+        const membership = await prisma.groupMember.findUnique({
+          where: { groupId_userId: { groupId: ownerMsg.groupId, userId: req.user.id } },
+          select: { id: true },
+        });
+        if (!membership) {
+          return res.status(403).json({ success: false, message: 'Access denied. You are not enrolled in this group.' });
+        }
+      }
+    }
 
     const baseRoot = category === 'avatars' ? AVATARS_UPLOADS_ROOT : COMMUNITY_UPLOADS_ROOT;
     const fullPath =

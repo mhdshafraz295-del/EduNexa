@@ -261,22 +261,45 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
     prevMsgCountRef.current = messages.length;
   }, [selectedGroupId, messages.length, scrollToBottom, isNearBottom]);
 
+  // Close fullscreen lightbox on Escape key
+  useEffect(() => {
+    if (!lightbox) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setLightbox(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lightbox]);
+
   // --- DATA FETCHERS (Spinner ONLY on initial load; never loops) ---
+  const broadcastCommunityUnread = useCallback((total) => {
+    const safeTotal = Math.max(0, Number(total) || 0);
+    window.dispatchEvent(
+      new CustomEvent('edunexa:community-unread', { detail: { totalUnread: safeTotal } })
+    );
+  }, []);
+
   const fetchGroups = useCallback(async (silent = false) => {
     const showSpinner = !silent && !hasLoadedGroupsRef.current;
     if (showSpinner) setGroupsLoading(true);
     try {
       const res = await apiRequest('/groups');
       if (res.success) {
-        setGroups(res.data || []);
+        const list = res.data || [];
+        setGroups(list);
         hasLoadedGroupsRef.current = true;
+        const total =
+          typeof res.totalUnread === 'number'
+            ? res.totalUnread
+            : list.reduce((sum, g) => sum + (g.unreadCount || 0), 0);
+        broadcastCommunityUnread(total);
       }
     } catch {
       // non-blocking
     } finally {
       setGroupsLoading(false);
     }
-  }, []);
+  }, [broadcastCommunityUnread]);
 
   const fetchStories = useCallback(async () => {
     try {
@@ -397,6 +420,14 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
     setSelectedGroupId(g.id);
     setReplyTo(null);
     setComposerNotice('');
+    // Immediately clear unread badge locally & notify sidebar/bottom nav
+    setGroups((prev) => {
+      const next = prev.map((item) => (item.id === g.id ? { ...item, unreadCount: 0 } : item));
+      const total = next.reduce((sum, item) => sum + (item.unreadCount || 0), 0);
+      broadcastCommunityUnread(total);
+      return next;
+    });
+    apiRequest(`/groups/${g.id}/read`, { method: 'POST' }).catch(() => {});
     fetchMessages(g.id);
   };
 
@@ -1628,20 +1659,21 @@ export default function CommunityWorkspace({ portalRole = 'STUDENT', fillParent 
       {lightbox && (
         <div
           onClick={() => setLightbox(null)}
-          className="fixed inset-0 z-[85] bg-slate-950/92 flex items-center justify-center p-4"
+          className="fixed inset-0 z-[85] bg-black/90 flex items-center justify-center p-3 sm:p-6"
         >
           <button
             type="button"
             onClick={() => setLightbox(null)}
-            className="fixed top-4 right-4 p-2 rounded-full bg-white/10 text-white hover:bg-white/20 cursor-pointer"
+            aria-label="Close image preview"
+            className="fixed top-4 right-4 z-10 p-2 rounded-full bg-white/15 text-white hover:bg-white/25 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
-          <div onClick={(e) => e.stopPropagation()} className="max-w-4xl max-h-[88vh]">
+          <div onClick={(e) => e.stopPropagation()} className="flex items-center justify-center">
             <ProtectedCommunityImage
               url={lightbox.url}
               alt={lightbox.name || 'Preview'}
-              className="max-h-[84vh] max-w-full object-contain rounded-xl"
+              className="object-contain max-h-[90vh] max-w-[95vw] rounded-xl shadow-2xl"
             />
           </div>
         </div>

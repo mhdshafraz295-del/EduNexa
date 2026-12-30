@@ -83,6 +83,35 @@ export default function ParentPortal() {
  const [analytics, setAnalytics] = useState(null);
  const [selectedChildIndex, setSelectedChildIndex] = useState(0);
  const [unreadMessages, setUnreadMessages] = useState(0);
+ const [unreadCommunity, setUnreadCommunity] = useState(0);
+
+ useEffect(() => {
+ let active = true;
+ const loadCommunityUnread = async () => {
+ try {
+ const res = await apiRequest('/groups');
+ if (active && res?.success) {
+ const total = typeof res.totalUnread === 'number'
+ ? res.totalUnread
+ : (res.data || []).reduce((sum, g) => sum + (g.unreadCount || 0), 0);
+ setUnreadCommunity(total);
+ }
+ } catch {}
+ };
+ loadCommunityUnread();
+ const onUnreadEvt = (e) => {
+ if (typeof e?.detail?.totalUnread === 'number') setUnreadCommunity(e.detail.totalUnread);
+ };
+ window.addEventListener('edunexa:community-unread', onUnreadEvt);
+ const timer = setInterval(() => {
+ if (document.visibilityState === 'visible') loadCommunityUnread();
+ }, 15000);
+ return () => {
+ active = false;
+ window.removeEventListener('edunexa:community-unread', onUnreadEvt);
+ clearInterval(timer);
+ };
+ }, []);
 
  // Fetch unread messages count periodically if feature enabled
  useEffect(() => {
@@ -309,7 +338,14 @@ export default function ParentPortal() {
  icon: MessageSquare,
  feature: 'INTERNAL_MESSAGES',
  },
- { key: 'community', label: 'Community & Stories', shortLabel: 'Community', icon: Users, feature: null },
+ {
+ key: 'community',
+ label: unreadCommunity > 0 ? `Community (${unreadCommunity})` : 'Community & Stories',
+ shortLabel: 'Community',
+ badge: unreadCommunity,
+ icon: Users,
+ feature: null,
+ },
  { key: 'gallery', label: 'Campus Gallery', shortLabel: 'Gallery', icon: GalleryIcon, feature: 'GALLERY' },
  { key: 'polls', label: 'Polls & Voting', shortLabel: 'Polls', icon: Vote, feature: 'POLLS' },
  { key: 'subjects', label: `Subjects (${subjects.length})`, shortLabel: 'Subjects', icon: BookOpen, feature: null },
@@ -317,7 +353,7 @@ export default function ParentPortal() {
  { key: 'invoices', label: `Fees & Invoices (${invoices.length})`, shortLabel: 'Fees', icon: Receipt, feature: 'INVOICES' },
  { key: 'profile', label: 'Parent Profile', shortLabel: 'Profile', icon: User, feature: null },
  { key: 'about', label: 'About EduNexa', shortLabel: 'About', icon: Info, feature: null },
- ], [subjects.length, weeklyTimetable.length, invoices.length, unreadMessages]);
+ ], [subjects.length, weeklyTimetable.length, invoices.length, unreadMessages, unreadCommunity]);
 
  const visibleTabs = useMemo(() => {
  return allTabs.filter((tab) => !tab.feature || hasFeature(tab.feature));

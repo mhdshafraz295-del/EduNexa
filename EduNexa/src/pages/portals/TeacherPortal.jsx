@@ -63,6 +63,35 @@ export default function TeacherPortal() {
  const [error, setError] = useState('');
  const [analyticsError, setAnalyticsError] = useState('');
  const [unreadMessages, setUnreadMessages] = useState(0);
+ const [unreadCommunity, setUnreadCommunity] = useState(0);
+
+ useEffect(() => {
+ let active = true;
+ const loadCommunityUnread = async () => {
+ try {
+ const res = await apiRequest('/groups');
+ if (active && res?.success) {
+ const total = typeof res.totalUnread === 'number'
+ ? res.totalUnread
+ : (res.data || []).reduce((sum, g) => sum + (g.unreadCount || 0), 0);
+ setUnreadCommunity(total);
+ }
+ } catch {}
+ };
+ loadCommunityUnread();
+ const onUnreadEvt = (e) => {
+ if (typeof e?.detail?.totalUnread === 'number') setUnreadCommunity(e.detail.totalUnread);
+ };
+ window.addEventListener('edunexa:community-unread', onUnreadEvt);
+ const timer = setInterval(() => {
+ if (document.visibilityState === 'visible') loadCommunityUnread();
+ }, 15000);
+ return () => {
+ active = false;
+ window.removeEventListener('edunexa:community-unread', onUnreadEvt);
+ clearInterval(timer);
+ };
+ }, []);
 
  // Fetch unread messages count periodically if feature enabled
  useEffect(() => {
@@ -236,7 +265,13 @@ export default function TeacherPortal() {
  icon: MessageSquare,
  feature: 'INTERNAL_MESSAGES',
  },
- { key: 'community', label: 'Community & Stories', shortLabel: 'Community', icon: Users },
+ {
+ key: 'community',
+ label: unreadCommunity > 0 ? `Community (${unreadCommunity})` : 'Community & Stories',
+ shortLabel: 'Community',
+ badge: unreadCommunity,
+ icon: Users,
+ },
  { key: 'gallery', label: 'Campus Gallery', shortLabel: 'Gallery', icon: GalleryIcon, feature: 'GALLERY' },
  { key: 'polls', label: 'Polls & Voting', shortLabel: 'Polls', icon: Vote, feature: 'POLLS' },
  { key: 'subjects', label: `My Subjects (${stats.assignedSubjectsCount || 0})`, shortLabel: 'Subjects', icon: BookOpen },
