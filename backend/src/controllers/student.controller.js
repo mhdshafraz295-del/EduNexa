@@ -1,20 +1,71 @@
+import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import prisma from '../config/prisma.js';
 
+function parseCsvLine(line) {
+  const cols = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === ',' && !inQuotes) {
+      cols.push(cur.trim());
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  cols.push(cur.trim());
+  return cols;
+}
+
 export const getStudents = async (req, res) => {
   try {
-    const { classId, search } = req.query;
-    const where = { instituteId: req.instituteId };
+    const instituteId = req.user?.instituteId || req.instituteId;
+    const { classId, search, studentId, approvalStatus } = req.query;
+    const where = {
+      instituteId,
+      approvalStatus: approvalStatus && ['ACTIVE', 'PENDING_APPROVAL', 'REJECTED'].includes(approvalStatus)
+        ? approvalStatus
+        : 'ACTIVE',
+    };
 
     if (classId) where.classId = parseInt(classId, 10);
-    if (search) {
-      where.OR = [
-        { name: { contains: search } },
-        { admissionNumber: { contains: search } },
-        { rollNo: { contains: search } },
-        { firstName: { contains: search } },
-        { lastName: { contains: search } },
-      ];
+
+    const andConditions = [];
+    if (studentId && String(studentId).trim()) {
+      const sid = String(studentId).trim();
+      andConditions.push({
+        OR: [
+          { studentId: { contains: sid } },
+          { admissionNumber: { contains: sid } },
+          { rollNo: { contains: sid } },
+        ],
+      });
+    }
+    if (search && String(search).trim()) {
+      const q = String(search).trim();
+      andConditions.push({
+        OR: [
+          { name: { contains: q } },
+          { studentId: { contains: q } },
+          { admissionNumber: { contains: q } },
+          { rollNo: { contains: q } },
+          { firstName: { contains: q } },
+          { lastName: { contains: q } },
+          { phone: { contains: q } },
+        ],
+      });
+    }
+    if (andConditions.length > 0) {
+      where.AND = andConditions;
     }
 
     const students = await prisma.student.findMany({
@@ -29,6 +80,59 @@ export const getStudents = async (req, res) => {
     });
 
     return res.status(200).json({ success: true, data: students });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const getPendingStudents = async (req, res) => {
+  try {
+    const instituteId = req.user?.instituteId || req.instituteId;
+    const { studentId, search } = req.query;
+
+    const where = {
+      instituteId,
+      approvalStatus: 'PENDING_APPROVAL',
+    };
+
+    const andConditions = [];
+    if (studentId && String(studentId).trim()) {
+      const sid = String(studentId).trim();
+      andConditions.push({
+        OR: [
+          { studentId: { contains: sid } },
+          { admissionNumber: { contains: sid } },
+          { rollNo: { contains: sid } },
+        ],
+      });
+    }
+    if (search && String(search).trim()) {
+      const q = String(search).trim();
+      andConditions.push({
+        OR: [
+          { name: { contains: q } },
+          { studentId: { contains: q } },
+          { admissionNumber: { contains: q } },
+          { phone: { contains: q } },
+          { parentPhone: { contains: q } },
+        ],
+      });
+    }
+    if (andConditions.length > 0) {
+      where.AND = andConditions;
+    }
+
+    const pending = await prisma.student.findMany({
+      where,
+      include: {
+        user: { select: { id: true, email: true, username: true, isActive: true } },
+        class: { select: { id: true, name: true, section: true } },
+        registrationLink: { select: { id: true, title: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return res.status(200).json({ success: true, data: pending });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
@@ -169,12 +273,14 @@ export const createStudent = async (req, res) => {
         name: studentName,
         firstName: firstName || studentName.split(' ')[0],
         lastName: lastName || studentName.split(' ').slice(1).join(' ') || '',
+        studentId: admNum,
         admissionNumber: admNum,
         rollNo: rollNo || admNum,
         classId: parsedClassId,
         phone: phone || null,
         gender: gender || null,
         address: address || null,
+        approvalStatus: 'ACTIVE',
         subjectsConfigured: isSubjectSelectionProvided,
       },
     });
@@ -328,6 +434,480 @@ export const updateStudent = async (req, res) => {
       success: true,
       message: 'Student record updated successfully.',
       data: updatedStudent,
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// =========================================================================
+// APPROVE / REJECT PENDING STUDENT (Strictly ADMIN + req.user.instituteId)
+// =========================================================================
+
+export const approvePendingStudent = async (req, res) => {
+  try {
+    const instituteId = req.user?.instituteId || req.instituteId;
+    const id = parseInt(req.params.id, 10);
+    if (!instituteId || isNaN(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid student ID.' });
+    }
+
+    const existing = await prisma.student.findFirst({
+      where: { id, instituteId },
+      include: { user: true },
+    });
+
+    if (!existing) {
+      return res.status(404).json({
+        success: false,
+        message: 'Student not found in your institute.',
+      });
+    }
+
+    const overrideClassId = req.body?.classId ? parseInt(req.body.classId, 10) : existing.classId;
+    if (overrideClassId) {
+      const cls = await prisma.class.findFirst({
+        where: { id: overrideClassId, instituteId },
+        select: { id: true },
+      });
+      if (!cls) {
+        return res.status(404).json({
+          success: false,
+          message: 'Assigned class not found in your institute.',
+        });
+      }
+    }
+
+    const currentYear = await prisma.academicYear.findFirst({
+      where: { instituteId, isCurrent: true },
+      select: { id: true },
+    });
+
+    const updated = await prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: existing.userId },
+        data: { isActive: true },
+      });
+
+      const approvedStudent = await tx.student.update({
+        where: { id: existing.id },
+        data: {
+          approvalStatus: 'ACTIVE',
+          classId: overrideClassId || null,
+        },
+        include: {
+          user: { select: { id: true, email: true, username: true, isActive: true } },
+          class: true,
+        },
+      });
+
+      if (overrideClassId) {
+        const existingEnroll = await tx.studentEnrollment.findFirst({
+          where: {
+            instituteId,
+            studentId: existing.id,
+            classId: overrideClassId,
+          },
+          select: { id: true },
+        });
+
+        if (existingEnroll) {
+          await tx.studentEnrollment.update({
+            where: { id: existingEnroll.id },
+            data: { status: 'ACTIVE' },
+          });
+        } else {
+          await tx.studentEnrollment.create({
+            data: {
+              instituteId,
+              studentId: existing.id,
+              classId: overrideClassId,
+              academicYearId: currentYear?.id || null,
+              rollNo: existing.studentId || existing.rollNo || existing.admissionNumber || null,
+              status: 'ACTIVE',
+            },
+          });
+        }
+      }
+
+      return approvedStudent;
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: `${updated.name || 'Student'} approved and activated successfully.`,
+      data: updated,
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const rejectPendingStudent = async (req, res) => {
+  try {
+    const instituteId = req.user?.instituteId || req.instituteId;
+    const id = parseInt(req.params.id, 10);
+    if (!instituteId || isNaN(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid student ID.' });
+    }
+
+    const existing = await prisma.student.findFirst({
+      where: { id, instituteId },
+    });
+
+    if (!existing) {
+      return res.status(404).json({
+        success: false,
+        message: 'Student not found in your institute.',
+      });
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: existing.userId },
+        data: { isActive: false },
+      });
+      await tx.student.update({
+        where: { id: existing.id },
+        data: { approvalStatus: 'REJECTED' },
+      });
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Student registration rejected.',
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// =========================================================================
+// ADMIN PASSWORD RESET (Strictly ADMIN + req.user.instituteId)
+// =========================================================================
+
+export const resetStudentPassword = async (req, res) => {
+  try {
+    const instituteId = req.user?.instituteId || req.instituteId;
+    const id = parseInt(req.params.id, 10);
+    const { password } = req.body || {};
+
+    if (!instituteId || isNaN(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid student ID.' });
+    }
+
+    const cleanPassword = String(password || '');
+    if (cleanPassword.length < 6) {
+      return res.status(400).json({
+        success: false,
+        message: 'New password must be at least 6 characters long.',
+      });
+    }
+
+    const student = await prisma.student.findFirst({
+      where: { id, instituteId },
+      select: { id: true, name: true, userId: true },
+    });
+
+    if (!student) {
+      return res.status(404).json({
+        success: false,
+        message: 'Student not found in your institute.',
+      });
+    }
+
+    const passwordHash = await bcrypt.hash(cleanPassword, 10);
+    await prisma.user.update({
+      where: { id: student.userId },
+      data: { passwordHash },
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: `Password reset successfully for ${student.name || 'student'}.`,
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// =========================================================================
+// 2-STEP BULK CSV IMPORT (Preserving Exact Existing Student IDs)
+// =========================================================================
+
+export const downloadStudentImportTemplate = async (req, res) => {
+  const csv = [
+    'studentId,fullName,email,phone,parentPhone,className',
+    'STU-2026-001,Amina Rahman,amina.rahman@example.com,+94771234567,+94779876543,Grade 10',
+    'STU-2026-002,Kasun Perera,kasun.perera@example.com,+94712345678,+94718765432,Grade 10',
+  ].join('\n');
+
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="student_import_template.csv"');
+  return res.status(200).send('\uFEFF' + csv);
+};
+
+async function validateStudentImportRows(rawRows, instituteId) {
+  const [instituteClasses, existingStudents, existingUsers] = await Promise.all([
+    prisma.class.findMany({
+      where: { instituteId },
+      select: { id: true, name: true, section: true },
+    }),
+    prisma.student.findMany({
+      where: { instituteId },
+      select: { studentId: true, admissionNumber: true, rollNo: true },
+    }),
+    prisma.user.findMany({
+      select: { email: true },
+    }),
+  ]);
+
+  const classMap = new Map();
+  for (const c of instituteClasses) {
+    const baseName = c.name.trim().toLowerCase();
+    classMap.set(baseName, c);
+    if (c.section) {
+      classMap.set(`${baseName} (${c.section.trim().toLowerCase()})`, c);
+      classMap.set(`${baseName} ${c.section.trim().toLowerCase()}`, c);
+      classMap.set(`${baseName}-${c.section.trim().toLowerCase()}`, c);
+    }
+  }
+
+  const existingIdSet = new Set();
+  for (const s of existingStudents) {
+    if (s.studentId) existingIdSet.add(s.studentId.trim().toLowerCase());
+    if (s.admissionNumber) existingIdSet.add(s.admissionNumber.trim().toLowerCase());
+    if (s.rollNo) existingIdSet.add(s.rollNo.trim().toLowerCase());
+  }
+
+  const existingEmailSet = new Set(
+    existingUsers.map((u) => (u.email || '').trim().toLowerCase()).filter(Boolean)
+  );
+
+  const seenIdsInFile = new Set();
+  const seenEmailsInFile = new Set();
+
+  return rawRows.map((row, idx) => {
+    const studentId = String(row.studentId || '').trim();
+    const fullName = String(row.fullName || '').trim();
+    const email = String(row.email || '').trim().toLowerCase();
+    const phone = String(row.phone || '').trim();
+    const parentPhone = String(row.parentPhone || '').trim();
+    const className = String(row.className || '').trim();
+    const errors = [];
+
+    if (!studentId) errors.push('Missing studentId');
+    if (!fullName) errors.push('Missing fullName');
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      errors.push('Invalid or missing email');
+    }
+
+    if (studentId) {
+      const lowerId = studentId.toLowerCase();
+      if (existingIdSet.has(lowerId)) {
+        errors.push(`Duplicate studentId "${studentId}" already exists in institute`);
+      } else if (seenIdsInFile.has(lowerId)) {
+        errors.push(`Duplicate studentId "${studentId}" inside CSV file`);
+      }
+      seenIdsInFile.add(lowerId);
+    }
+
+    if (email) {
+      if (existingEmailSet.has(email)) {
+        errors.push(`Email "${email}" is already registered`);
+      } else if (seenEmailsInFile.has(email)) {
+        errors.push(`Duplicate email "${email}" inside CSV file`);
+      }
+      seenEmailsInFile.add(email);
+    }
+
+    let matchedClass = null;
+    if (className) {
+      matchedClass = classMap.get(className.toLowerCase()) || null;
+      if (!matchedClass) {
+        errors.push(`Class "${className}" not found in your institute`);
+      }
+    }
+
+    return {
+      rowNumber: idx + 2,
+      studentId,
+      fullName,
+      email,
+      phone,
+      parentPhone,
+      className,
+      classId: matchedClass?.id || null,
+      matchedClassLabel: matchedClass
+        ? `${matchedClass.name}${matchedClass.section ? ` (${matchedClass.section})` : ''}`
+        : null,
+      isValid: errors.length === 0,
+      errors,
+    };
+  });
+}
+
+export const previewStudentImportCsv = async (req, res) => {
+  try {
+    const instituteId = req.user?.instituteId || req.instituteId;
+    if (!req.file || !req.file.buffer) {
+      return res.status(400).json({ success: false, message: 'Please upload a CSV file.' });
+    }
+
+    const csvText = req.file.buffer.toString('utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').trim();
+    const lines = csvText.split('\n').filter((l) => l.trim().length > 0);
+    if (lines.length < 2) {
+      return res.status(400).json({
+        success: false,
+        message: 'CSV file must contain a header row and at least one student row.',
+      });
+    }
+
+    const headerCols = parseCsvLine(lines[0]).map((h) => h.toLowerCase().replace(/\s+/g, ''));
+    const findCol = (...names) => headerCols.findIndex((h) => names.includes(h));
+
+    const idxStudentId = findCol('studentid', 'admissionnumber', 'rollno', 'id');
+    const idxFullName = findCol('fullname', 'name', 'studentname');
+    const idxEmail = findCol('email', 'emailaddress');
+    const idxPhone = findCol('phone', 'mobile', 'studentphone');
+    const idxParentPhone = findCol('parentphone', 'guardianphone', 'parentmobile');
+    const idxClassName = findCol('classname', 'class', 'batch');
+
+    if (idxStudentId === -1 || idxFullName === -1 || idxEmail === -1) {
+      return res.status(400).json({
+        success: false,
+        message: 'CSV header must include studentId, fullName, and email columns.',
+      });
+    }
+
+    const rawRows = [];
+    for (let i = 1; i < lines.length; i++) {
+      const cols = parseCsvLine(lines[i]);
+      if (cols.every((c) => !c)) continue;
+      rawRows.push({
+        studentId: cols[idxStudentId] || '',
+        fullName: cols[idxFullName] || '',
+        email: cols[idxEmail] || '',
+        phone: idxPhone >= 0 ? cols[idxPhone] || '' : '',
+        parentPhone: idxParentPhone >= 0 ? cols[idxParentPhone] || '' : '',
+        className: idxClassName >= 0 ? cols[idxClassName] || '' : '',
+      });
+    }
+
+    const validatedRows = await validateStudentImportRows(rawRows, instituteId);
+    const validCount = validatedRows.filter((r) => r.isValid).length;
+    const errorCount = validatedRows.length - validCount;
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        totalRows: validatedRows.length,
+        validCount,
+        errorCount,
+        rows: validatedRows,
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const confirmStudentImportCsv = async (req, res) => {
+  try {
+    const instituteId = req.user?.instituteId || req.instituteId;
+    const { rows } = req.body || {};
+
+    if (!Array.isArray(rows) || rows.length === 0) {
+      return res.status(400).json({ success: false, message: 'No student rows provided for import.' });
+    }
+
+    // Re-validate strictly server-side against instituteId before writing
+    const validatedRows = await validateStudentImportRows(rows, instituteId);
+    const validRows = validatedRows.filter((r) => r.isValid);
+
+    if (validRows.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'No valid student rows to import. Please fix validation errors first.',
+      });
+    }
+
+    const currentYear = await prisma.academicYear.findFirst({
+      where: { instituteId, isCurrent: true },
+      select: { id: true },
+    });
+
+    // Pre-hash initial passwords (= exact studentId) before entering DB transaction
+    const prepared = await Promise.all(
+      validRows.map(async (r) => {
+        const passwordHash = await bcrypt.hash(r.studentId, 10);
+        const nameParts = r.fullName.split(/\s+/);
+        return {
+          ...r,
+          passwordHash,
+          firstName: nameParts[0] || r.fullName,
+          lastName: nameParts.slice(1).join(' ') || '',
+          username: `${r.email.split('@')[0]}_${crypto.randomBytes(3).toString('hex')}`,
+        };
+      })
+    );
+
+    const imported = await prisma.$transaction(async (tx) => {
+      const createdStudents = [];
+      for (const item of prepared) {
+        const user = await tx.user.create({
+          data: {
+            username: item.username,
+            email: item.email,
+            passwordHash: item.passwordHash,
+            role: 'STUDENT',
+            instituteId,
+            isActive: true,
+          },
+        });
+
+        const student = await tx.student.create({
+          data: {
+            userId: user.id,
+            instituteId,
+            classId: item.classId || null,
+            studentId: item.studentId,
+            admissionNumber: item.studentId,
+            rollNo: item.studentId,
+            name: item.fullName,
+            firstName: item.firstName,
+            lastName: item.lastName,
+            phone: item.phone || null,
+            parentPhone: item.parentPhone || null,
+            approvalStatus: 'ACTIVE',
+          },
+        });
+
+        if (item.classId) {
+          await tx.studentEnrollment.create({
+            data: {
+              instituteId,
+              studentId: student.id,
+              classId: item.classId,
+              academicYearId: currentYear?.id || null,
+              rollNo: item.studentId,
+              status: 'ACTIVE',
+            },
+          });
+        }
+
+        createdStudents.push(student);
+      }
+      return createdStudents;
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: `Successfully imported ${imported.length} student${imported.length === 1 ? '' : 's'} with exact Student IDs preserved.`,
+      data: {
+        importedCount: imported.length,
+        skippedCount: validatedRows.length - validRows.length,
+      },
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });

@@ -423,6 +423,7 @@ model Institute {
   referralRewards             ReferralReward[]
   studyMaterials              StudyMaterial[]
   studyMaterialPurchases      StudyMaterialPurchase[]
+  registrationLinks           RegistrationLink[]
   studyMaterialPaymentSettings StudyMaterialPaymentSettings?
   polls                       Poll[]
   pollVotes                   PollVote[]
@@ -595,6 +596,7 @@ model Class {
   broadcastMessages  BroadcastMessage[]
   studyMaterials     StudyMaterial[]
   polls              Poll[]
+  registrationLinks  RegistrationLink[]
 
   @@unique([instituteId, name, section])
   @@index([instituteId])
@@ -685,27 +687,60 @@ model TeacherAssignment {
   @@map("teacherassignment")
 }
 
+enum StudentApprovalStatus {
+  ACTIVE
+  PENDING_APPROVAL
+  REJECTED
+}
+
+model RegistrationLink {
+  id          Int       @id @default(autoincrement())
+  instituteId Int
+  institute   Institute @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+  title       String
+  slug        String
+  token       String    @unique
+  classId     Int?
+  class       Class?    @relation(fields: [classId], references: [id], onDelete: SetNull)
+  isActive    Boolean   @default(true)
+  expiresAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  students    Student[]
+
+  @@unique([instituteId, slug])
+  @@index([instituteId])
+  @@index([token])
+  @@map("registrationlink")
+}
+
 model Student {
-  id              Int          @id @default(autoincrement())
-  userId          Int          @unique
-  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  instituteId     Int?         @default(1)
-  institute       Institute?   @relation(fields: [instituteId], references: [id], onDelete: Cascade)
-  classId         Int?
-  class           Class?       @relation(fields: [classId], references: [id], onDelete: SetNull)
-  firstName       String?
-  lastName        String?
-  rollNo          String?
-  admissionNumber String?
-  name            String?
-  profilePic      String?
-  dateOfBirth     DateTime?
-  gender          String?
-  phone           String?
+  id                 Int                   @id @default(autoincrement())
+  userId             Int                   @unique
+  user               User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  instituteId        Int?                  @default(1)
+  institute          Institute?            @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+  classId            Int?
+  class              Class?                @relation(fields: [classId], references: [id], onDelete: SetNull)
+  registrationLinkId Int?
+  registrationLink   RegistrationLink?     @relation(fields: [registrationLinkId], references: [id], onDelete: SetNull)
+  firstName          String?
+  lastName           String?
+  studentId          String?
+  rollNo             String?
+  admissionNumber    String?
+  name               String?
+  profilePic         String?
+  dateOfBirth        DateTime?
+  gender             String?
+  phone              String?
+  parentPhone        String?
   address            String?
-  subjectsConfigured Boolean      @default(false)
-  createdAt          DateTime     @default(now())
-  updatedAt          DateTime?    @updatedAt
+  approvalStatus     StudentApprovalStatus @default(ACTIVE)
+  subjectsConfigured Boolean               @default(false)
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime?             @updatedAt
 
   parents            ParentStudent[]
   attendances        Attendance[]
@@ -726,7 +761,9 @@ model Student {
   studyMaterialPurchases StudyMaterialPurchase[]
   studentSubjects    StudentSubject[]
 
+  @@unique([instituteId, studentId])
   @@index([instituteId])
+  @@index([approvalStatus])
   @@map("student")
 }
 

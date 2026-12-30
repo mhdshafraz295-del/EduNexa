@@ -1,15 +1,96 @@
-import React, { useState, useEffect } from 'react';
-import { apiRequest } from '../../services/api';
-import { GraduationCap, Plus, Search, UserPlus, X, Check, AlertCircle, Edit3, BookOpen } from 'lucide-react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { apiRequest, downloadAuthenticatedFile } from '../../services/api';
+import {
+  GraduationCap,
+  Plus,
+  Search,
+  UserPlus,
+  X,
+  Check,
+  AlertCircle,
+  Edit3,
+  BookOpen,
+  KeyRound,
+  Upload,
+  Download,
+  Link2,
+  Copy,
+  QrCode,
+  Trash2,
+  Clock,
+  CheckCircle2,
+  XCircle,
+  Hash,
+  FileSpreadsheet,
+  RefreshCw,
+  Power,
+  Sparkles,
+} from 'lucide-react';
+
+function generateStrongPassword(length = 10) {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$';
+  let out = '';
+  for (let i = 0; i < length; i++) {
+    out += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return out;
+}
 
 export default function StudentsPage() {
+  const [activeTab, setActiveTab] = useState('directory'); // 'directory' | 'pending' | 'links'
+
   const [students, setStudents] = useState([]);
+  const [pendingStudents, setPendingStudents] = useState([]);
+  const [regLinks, setRegLinks] = useState([]);
   const [classes, setClasses] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [pendingLoading, setPendingLoading] = useState(false);
+  const [linksLoading, setLinksLoading] = useState(false);
+
   const [search, setSearch] = useState('');
+  const [studentIdFilter, setStudentIdFilter] = useState('');
+  const [toastMsg, setToastMsg] = useState('');
+
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editingStudent, setEditingStudent] = useState(null);
+
+  // Password Reset Modal State
+  const [resetPwdStudent, setResetPwdStudent] = useState(null);
+  const [newPasswordInput, setNewPasswordInput] = useState('');
+  const [resetPwdLoading, setResetPwdLoading] = useState(false);
+  const [resetPwdError, setResetPwdError] = useState('');
+  const [copiedPwd, setCopiedPwd] = useState(false);
+
+  // Bulk CSV Import Modal State
+  const [csvModalOpen, setCsvModalOpen] = useState(false);
+  const [csvPreviewData, setCsvPreviewData] = useState(null);
+  const [csvUploading, setCsvUploading] = useState(false);
+  const [csvConfirming, setCsvConfirming] = useState(false);
+  const [csvError, setCsvError] = useState('');
+  const csvInputRef = useRef(null);
+
+  // Registration Link CRUD & QR Modal State
+  const [linkModalOpen, setLinkModalOpen] = useState(false);
+  const [editingLink, setEditingLink] = useState(null);
+  const [linkForm, setLinkForm] = useState({
+    title: '',
+    classId: '',
+    isActive: true,
+    expiresAt: '',
+  });
+  const [linkSaving, setLinkSaving] = useState(false);
+  const [linkFormError, setLinkFormError] = useState('');
+  const [qrModalLink, setQrModalLink] = useState(null);
+  const [copiedLinkId, setCopiedLinkId] = useState(null);
+
+  // Pending approval action loading
+  const [approvalActionId, setApprovalActionId] = useState(null);
+
+  const showToast = (msg) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(''), 4500);
+  };
 
   // Registration Form State
   const [formData, setFormData] = useState({
@@ -42,35 +123,288 @@ export default function StudentsPage() {
   const [editFormLoading, setEditFormLoading] = useState(false);
   const [editFormError, setEditFormError] = useState('');
 
-  const fetchStudents = async () => {
+  const fetchStudents = useCallback(async (overrideSearch = search, overrideStudentId = studentIdFilter) => {
     try {
       setLoading(true);
-      const res = await apiRequest(`/students?search=${encodeURIComponent(search)}`);
-      if (res.success) setStudents(res.data);
+      const params = new URLSearchParams();
+      if (overrideSearch?.trim()) params.set('search', overrideSearch.trim());
+      if (overrideStudentId?.trim()) params.set('studentId', overrideStudentId.trim());
+      const res = await apiRequest(`/students?${params.toString()}`);
+      if (res.success) setStudents(res.data || []);
     } catch (err) {
       console.error('Fetch students error:', err);
     } finally {
       setLoading(false);
     }
-  };
+  }, [search, studentIdFilter]);
 
-  const fetchClasses = async () => {
+  const fetchPendingStudents = useCallback(async (overrideStudentId = studentIdFilter) => {
+    try {
+      setPendingLoading(true);
+      const params = new URLSearchParams();
+      if (overrideStudentId?.trim()) params.set('studentId', overrideStudentId.trim());
+      const res = await apiRequest(`/students/pending?${params.toString()}`);
+      if (res.success) setPendingStudents(res.data || []);
+    } catch (err) {
+      console.error('Fetch pending students error:', err);
+    } finally {
+      setPendingLoading(false);
+    }
+  }, [studentIdFilter]);
+
+  const fetchRegistrationLinks = useCallback(async () => {
+    try {
+      setLinksLoading(true);
+      const res = await apiRequest('/registration-links');
+      if (res.success) setRegLinks(res.data || []);
+    } catch (err) {
+      console.error('Fetch registration links error:', err);
+    } finally {
+      setLinksLoading(false);
+    }
+  }, []);
+
+  const fetchClasses = useCallback(async () => {
     try {
       const res = await apiRequest('/academic/classes');
-      if (res.success) setClasses(res.data);
+      if (res.success) setClasses(res.data || []);
     } catch (err) {
       console.error('Fetch classes error:', err);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchStudents();
+    fetchStudents('', '');
+    fetchPendingStudents('');
+    fetchRegistrationLinks();
     fetchClasses();
   }, []);
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (activeTab === 'directory') {
+        fetchStudents(search, studentIdFilter);
+      } else if (activeTab === 'pending') {
+        fetchPendingStudents(studentIdFilter);
+      }
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [search, studentIdFilter, activeTab]);
+
   const handleSearch = (e) => {
     e.preventDefault();
-    fetchStudents();
+    if (activeTab === 'pending') fetchPendingStudents(studentIdFilter);
+    else fetchStudents(search, studentIdFilter);
+  };
+
+  // Approval Queue Handlers
+  const handleApproveStudent = async (st) => {
+    try {
+      setApprovalActionId(st.id);
+      const res = await apiRequest(`/students/${st.id}/approve`, { method: 'PATCH' });
+      if (res.success) {
+        showToast(`${st.name || 'Student'} approved and enrolled!`);
+        fetchPendingStudents(studentIdFilter);
+        fetchStudents(search, studentIdFilter);
+      }
+    } catch (err) {
+      alert(err.message || 'Failed to approve student.');
+    } finally {
+      setApprovalActionId(null);
+    }
+  };
+
+  const handleRejectStudent = async (st) => {
+    if (!window.confirm(`Reject registration for ${st.name} (${st.studentId || st.admissionNumber})?`)) return;
+    try {
+      setApprovalActionId(st.id);
+      const res = await apiRequest(`/students/${st.id}/reject`, { method: 'PATCH' });
+      if (res.success) {
+        showToast(`Registration rejected for ${st.name || 'student'}.`);
+        fetchPendingStudents(studentIdFilter);
+      }
+    } catch (err) {
+      alert(err.message || 'Failed to reject student.');
+    } finally {
+      setApprovalActionId(null);
+    }
+  };
+
+  // Reset Password Handler
+  const handleResetPasswordSubmit = async (e) => {
+    e.preventDefault();
+    if (!resetPwdStudent) return;
+    if (newPasswordInput.length < 6) {
+      setResetPwdError('Password must be at least 6 characters.');
+      return;
+    }
+    try {
+      setResetPwdLoading(true);
+      setResetPwdError('');
+      const res = await apiRequest(`/students/${resetPwdStudent.id}/reset-password`, {
+        method: 'PATCH',
+        body: JSON.stringify({ password: newPasswordInput }),
+      });
+      if (res.success) {
+        showToast(res.message || 'Student password updated.');
+        setResetPwdStudent(null);
+        setNewPasswordInput('');
+      }
+    } catch (err) {
+      setResetPwdError(err.message || 'Failed to reset password.');
+    } finally {
+      setResetPwdLoading(false);
+    }
+  };
+
+  // Bulk CSV Import Handlers
+  const handleDownloadCsvTemplate = async () => {
+    try {
+      await downloadAuthenticatedFile('/students/import/template', 'student_import_template.csv');
+    } catch (err) {
+      setCsvError(err.message || 'Failed to download CSV template.');
+    }
+  };
+
+  const handleCsvFileUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setCsvError('');
+    setCsvPreviewData(null);
+    try {
+      setCsvUploading(true);
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await apiRequest('/students/import/preview', {
+        method: 'POST',
+        body: fd,
+      });
+      if (res.success) {
+        setCsvPreviewData(res.data);
+      }
+    } catch (err) {
+      setCsvError(err.message || 'Failed to parse CSV file.');
+    } finally {
+      setCsvUploading(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleConfirmCsvImport = async () => {
+    const validRows = (csvPreviewData?.rows || []).filter((r) => r.isValid);
+    if (validRows.length === 0) return;
+    try {
+      setCsvConfirming(true);
+      setCsvError('');
+      const res = await apiRequest('/students/import/confirm', {
+        method: 'POST',
+        body: JSON.stringify({ rows: validRows }),
+      });
+      if (res.success) {
+        setCsvModalOpen(false);
+        setCsvPreviewData(null);
+        showToast(res.message || `Imported ${res.data?.importedCount || validRows.length} students!`);
+        fetchStudents(search, studentIdFilter);
+      }
+    } catch (err) {
+      setCsvError(err.message || 'Failed to confirm CSV import.');
+    } finally {
+      setCsvConfirming(false);
+    }
+  };
+
+  // Registration Link CRUD Handlers
+  const openCreateLinkModal = () => {
+    setEditingLink(null);
+    setLinkForm({ title: '', classId: '', isActive: true, expiresAt: '' });
+    setLinkFormError('');
+    setLinkModalOpen(true);
+  };
+
+  const openEditLinkModal = (lnk) => {
+    setEditingLink(lnk);
+    setLinkForm({
+      title: lnk.title || '',
+      classId: lnk.classId ? String(lnk.classId) : '',
+      isActive: lnk.isActive ?? true,
+      expiresAt: lnk.expiresAt ? new Date(lnk.expiresAt).toISOString().slice(0, 16) : '',
+    });
+    setLinkFormError('');
+    setLinkModalOpen(true);
+  };
+
+  const handleSaveLink = async (e) => {
+    e.preventDefault();
+    if (!linkForm.title.trim()) {
+      setLinkFormError('Link title is required.');
+      return;
+    }
+    try {
+      setLinkSaving(true);
+      setLinkFormError('');
+      const payload = {
+        title: linkForm.title.trim(),
+        classId: linkForm.classId || null,
+        isActive: linkForm.isActive,
+        expiresAt: linkForm.expiresAt ? new Date(linkForm.expiresAt).toISOString() : null,
+      };
+      const res = editingLink
+        ? await apiRequest(`/registration-links/${editingLink.id}`, {
+            method: 'PATCH',
+            body: JSON.stringify(payload),
+          })
+        : await apiRequest('/registration-links', {
+            method: 'POST',
+            body: JSON.stringify(payload),
+          });
+      if (res.success) {
+        setLinkModalOpen(false);
+        showToast(editingLink ? 'Registration link updated.' : 'Branded registration link created!');
+        fetchRegistrationLinks();
+      }
+    } catch (err) {
+      setLinkFormError(err.message || 'Failed to save registration link.');
+    } finally {
+      setLinkSaving(false);
+    }
+  };
+
+  const handleToggleLinkActive = async (lnk) => {
+    try {
+      const res = await apiRequest(`/registration-links/${lnk.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ isActive: !lnk.isActive }),
+      });
+      if (res.success) {
+        showToast(lnk.isActive ? 'Registration link paused.' : 'Registration link activated.');
+        fetchRegistrationLinks();
+      }
+    } catch (err) {
+      alert(err.message || 'Failed to toggle link status.');
+    }
+  };
+
+  const handleDeleteLink = async (lnk) => {
+    if (!window.confirm(`Delete registration link "${lnk.title}"?`)) return;
+    try {
+      const res = await apiRequest(`/registration-links/${lnk.id}`, { method: 'DELETE' });
+      if (res.success) {
+        showToast('Registration link deleted.');
+        fetchRegistrationLinks();
+      }
+    } catch (err) {
+      alert(err.message || 'Failed to delete registration link.');
+    }
+  };
+
+  const getPublicJoinUrl = (token) => `${window.location.origin}/join/${token}`;
+
+  const handleCopyJoinUrl = (lnk) => {
+    const url = getPublicJoinUrl(lnk.token);
+    navigator.clipboard?.writeText(url).catch(() => {});
+    setCopiedLinkId(lnk.id);
+    showToast('Public registration link copied to clipboard!');
+    setTimeout(() => setCopiedLinkId(null), 2000);
   };
 
   // Cascading class selection for Registration Modal
@@ -261,154 +595,985 @@ export default function StudentsPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 w-full max-w-full overflow-x-hidden">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-black text-slate-900">Students Directory</h2>
-          <p className="text-sm text-slate-500">Manage enrolled student records within your institute</p>
+          <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Student Onboarding &amp; Directory</h2>
+          <p className="text-sm text-slate-500">Manage enrolled students, self-registration approvals, branded join links &amp; bulk CSV imports</p>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setCsvPreviewData(null);
+              setCsvError('');
+              setCsvModalOpen(true);
+            }}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-semibold text-xs transition-all cursor-pointer"
+          >
+            <Upload className="w-3.5 h-3.5 text-indigo-600" />
+            <span>Bulk Import CSV</span>
+          </button>
+          <button
+            type="button"
+            onClick={openCreateLinkModal}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 font-semibold text-xs transition-all cursor-pointer"
+          >
+            <Link2 className="w-3.5 h-3.5 text-amber-700" />
+            <span>New Join Link</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setFormData({
+                name: '',
+                admissionNumber: '',
+                email: '',
+                password: '',
+                classId: '',
+                phone: '',
+                gender: 'Male',
+                address: '',
+              });
+              setRegisterClassSubjects([]);
+              setRegisterSelectedSubjectIds([]);
+              setFormError('');
+              setIsModalOpen(true);
+            }}
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs shadow-xs transition-all active:scale-[0.98] cursor-pointer"
+          >
+            <Plus className="w-4 h-4 text-[#FFD978]" />
+            <span>Register Student</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Toast Notification */}
+      {toastMsg && (
+        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>{toastMsg}</span>
+          </div>
+          <button onClick={() => setToastMsg('')} className="text-emerald-700 hover:text-emerald-900">
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* 3 Main Tabs */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
         <button
-          onClick={() => {
-            setFormData({
-              name: '',
-              admissionNumber: '',
-              email: '',
-              password: '',
-              classId: '',
-              phone: '',
-              gender: 'Male',
-              address: '',
-            });
-            setRegisterClassSubjects([]);
-            setRegisterSelectedSubjectIds([]);
-            setFormError('');
-            setIsModalOpen(true);
-          }}
-          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm shadow-md transition-all active:scale-95 cursor-pointer"
+          type="button"
+          onClick={() => setActiveTab('directory')}
+          className={`px-4 py-2 rounded-lg text-xs font-bold transition-all inline-flex items-center gap-2 cursor-pointer ${
+            activeTab === 'directory'
+              ? 'bg-slate-900 text-white shadow-xs'
+              : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+          }`}
         >
-          <Plus className="w-4 h-4 text-[#FFD978]" />
-          <span>Register Student</span>
+          <GraduationCap className="w-3.5 h-3.5" />
+          <span>Directory ({students.length})</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab('pending');
+            fetchPendingStudents(studentIdFilter);
+          }}
+          className={`px-4 py-2 rounded-lg text-xs font-bold transition-all inline-flex items-center gap-2 cursor-pointer ${
+            activeTab === 'pending'
+              ? 'bg-slate-900 text-white shadow-xs'
+              : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+          }`}
+        >
+          <Clock className="w-3.5 h-3.5" />
+          <span>Pending Approvals</span>
+          {pendingStudents.length > 0 && (
+            <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black leading-none">
+              {pendingStudents.length}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab('links');
+            fetchRegistrationLinks();
+          }}
+          className={`px-4 py-2 rounded-lg text-xs font-bold transition-all inline-flex items-center gap-2 cursor-pointer ${
+            activeTab === 'links'
+              ? 'bg-slate-900 text-white shadow-xs'
+              : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+          }`}
+        >
+          <Link2 className="w-3.5 h-3.5" />
+          <span>Registration Links ({regLinks.length})</span>
         </button>
       </div>
 
-      {/* Search */}
-      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <form onSubmit={handleSearch} className="relative w-full sm:w-96">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-          <input
-            type="text"
-            placeholder="Search by name, admission no, or email..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white"
-          />
-        </form>
-        <span className="text-xs text-slate-500 font-semibold px-2 sm:px-4 self-start sm:self-auto">
-          Total: {students.length} Students
-        </span>
-      </div>
+      {/* TAB 1: DIRECTORY */}
+      {activeTab === 'directory' && (
+        <>
+          {/* Filter Bar: Prominent Search by Student ID + General Search */}
+          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-3">
+            <form onSubmit={handleSearch} className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
+              <div className="relative flex-1 min-w-[190px] max-w-xs">
+                <Hash className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-amber-600 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Search by Student ID..."
+                  value={studentIdFilter}
+                  onChange={(e) => setStudentIdFilter(e.target.value)}
+                  className="w-full pl-9 pr-8 py-2 bg-amber-50/40 border border-amber-200 rounded-lg text-xs font-mono font-semibold text-slate-900 placeholder-slate-500 focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white"
+                />
+                {studentIdFilter && (
+                  <button
+                    type="button"
+                    onClick={() => setStudentIdFilter('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
 
-      {/* Table */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
-        {loading ? (
-          <div className="py-12 flex justify-center">
-            <div className="w-8 h-8 border-4 border-slate-900 border-t-[#FFD978] rounded-full animate-spin" />
+              <div className="relative flex-1 min-w-[200px] max-w-sm">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Search by name, phone, or email..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-900 focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white"
+                />
+                {search && (
+                  <button
+                    type="button"
+                    onClick={() => setSearch('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </form>
+            <span className="text-xs text-slate-500 font-semibold shrink-0">
+              Showing {students.length} active student{students.length === 1 ? '' : 's'}
+            </span>
           </div>
-        ) : students.length === 0 ? (
-          <div className="py-16 text-center text-slate-400 text-sm">
-            <GraduationCap className="w-12 h-12 mx-auto text-slate-300 mb-3" />
-            <p className="font-bold text-slate-700">No students found</p>
-            <p className="text-xs text-slate-400 mt-1">Register a new student to populate this directory.</p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-slate-50/75 border-b border-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  <th className="py-3 px-6">Student</th>
-                  <th className="py-3 px-6">Admission No</th>
-                  <th className="py-3 px-6">Class / Division</th>
-                  <th className="py-3 px-6">Subjects</th>
-                  <th className="py-3 px-6">Contact</th>
-                  <th className="py-3 px-6 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-sm">
-                {students.map((st) => {
-                  const hasExplicitSubjects = st.subjectsConfigured;
-                  const enrolledCount = (st.studentSubjects || []).length;
 
-                  return (
-                    <tr key={st.id} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="py-4 px-6">
-                        <div className="flex items-center gap-3">
-                          <div className="w-9 h-9 rounded-full bg-blue-100 text-blue-900 flex items-center justify-center font-bold text-xs">
-                            {st.name?.slice(0, 2).toUpperCase() || 'ST'}
+          {/* Directory Table (Desktop) + Stacked Cards (Mobile) */}
+          <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+            {loading ? (
+              <div className="py-12 flex justify-center">
+                <div className="w-8 h-8 border-4 border-slate-900 border-t-[#FFD978] rounded-full animate-spin" />
+              </div>
+            ) : students.length === 0 ? (
+              <div className="py-16 text-center text-slate-400 text-sm px-4">
+                <GraduationCap className="w-12 h-12 mx-auto text-slate-300 mb-3" />
+                <p className="font-bold text-slate-700">No students found</p>
+                <p className="text-xs text-slate-400 mt-1">Register a student, import via CSV, or share a branded registration link.</p>
+              </div>
+            ) : (
+              <>
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-slate-50/75 border-b border-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                        <th className="py-3 px-5">Student</th>
+                        <th className="py-3 px-5">Student ID</th>
+                        <th className="py-3 px-5">Class / Division</th>
+                        <th className="py-3 px-5">Subjects</th>
+                        <th className="py-3 px-5">Contact</th>
+                        <th className="py-3 px-5 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 text-sm">
+                      {students.map((st) => {
+                        const hasExplicitSubjects = st.subjectsConfigured;
+                        const enrolledCount = (st.studentSubjects || []).length;
+                        const displayStudentId = st.studentId || st.admissionNumber || st.rollNo || '—';
+
+                        return (
+                          <tr key={st.id} className="hover:bg-slate-50/80 transition-colors">
+                            <td className="py-3.5 px-5">
+                              <div className="flex items-center gap-3">
+                                <div className="w-9 h-9 rounded-lg bg-indigo-50 border border-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-xs shrink-0">
+                                  {st.name?.slice(0, 2).toUpperCase() || 'ST'}
+                                </div>
+                                <div className="min-w-0">
+                                  <p className="font-bold text-slate-900 truncate">{st.name || `${st.firstName || ''} ${st.lastName || ''}`}</p>
+                                  <p className="text-xs text-slate-400 truncate">{st.user?.email}</p>
+                                </div>
+                              </div>
+                            </td>
+
+                            <td className="py-3.5 px-5">
+                              <span className="font-mono text-xs font-bold text-slate-800 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md">
+                                {displayStudentId}
+                              </span>
+                            </td>
+
+                            <td className="py-3.5 px-5">
+                              {st.class ? (
+                                <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-amber-50 text-amber-900 border border-amber-200">
+                                  {st.class.name} {st.class.section ? `(${st.class.section})` : ''}
+                                </span>
+                              ) : (
+                                <span className="text-xs text-slate-400 italic">Unassigned</span>
+                              )}
+                            </td>
+
+                            <td className="py-3.5 px-5">
+                              {hasExplicitSubjects ? (
+                                enrolledCount > 0 ? (
+                                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 bg-slate-100 px-2.5 py-1 rounded-lg">
+                                    <BookOpen className="w-3.5 h-3.5 text-slate-500" />
+                                    {enrolledCount} {enrolledCount === 1 ? 'Subject' : 'Subjects'}
+                                  </span>
+                                ) : (
+                                  <span className="text-xs font-semibold text-rose-600 bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-100">
+                                    0 Subjects
+                                  </span>
+                                )
+                              ) : (
+                                <span className="text-xs text-slate-400 italic">All Class Subjects</span>
+                              )}
+                            </td>
+
+                            <td className="py-3.5 px-5 text-xs text-slate-600">
+                              <p>{st.phone || '—'}</p>
+                              {st.parentPhone && (
+                                <p className="text-[10px] text-slate-400">Parent: {st.parentPhone}</p>
+                              )}
+                            </td>
+
+                            <td className="py-3.5 px-5 text-right whitespace-nowrap space-x-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setResetPwdStudent(st);
+                                  setNewPasswordInput('');
+                                  setResetPwdError('');
+                                  setCopiedPwd(false);
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 font-bold text-xs text-amber-900 transition-all cursor-pointer"
+                                title="Reset Student Password"
+                              >
+                                <KeyRound className="w-3.5 h-3.5" />
+                                <span>Reset Password</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openEditModal(st)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-900 hover:text-white font-bold text-xs text-slate-700 transition-all cursor-pointer"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                                <span>Edit</span>
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Mobile Stacked Cards */}
+                <div className="md:hidden p-3 space-y-2.5">
+                  {students.map((st) => {
+                    const displayStudentId = st.studentId || st.admissionNumber || st.rollNo || '—';
+                    return (
+                      <div key={st.id} className="p-3.5 rounded-xl border border-slate-200 bg-white space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-slate-900 truncate">{st.name}</p>
+                            <p className="text-[11px] text-slate-500 truncate">{st.user?.email}</p>
                           </div>
-                          <div>
-                            <p className="font-bold text-slate-900">{st.name || `${st.firstName || ''} ${st.lastName || ''}`}</p>
-                            <p className="text-xs text-slate-400">{st.user?.email}</p>
-                          </div>
+                          <span className="shrink-0 font-mono text-[11px] font-bold text-slate-800 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded">
+                            {displayStudentId}
+                          </span>
                         </div>
-                      </td>
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 pt-1.5 border-t border-slate-100">
+                          <span>{st.class ? `${st.class.name}${st.class.section ? ` (${st.class.section})` : ''}` : 'Unassigned'}</span>
+                          <span>{st.phone || st.parentPhone || 'No phone'}</span>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setResetPwdStudent(st);
+                              setNewPasswordInput('');
+                              setResetPwdError('');
+                              setCopiedPwd(false);
+                            }}
+                            className="px-2.5 py-1.5 rounded-lg bg-amber-50 text-amber-900 border border-amber-200 text-[11px] font-bold inline-flex items-center gap-1"
+                          >
+                            <KeyRound className="w-3 h-3" /> Reset Password
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(st)}
+                            className="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold inline-flex items-center gap-1"
+                          >
+                            <Edit3 className="w-3 h-3" /> Edit
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </div>
+        </>
+      )}
 
-                      <td className="py-4 px-6">
-                        <span className="font-mono text-xs font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded">
-                          {st.admissionNumber || st.rollNo}
+      {/* TAB 2: PENDING APPROVALS QUEUE */}
+      {activeTab === 'pending' && (
+        <div className="space-y-4">
+          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-3">
+            <div className="relative flex-1 min-w-[200px] max-w-xs">
+              <Hash className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-amber-600 pointer-events-none" />
+              <input
+                type="text"
+                placeholder="Filter pending by Student ID..."
+                value={studentIdFilter}
+                onChange={(e) => setStudentIdFilter(e.target.value)}
+                className="w-full pl-9 pr-8 py-2 bg-amber-50/40 border border-amber-200 rounded-lg text-xs font-mono font-semibold text-slate-900 focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => fetchPendingStudents(studentIdFilter)}
+              className="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${pendingLoading ? 'animate-spin' : ''}`} />
+              <span>Refresh</span>
+            </button>
+          </div>
+
+          <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+            {pendingLoading ? (
+              <div className="py-12 flex justify-center">
+                <div className="w-8 h-8 border-4 border-slate-900 border-t-[#FFD978] rounded-full animate-spin" />
+              </div>
+            ) : pendingStudents.length === 0 ? (
+              <div className="py-16 text-center text-slate-400 text-sm px-4">
+                <CheckCircle2 className="w-12 h-12 mx-auto text-emerald-300 mb-3" />
+                <p className="font-bold text-slate-700">No pending student approvals</p>
+                <p className="text-xs text-slate-400 mt-1">Students who self-register via your branded join links will appear here.</p>
+              </div>
+            ) : (
+              <>
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        <th className="py-3 px-4">Student ID</th>
+                        <th className="py-3 px-4">Student &amp; Email</th>
+                        <th className="py-3 px-4">Phone / Parent Phone</th>
+                        <th className="py-3 px-4">Target Class &amp; Link</th>
+                        <th className="py-3 px-4 text-right">1-Click Review</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {pendingStudents.map((st) => (
+                        <tr key={st.id} className="hover:bg-slate-50/70">
+                          <td className="py-3.5 px-4">
+                            <span className="font-mono font-bold text-slate-900 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">
+                              {st.studentId || st.admissionNumber || '—'}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <p className="font-bold text-slate-900">{st.name}</p>
+                            <p className="text-[11px] text-slate-500">{st.user?.email}</p>
+                          </td>
+                          <td className="py-3.5 px-4 text-slate-600">
+                            <p>{st.phone || '—'}</p>
+                            {st.parentPhone && (
+                              <p className="text-[10px] text-slate-400">Parent: {st.parentPhone}</p>
+                            )}
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <p className="font-semibold text-slate-800">
+                              {st.class ? `${st.class.name}${st.class.section ? ` (${st.class.section})` : ''}` : 'Unassigned'}
+                            </p>
+                            {st.registrationLink?.title && (
+                              <p className="text-[10px] text-slate-400">Via: {st.registrationLink.title}</p>
+                            )}
+                          </td>
+                          <td className="py-3.5 px-4 text-right whitespace-nowrap space-x-1.5">
+                            <button
+                              type="button"
+                              disabled={approvalActionId === st.id}
+                              onClick={() => handleApproveStudent(st)}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs disabled:opacity-50"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                              <span>Approve</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={approvalActionId === st.id}
+                              onClick={() => handleRejectStudent(st)}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs disabled:opacity-50"
+                            >
+                              <XCircle className="w-3.5 h-3.5" />
+                              <span>Reject</span>
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Mobile Stacked Cards */}
+                <div className="md:hidden p-3 space-y-2.5">
+                  {pendingStudents.map((st) => (
+                    <div key={st.id} className="p-3.5 rounded-xl border border-slate-200 bg-white space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-slate-900 truncate">{st.name}</p>
+                          <p className="text-[11px] text-slate-500 truncate">{st.user?.email}</p>
+                        </div>
+                        <span className="shrink-0 font-mono text-[11px] font-bold text-amber-900 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">
+                          {st.studentId || st.admissionNumber || '—'}
                         </span>
-                      </td>
-
-                      <td className="py-4 px-6">
-                        {st.class ? (
-                          <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-amber-50 text-amber-900 border border-amber-200">
-                            {st.class.name} {st.class.section ? `(${st.class.section})` : ''}
-                          </span>
-                        ) : (
-                          <span className="text-xs text-slate-400 italic">Unassigned</span>
-                        )}
-                      </td>
-
-                      <td className="py-4 px-6">
-                        {hasExplicitSubjects ? (
-                          enrolledCount > 0 ? (
-                            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 bg-slate-100 px-2.5 py-1 rounded-lg">
-                              <BookOpen className="w-3.5 h-3.5 text-slate-500" />
-                              {enrolledCount} {enrolledCount === 1 ? 'Subject' : 'Subjects'}
-                            </span>
-                          ) : (
-                            <span className="text-xs font-semibold text-rose-600 bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-100">
-                              0 Subjects (Custom)
-                            </span>
-                          )
-                        ) : (
-                          <span className="text-xs text-slate-400 italic">
-                            All Class Subjects (Default)
-                          </span>
-                        )}
-                      </td>
-
-                      <td className="py-4 px-6 text-xs text-slate-600">
-                        {st.phone || 'N/A'}
-                      </td>
-
-                      <td className="py-4 px-6 text-right">
+                      </div>
+                      <div className="text-[11px] text-slate-600 space-y-0.5">
+                        <p>Class: <strong>{st.class ? `${st.class.name}${st.class.section ? ` (${st.class.section})` : ''}` : 'Unassigned'}</strong></p>
+                        <p>Phone: {st.phone || '—'} {st.parentPhone ? `• Parent: ${st.parentPhone}` : ''}</p>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
                         <button
-                          onClick={() => openEditModal(st)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-900 hover:text-white font-bold text-xs text-slate-700 transition-all cursor-pointer"
+                          type="button"
+                          disabled={approvalActionId === st.id}
+                          onClick={() => handleApproveStudent(st)}
+                          className="py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold flex items-center justify-center gap-1"
+                        >
+                          <Check className="w-3.5 h-3.5" /> Approve
+                        </button>
+                        <button
+                          type="button"
+                          disabled={approvalActionId === st.id}
+                          onClick={() => handleRejectStudent(st)}
+                          className="py-1.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold flex items-center justify-center gap-1"
+                        >
+                          <XCircle className="w-3.5 h-3.5" /> Reject
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: BRANDED REGISTRATION LINKS */}
+      {activeTab === 'links' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-slate-500">
+              Share branded self-registration links or QR codes with students. Each link automatically binds to your institute.
+            </p>
+            <button
+              type="button"
+              onClick={openCreateLinkModal}
+              className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5"
+            >
+              <Plus className="w-3.5 h-3.5 text-[#FFD978]" />
+              <span>Create Registration Link</span>
+            </button>
+          </div>
+
+          {linksLoading ? (
+            <div className="py-12 flex justify-center bg-white rounded-xl border border-slate-200">
+              <div className="w-8 h-8 border-4 border-slate-900 border-t-[#FFD978] rounded-full animate-spin" />
+            </div>
+          ) : regLinks.length === 0 ? (
+            <div className="py-16 text-center bg-white rounded-xl border border-slate-200 px-4">
+              <Link2 className="w-12 h-12 mx-auto text-slate-300 mb-3" />
+              <p className="font-bold text-slate-700 text-sm">No registration links yet</p>
+              <p className="text-xs text-slate-400 mt-1 mb-4">
+                Create a branded join link so students can register with their existing Student ID.
+              </p>
+              <button
+                type="button"
+                onClick={openCreateLinkModal}
+                className="px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-bold"
+              >
+                + Create First Link
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {regLinks.map((lnk) => {
+                const isExpired = lnk.expiresAt && new Date(lnk.expiresAt) < new Date();
+                const joinUrl = getPublicJoinUrl(lnk.token);
+                return (
+                  <div
+                    key={lnk.id}
+                    className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs flex flex-col justify-between gap-4"
+                  >
+                    <div className="space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <h4 className="text-sm font-bold text-slate-900 truncate">{lnk.title}</h4>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            Class:{' '}
+                            <strong className="text-slate-700">
+                              {lnk.class ? `${lnk.class.name}${lnk.class.section ? ` (${lnk.class.section})` : ''}` : 'Any / Unassigned'}
+                            </strong>
+                          </p>
+                        </div>
+                        <span
+                          className={`shrink-0 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                            isExpired
+                              ? 'bg-rose-100 text-rose-700'
+                              : lnk.isActive
+                              ? 'bg-emerald-100 text-emerald-700'
+                              : 'bg-slate-100 text-slate-600'
+                          }`}
+                        >
+                          {isExpired ? 'Expired' : lnk.isActive ? 'Active' : 'Paused'}
+                        </span>
+                      </div>
+
+                      <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+                        <code className="text-[11px] text-slate-700 truncate">{joinUrl}</code>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyJoinUrl(lnk)}
+                          className="shrink-0 px-2.5 py-1 rounded-md bg-white border border-slate-200 hover:bg-slate-100 text-[11px] font-bold text-slate-800 inline-flex items-center gap-1"
+                        >
+                          {copiedLinkId === lnk.id ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                          <span>{copiedLinkId === lnk.id ? 'Copied' : 'Copy'}</span>
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                        <span>Submissions: <strong className="text-slate-800">{lnk._count?.students || 0}</strong></span>
+                        <span>
+                          {lnk.expiresAt
+                            ? `Expires ${new Date(lnk.expiresAt).toLocaleDateString()}`
+                            : 'No expiry'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setQrModalLink(lnk)}
+                          className="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold inline-flex items-center gap-1"
+                        >
+                          <QrCode className="w-3.5 h-3.5" />
+                          <span>QR Code</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleLinkActive(lnk)}
+                          className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold inline-flex items-center gap-1"
+                        >
+                          <Power className="w-3.5 h-3.5" />
+                          <span>{lnk.isActive ? 'Pause' : 'Activate'}</span>
+                        </button>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openEditLinkModal(lnk)}
+                          className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700"
+                          title="Edit Link"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
-                          <span>Edit</span>
                         </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteLink(lnk)}
+                          className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600"
+                          title="Delete Link"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* RESET PASSWORD MODAL */}
+      {resetPwdStudent && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 overflow-hidden">
+          <div className="relative w-full max-w-md bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0">
+                  <KeyRound className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-bold text-slate-900 truncate">Reset Student Password</h3>
+                  <p className="text-[11px] text-slate-500 truncate">
+                    {resetPwdStudent.name} ({resetPwdStudent.studentId || resetPwdStudent.admissionNumber})
+                  </p>
+                </div>
+              </div>
+              <button onClick={() => setResetPwdStudent(null)} className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleResetPasswordSubmit} className="p-5 space-y-4">
+              {resetPwdError && (
+                <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                  {resetPwdError}
+                </div>
+              )}
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-semibold text-slate-700">New Password (Min 6 chars) *</label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNewPasswordInput(generateStrongPassword(10));
+                      setCopiedPwd(false);
+                    }}
+                    className="text-[11px] font-bold text-indigo-700 hover:underline inline-flex items-center gap-1"
+                  >
+                    <Sparkles className="w-3 h-3" /> Generate Strong Password
+                  </button>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    required
+                    minLength={6}
+                    placeholder="Enter or generate password..."
+                    value={newPasswordInput}
+                    onChange={(e) => setNewPasswordInput(e.target.value)}
+                    className="flex-1 px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-mono font-bold text-slate-900 focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
+                  />
+                  {newPasswordInput && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(newPasswordInput).catch(() => {});
+                        setCopiedPwd(true);
+                        setTimeout(() => setCopiedPwd(false), 2000);
+                      }}
+                      className="px-2.5 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold inline-flex items-center gap-1"
+                    >
+                      {copiedPwd ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setResetPwdStudent(null)}
+                  className="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={resetPwdLoading}
+                  className="px-5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-50"
+                >
+                  {resetPwdLoading ? 'Saving...' : 'Update Password'}
+                </button>
+              </div>
+            </form>
           </div>
-        )}
-      </div>
+        </div>
+      )}
+
+      {/* BULK CSV IMPORT MODAL (2-Step Preview & Confirm) */}
+      {csvModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 overflow-hidden">
+          <div className="relative w-full max-w-3xl max-h-[90vh] flex flex-col bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden">
+            <div className="shrink-0 px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-white">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700 flex items-center justify-center">
+                  <FileSpreadsheet className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm sm:text-base font-bold text-slate-900">Bulk Import Students (CSV)</h3>
+                  <p className="text-[11px] text-slate-500">
+                    Preserves exact existing Student IDs • Initial password defaults to each student's Student ID
+                  </p>
+                </div>
+              </div>
+              <button onClick={() => setCsvModalOpen(false)} className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5 space-y-4">
+              {csvError && (
+                <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                  {csvError}
+                </div>
+              )}
+
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                <div className="text-xs text-slate-600">
+                  <p className="font-bold text-slate-900">Step 1: Prepare &amp; Upload CSV</p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    Columns: <code>studentId, fullName, email, phone, parentPhone, className</code>
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleDownloadCsvTemplate}
+                    className="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-bold inline-flex items-center gap-1.5"
+                  >
+                    <Download className="w-3.5 h-3.5" /> Download Template
+                  </button>
+                  <button
+                    type="button"
+                    disabled={csvUploading}
+                    onClick={() => csvInputRef.current?.click()}
+                    className="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5"
+                  >
+                    <Upload className="w-3.5 h-3.5 text-[#FFD978]" />
+                    <span>{csvUploading ? 'Validating...' : 'Upload CSV'}</span>
+                  </button>
+                  <input
+                    ref={csvInputRef}
+                    type="file"
+                    accept=".csv,text/csv"
+                    onChange={handleCsvFileUpload}
+                    className="hidden"
+                  />
+                </div>
+              </div>
+
+              {csvPreviewData && (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 font-bold">
+                      Total Rows: {csvPreviewData.totalRows}
+                    </span>
+                    <span className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 font-bold">
+                      Valid: {csvPreviewData.validCount}
+                    </span>
+                    <span className="px-2.5 py-1 rounded-lg bg-rose-100 text-rose-800 font-bold">
+                      Errors: {csvPreviewData.errorCount}
+                    </span>
+                  </div>
+
+                  <div className="border border-slate-200 rounded-xl overflow-x-auto max-h-80">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase text-slate-500">
+                          <th className="py-2 px-3">Row</th>
+                          <th className="py-2 px-3">Student ID</th>
+                          <th className="py-2 px-3">Full Name</th>
+                          <th className="py-2 px-3">Email</th>
+                          <th className="py-2 px-3">Class</th>
+                          <th className="py-2 px-3">Validation</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {(csvPreviewData.rows || []).map((r) => (
+                          <tr
+                            key={r.rowNumber}
+                            className={r.isValid ? 'bg-emerald-50/30' : 'bg-rose-50/50'}
+                          >
+                            <td className="py-2 px-3 font-mono text-slate-500">#{r.rowNumber}</td>
+                            <td className="py-2 px-3 font-mono font-bold text-slate-900">{r.studentId || '—'}</td>
+                            <td className="py-2 px-3 font-semibold text-slate-800">{r.fullName || '—'}</td>
+                            <td className="py-2 px-3 text-slate-600">{r.email || '—'}</td>
+                            <td className="py-2 px-3 text-slate-600">{r.matchedClassLabel || r.className || '—'}</td>
+                            <td className="py-2 px-3">
+                              {r.isValid ? (
+                                <span className="inline-flex items-center gap-1 text-emerald-700 font-bold">
+                                  <CheckCircle2 className="w-3.5 h-3.5" /> Valid
+                                </span>
+                              ) : (
+                                <span className="text-rose-700 font-semibold">{r.errors.join('; ')}</span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="shrink-0 px-6 py-4 border-t border-slate-100 bg-white flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setCsvModalOpen(false)}
+                className="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={csvConfirming || !csvPreviewData?.validCount}
+                onClick={handleConfirmCsvImport}
+                className="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-40"
+              >
+                {csvConfirming
+                  ? 'Importing Students...'
+                  : `Confirm Import (${csvPreviewData?.validCount || 0} Valid)`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* CREATE / EDIT REGISTRATION LINK MODAL */}
+      {linkModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 overflow-hidden">
+          <div className="relative w-full max-w-md bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-900">
+                {editingLink ? 'Edit Registration Link' : 'Create Branded Registration Link'}
+              </h3>
+              <button onClick={() => setLinkModalOpen(false)} className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveLink} className="p-5 space-y-4">
+              {linkFormError && (
+                <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                  {linkFormError}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Link Title *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. 2026 Grade 10 Science Batch Intake"
+                  value={linkForm.title}
+                  onChange={(e) => setLinkForm({ ...linkForm, title: e.target.value })}
+                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs text-slate-900 focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Pre-selected Class / Batch (Optional)</label>
+                <select
+                  value={linkForm.classId}
+                  onChange={(e) => setLinkForm({ ...linkForm, classId: e.target.value })}
+                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-900 focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
+                >
+                  <option value="">No specific class (assign on approval)</option>
+                  {classes.map((c) => (
+                    <option key={c.id} value={String(c.id)}>
+                      {c.name} {c.section ? `(${c.section})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Expiration Date &amp; Time (Optional)</label>
+                <input
+                  type="datetime-local"
+                  value={linkForm.expiresAt}
+                  onChange={(e) => setLinkForm({ ...linkForm, expiresAt: e.target.value })}
+                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-mono text-slate-900 focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
+                />
+              </div>
+
+              <label className="flex items-center justify-between p-3 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer">
+                <span className="text-xs font-semibold text-slate-700">Link Active (Accepting Registrations)</span>
+                <input
+                  type="checkbox"
+                  checked={linkForm.isActive}
+                  onChange={(e) => setLinkForm({ ...linkForm, isActive: e.target.checked })}
+                  className="w-4 h-4 rounded text-slate-900"
+                />
+              </label>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setLinkModalOpen(false)}
+                  className="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 text-xs font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={linkSaving}
+                  className="px-5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-50"
+                >
+                  {linkSaving ? 'Saving...' : editingLink ? 'Save Changes' : 'Create Link'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* QR CODE PREVIEW MODAL */}
+      {qrModalLink && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 overflow-hidden">
+          <div className="relative w-full max-w-sm bg-white border border-slate-200 rounded-xl shadow-lg p-6 text-center space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-900 truncate">{qrModalLink.title}</h3>
+              <button onClick={() => setQrModalLink(null)} className="p-1 text-slate-400 hover:text-slate-900">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 bg-white border border-slate-200 rounded-xl inline-block mx-auto">
+              <img
+                src={`https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(
+                  getPublicJoinUrl(qrModalLink.token)
+                )}`}
+                alt="Registration QR Code"
+                className="w-52 h-52 object-contain"
+              />
+            </div>
+            <p className="text-[11px] font-mono text-slate-500 break-all">
+              {getPublicJoinUrl(qrModalLink.token)}
+            </p>
+            <div className="flex items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleCopyJoinUrl(qrModalLink)}
+                className="px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-bold inline-flex items-center gap-1.5"
+              >
+                <Copy className="w-3.5 h-3.5 text-[#FFD978]" /> Copy Link
+              </button>
+              <button
+                type="button"
+                onClick={() => setQrModalLink(null)}
+                className="px-4 py-2 rounded-lg border border-slate-200 text-slate-700 text-xs font-semibold"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Register Modal */}
       {isModalOpen && (

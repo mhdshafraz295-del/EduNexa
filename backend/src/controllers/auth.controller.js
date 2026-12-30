@@ -70,6 +70,20 @@ export const login = async (req, res) => {
       });
     }
 
+    if (user.student?.approvalStatus === 'PENDING_APPROVAL') {
+      return res.status(403).json({
+        success: false,
+        message: 'Your account is awaiting admin approval.',
+      });
+    }
+
+    if (user.student?.approvalStatus === 'REJECTED') {
+      return res.status(403).json({
+        success: false,
+        message: 'Your registration request was rejected. Please contact your institute.',
+      });
+    }
+
     if (!user.isActive) {
       return res.status(403).json({
         success: false,

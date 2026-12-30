@@ -80,6 +80,7 @@ import InstituteLayout from './components/layout/InstituteLayout';
 // Pages
 import LoginPage from './pages/auth/LoginPage';
 import RegisterInstitutePage from './pages/auth/RegisterInstitutePage';
+import PublicStudentJoinPage from './pages/public/PublicStudentJoinPage';
 import SuperAdminDashboard from './pages/super-admin/SuperAdminDashboard';
 import InstitutesList from './pages/super-admin/InstitutesList';
 import InstituteDetail from './pages/super-admin/InstituteDetail';
@@ -128,6 +129,7 @@ export default function App() {
             <Route path="/login" element={<LoginRouteGuard />} />
             <Route path="/register" element={<RegisterInstitutePage />} />
             <Route path="/register-institute" element={<RegisterInstitutePage />} />
+            <Route path="/join/:token" element={<PublicStudentJoinPage />} />
             <Route path="/about" element={<AboutEduNexaPage />} />
 
             {/* Super Admin Portal (Bypasses Institute Subscriptions) */}

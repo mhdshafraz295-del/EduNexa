@@ -25,6 +25,8 @@ import landingCmsRoutes from './routes/landingCms.routes.js';
 import studyMaterialRoutes from './routes/studyMaterial.routes.js';
 import pollRoutes from './routes/poll.routes.js';
 import parentRoutes from './routes/parent.routes.js';
+import registrationLinkRoutes from './routes/registrationLink.routes.js';
+import publicJoinRoutes from './routes/publicJoin.routes.js';
 
 import path from 'path';
 
@@ -74,6 +76,8 @@ app.use('/api/academic', academicRoutes);
 app.use('/api/timetable', timetableRoutes);
 app.use('/api/attendance', attendanceRoutes);
 app.use('/api/students', studentRoutes);
+app.use('/api/registration-links', registrationLinkRoutes);
+app.use('/api/public/join', publicJoinRoutes);
 app.use('/api/teachers', teacherRoutes);
 app.use('/api/fees', feeRoutes);
 app.use('/api/invoices', feeRoutes);
