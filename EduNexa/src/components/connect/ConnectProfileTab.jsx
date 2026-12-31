@@ -15,9 +15,13 @@ import {
   Eye,
   X,
   Image as ImageIcon,
+  Calendar,
+  Clock,
+  Plus,
 } from 'lucide-react';
 
 const MEDIUM_OPTIONS = ['Tamil', 'Sinhala', 'English'];
+const DAYS_OF_WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 const AVAILABILITY_OPTIONS = [
   { value: 'available', label: 'Available for new students' },
@@ -102,6 +106,14 @@ export default function ConnectProfileTab({
   const [boostSubmitting, setBoostSubmitting] = useState(false);
   const [boostFeedback, setBoostFeedback] = useState('');
 
+  // Weekly Schedule state (Approved Teachers)
+  const [scheduleSlots, setScheduleSlots] = useState([]);
+  const [slotDay, setSlotDay] = useState('Monday');
+  const [slotStart, setSlotStart] = useState('16:00');
+  const [slotEnd, setSlotEnd] = useState('18:00');
+  const [slotMode, setSlotMode] = useState('ONLINE');
+  const [addingSlot, setAddingSlot] = useState(false);
+
   useEffect(() => {
     if (currentUser?.role === 'TEACHER' && currentUser?.status === 'APPROVED') {
       connectRequest('/featured-requests/me')
@@ -109,8 +121,14 @@ export default function ConnectProfileTab({
           if (res.success) setBoostInfo(res.data);
         })
         .catch(() => {});
+      connectRequest('/my-schedule')
+        .then((res) => {
+          if (res.success) setScheduleSlots(res.data || []);
+        })
+        .catch(() => {});
     } else {
       setBoostInfo(null);
+      setScheduleSlots([]);
       setSubTab('edit');
     }
   }, [currentUser?.id, currentUser?.role, currentUser?.status]);
@@ -274,6 +292,43 @@ export default function ConnectProfileTab({
       showToast?.(err.message || 'Could not submit boost request', 'error');
     } finally {
       setBoostSubmitting(false);
+    }
+  };
+
+  const handleAddScheduleSlot = async (e) => {
+    e.preventDefault();
+    if (!slotStart || !slotEnd || addingSlot) return;
+    try {
+      setAddingSlot(true);
+      const res = await connectRequest('/my-schedule', {
+        method: 'POST',
+        body: JSON.stringify({
+          dayOfWeek: slotDay,
+          startTime: slotStart,
+          endTime: slotEnd,
+          mode: slotMode,
+        }),
+      });
+      if (res.success && res.data) {
+        setScheduleSlots((prev) => [...prev, res.data]);
+        showToast?.('Schedule slot added');
+      }
+    } catch (err) {
+      showToast?.(err.message || 'Could not add slot', 'error');
+    } finally {
+      setAddingSlot(false);
+    }
+  };
+
+  const handleDeleteScheduleSlot = async (slotId) => {
+    try {
+      const res = await connectRequest(`/my-schedule/${slotId}`, { method: 'DELETE' });
+      if (res.success) {
+        setScheduleSlots((prev) => prev.filter((s) => s.id !== slotId));
+        showToast?.('Schedule slot removed');
+      }
+    } catch (err) {
+      showToast?.(err.message || 'Could not remove slot', 'error');
     }
   };
 
@@ -450,10 +505,11 @@ export default function ConnectProfileTab({
 
       {/* Approved Teacher Quick Action Sub-Tabs */}
       {isApprovedTeacher && (
-        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-white border border-slate-200">
+        <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-white border border-slate-200">
           {[
-            { id: 'edit', label: 'Edit Profile' },
-            { id: 'poster', label: 'Class Poster' },
+            { id: 'edit', label: 'Edit' },
+            { id: 'schedule', label: 'Schedule' },
+            { id: 'poster', label: 'Poster' },
             { id: 'boost', label: 'Boost' },
           ].map((tab) => {
             const active = subTab === tab.id;
@@ -462,18 +518,14 @@ export default function ConnectProfileTab({
                 key={tab.id}
                 type="button"
                 onClick={() => setSubTab(tab.id)}
-                className={`py-2 px-2 rounded-lg text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5 ${
+                className={`py-2 px-1.5 rounded-lg text-[11px] font-semibold transition-colors inline-flex items-center justify-center gap-1 ${
                   active
                     ? 'bg-[#0F172A] text-white'
                     : 'text-[#64748B] hover:text-[#0F172A] hover:bg-slate-50'
                 }`}
               >
                 {tab.id === 'boost' && (
-                  <span
-                    className={`w-1.5 h-1.5 rounded-full ${
-                      active ? 'bg-[#F5B700]' : 'bg-[#F5B700]'
-                    }`}
-                  />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#F5B700]" />
                 )}
                 <span>{tab.label}</span>
               </button>
@@ -670,6 +722,115 @@ export default function ConnectProfileTab({
             </div>
           )}
         </>
+      )}
+
+      {/* SUB-TAB: WEEKLY SCHEDULE (Approved Teachers) */}
+      {isApprovedTeacher && subTab === 'schedule' && (
+        <div className="space-y-3">
+          <form
+            onSubmit={handleAddScheduleSlot}
+            className="rounded-2xl bg-white border border-slate-200 p-4 space-y-3"
+          >
+            <div className="flex items-center gap-1.5 pb-2 border-b border-slate-100">
+              <Calendar className="w-3.5 h-3.5 text-[#64748B]" />
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
+                Add Weekly Slot
+              </h3>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold text-[#0F172A]">Day</label>
+                <select
+                  value={slotDay}
+                  onChange={(e) => setSlotDay(e.target.value)}
+                  className="w-full px-2.5 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
+                >
+                  {DAYS_OF_WEEK.map((d) => (
+                    <option key={d} value={d}>{d}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold text-[#0F172A]">Mode</label>
+                <select
+                  value={slotMode}
+                  onChange={(e) => setSlotMode(e.target.value)}
+                  className="w-full px-2.5 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
+                >
+                  <option value="ONLINE">Online</option>
+                  <option value="PHYSICAL">Physical</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold text-[#0F172A]">Start Time</label>
+                <input
+                  type="time"
+                  required
+                  value={slotStart}
+                  onChange={(e) => setSlotStart(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold text-[#0F172A]">End Time</label>
+                <input
+                  type="time"
+                  required
+                  value={slotEnd}
+                  onChange={(e) => setSlotEnd(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={addingSlot}
+              className="w-full py-2.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold disabled:opacity-50 inline-flex items-center justify-center gap-1.5"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>{addingSlot ? 'Adding...' : 'Add Slot'}</span>
+            </button>
+          </form>
+
+          <div className="rounded-2xl bg-white border border-slate-200 p-4 space-y-2.5">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
+              Published Slots ({scheduleSlots.length})
+            </h3>
+            {scheduleSlots.length === 0 ? (
+              <p className="text-xs text-[#64748B]">
+                No weekly slots added yet. Students can tap published slots on your profile to book directly.
+              </p>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {scheduleSlots.map((slot) => (
+                  <div key={slot.id} className="py-2.5 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[#0F172A]">{slot.dayOfWeek}</p>
+                      <p className="text-[11px] text-[#64748B] inline-flex items-center gap-1.5">
+                        <Clock className="w-3 h-3" />
+                        <span>{slot.startTime} – {slot.endTime}</span>
+                        <span>• {slot.mode}</span>
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteScheduleSlot(slot.id)}
+                      className="p-1.5 rounded-lg text-[#64748B] hover:text-[#0F172A] hover:bg-slate-100"
+                      aria-label="Remove schedule slot"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
       )}
 
       {/* SUB-TAB 2: CLASS POSTER (Approved Teachers) */}

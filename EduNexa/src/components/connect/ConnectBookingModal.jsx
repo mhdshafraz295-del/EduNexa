@@ -32,22 +32,51 @@ function compressSlipImage(file, maxDim = 1000, quality = 0.8) {
   });
 }
 
-function getDefaultDateTimeLocal() {
-  const d = new Date(Date.now() + 24 * 60 * 60 * 1000);
-  d.setMinutes(0, 0, 0);
+const DAY_INDEX = {
+  Sunday: 0,
+  Monday: 1,
+  Tuesday: 2,
+  Wednesday: 3,
+  Thursday: 4,
+  Friday: 5,
+  Saturday: 6,
+};
+
+function getDefaultDateTimeLocal(initialSlot) {
   const pad = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:00`;
+  const d = new Date();
+
+  if (initialSlot?.dayOfWeek && DAY_INDEX[initialSlot.dayOfWeek] !== undefined) {
+    const targetDay = DAY_INDEX[initialSlot.dayOfWeek];
+    let diff = (targetDay - d.getDay() + 7) % 7;
+    if (diff === 0) diff = 7;
+    d.setDate(d.getDate() + diff);
+    const [hh, mm] = String(initialSlot.startTime || '16:00').split(':');
+    const hour = parseInt(hh, 10);
+    const min = parseInt(mm, 10);
+    d.setHours(isNaN(hour) ? 16 : hour, isNaN(min) ? 0 : min, 0, 0);
+  } else {
+    d.setDate(d.getDate() + 1);
+    d.setMinutes(0, 0, 0);
+  }
+
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+    d.getHours()
+  )}:${pad(d.getMinutes())}`;
 }
 
 export default function ConnectBookingModal({
   teacher,
+  initialSlot = null,
   onClose,
   onConfirmBooking,
 }) {
   const slipInputRef = useRef(null);
   const [subject, setSubject] = useState(teacher?.subjects || 'General Session');
-  const [mode, setMode] = useState(teacher?.isOnline === false ? 'PHYSICAL' : 'ONLINE');
-  const [scheduledAt, setScheduledAt] = useState(getDefaultDateTimeLocal);
+  const [mode, setMode] = useState(
+    initialSlot?.mode || (teacher?.isOnline === false ? 'PHYSICAL' : 'ONLINE')
+  );
+  const [scheduledAt, setScheduledAt] = useState(() => getDefaultDateTimeLocal(initialSlot));
   const [slipUrl, setSlipUrl] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -149,6 +178,12 @@ export default function ConnectBookingModal({
               </p>
             </div>
           </div>
+
+          {initialSlot && (
+            <div className="rounded-xl bg-[#F8FAFC] border border-slate-200 px-3 py-2 text-[11px] font-semibold text-[#0F172A]">
+              Selected slot: {initialSlot.dayOfWeek} • {initialSlot.startTime}–{initialSlot.endTime} ({initialSlot.mode})
+            </div>
+          )}
 
           {successMsg && (
             <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2.5 flex items-center gap-2 text-xs font-semibold text-emerald-800">

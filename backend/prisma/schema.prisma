@@ -2962,6 +2962,10 @@ model ConnectUser {
   featuredRequests       ConnectFeaturedRequest[]
   createdStudyCircles    ConnectStudyCircle[]       @relation("ConnectStudyCircleCreator")
   studyCircleMemberships ConnectStudyCircleMember[] @relation("ConnectStudyCircleMembers")
+  postReactions          ConnectPostReaction[]      @relation("ConnectPostReactor")
+  reviewsReceived        ConnectReview[]            @relation("ConnectTeacherReviews")
+  reviewsAuthored        ConnectReview[]            @relation("ConnectStudentReviews")
+  teacherSchedules       ConnectTeacherSchedule[]   @relation("ConnectTeacherSchedules")
 
   @@index([role, status])
   @@index([role, status, isFeatured])
@@ -2994,6 +2998,7 @@ model ConnectPost {
 
   likes      ConnectPostLike[]
   comments   ConnectPostComment[]
+  reactions  ConnectPostReaction[]
 
   @@index([authorId, createdAt])
   @@map("connect_post")
@@ -3038,6 +3043,8 @@ model ConnectBooking {
   status      ConnectBookingStatus @default(UPCOMING)
   slipUrl     String?              @db.LongText
   createdAt   DateTime             @default(now())
+
+  review      ConnectReview?
 
   @@index([studentId, status])
   @@index([teacherId, status])
@@ -3102,4 +3109,50 @@ model ConnectStudyCircleMember {
   @@unique([circleId, userId])
   @@index([userId])
   @@map("connect_study_circle_member")
+}
+
+model ConnectPostReaction {
+  id        Int         @id @default(autoincrement())
+  postId    Int
+  post      ConnectPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId    Int
+  user      ConnectUser @relation("ConnectPostReactor", fields: [userId], references: [id], onDelete: Cascade)
+  emoji     String      @db.VarChar(16)
+  createdAt DateTime    @default(now())
+
+  @@unique([postId, userId, emoji])
+  @@index([postId])
+  @@map("connect_post_reaction")
+}
+
+model ConnectReview {
+  id        Int            @id @default(autoincrement())
+  teacherId Int
+  teacher   ConnectUser    @relation("ConnectTeacherReviews", fields: [teacherId], references: [id], onDelete: Cascade)
+  studentId Int
+  student   ConnectUser    @relation("ConnectStudentReviews", fields: [studentId], references: [id], onDelete: Cascade)
+  bookingId Int            @unique
+  booking   ConnectBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  rating    Int
+  comment   String         @db.Text
+  createdAt DateTime       @default(now())
+
+  @@index([teacherId, createdAt])
+  @@index([studentId])
+  @@map("connect_review")
+}
+
+model ConnectTeacherSchedule {
+  id        Int         @id @default(autoincrement())
+  teacherId Int
+  teacher   ConnectUser @relation("ConnectTeacherSchedules", fields: [teacherId], references: [id], onDelete: Cascade)
+  dayOfWeek String      @db.VarChar(20)
+  startTime String      @db.VarChar(16)
+  endTime   String      @db.VarChar(16)
+  mode      ConnectMode @default(ONLINE)
+  isActive  Boolean     @default(true)
+  createdAt DateTime    @default(now())
+
+  @@index([teacherId, isActive])
+  @@map("connect_teacher_schedule")
 }

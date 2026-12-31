@@ -21,6 +21,12 @@ import {
   createPost,
   deletePost,
   togglePostLike,
+  togglePostReaction,
+  listTeacherReviews,
+  createTeacherReview,
+  listMySchedule,
+  createMyScheduleSlot,
+  deleteMyScheduleSlot,
   listPostComments,
   createPostComment,
   deletePostComment,
@@ -56,16 +62,24 @@ router.put('/profile', connectAuthRequired, updateConnectProfile);
 router.get('/admin/pending-teachers', requireConnectAdminKey, listPendingTeachers);
 router.patch('/admin/teachers/:id/status', requireConnectAdminKey, updateTeacherStatus);
 
-// Public Teachers Directory & Follow
+// Public Teachers Directory, Reviews & Follow
 router.get('/teachers', connectAuthOptional, listApprovedTeachers);
 router.get('/teachers/:id', connectAuthOptional, getApprovedTeacherById);
+router.get('/teachers/:id/reviews', connectAuthOptional, listTeacherReviews);
+router.post('/teachers/:id/reviews', connectAuthRequired, createTeacherReview);
 router.post('/teachers/:id/follow', connectAuthRequired, toggleFollowTeacher);
 
-// Posts, Likes & Comments
+// Approved Teacher Weekly Schedule
+router.get('/my-schedule', connectAuthRequired, listMySchedule);
+router.post('/my-schedule', connectAuthRequired, createMyScheduleSlot);
+router.delete('/my-schedule/:slotId', connectAuthRequired, deleteMyScheduleSlot);
+
+// Posts, Likes, Reactions & Comments
 router.get('/posts', connectAuthOptional, listPosts);
 router.post('/posts', connectAuthRequired, createPost);
 router.delete('/posts/:id', connectAuthRequired, deletePost);
 router.post('/posts/:id/like', connectAuthRequired, togglePostLike);
+router.post('/posts/:id/react', connectAuthRequired, togglePostReaction);
 router.get('/posts/:id/comments', connectAuthOptional, listPostComments);
 router.post('/posts/:id/comments', connectAuthRequired, createPostComment);
 router.delete('/comments/:commentId', connectAuthRequired, deletePostComment);

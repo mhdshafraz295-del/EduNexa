@@ -59,6 +59,7 @@ export default function ConnectApp() {
   const [selectedTeacherProfile, setSelectedTeacherProfile] = useState(null);
   const [loadingTeacherProfile, setLoadingTeacherProfile] = useState(false);
   const [bookingModalTeacher, setBookingModalTeacher] = useState(null);
+  const [bookingInitialSlot, setBookingInitialSlot] = useState(null);
 
   // Live API Data
   const [feedFilter, setFeedFilter] = useState('all'); // 'all' | 'following'
@@ -333,14 +334,13 @@ export default function ConnectApp() {
     fn();
   };
 
-  const handleCreatePost = async (content, subjectTag, imageUrl = '', linkUrl = '') => {
+  const handleCreatePost = async (content, subjectTag, linkUrl = '') => {
     try {
       const res = await connectRequest('/posts', {
         method: 'POST',
         body: JSON.stringify({
           content,
           subjectTag,
-          imageUrl: imageUrl || null,
           linkUrl: linkUrl || null,
         }),
       });
@@ -429,6 +429,25 @@ export default function ConnectApp() {
       }
     });
 
+  const handleToggleReaction = (postId, emoji) =>
+    requireAuthOr(async () => {
+      try {
+        const res = await connectRequest(`/posts/${postId}/react`, {
+          method: 'POST',
+          body: JSON.stringify({ emoji }),
+        });
+        if (res.success && res.data) {
+          setPosts((prev) =>
+            prev.map((p) =>
+              p.id === postId ? { ...p, reactions: res.data.reactions || [] } : p
+            )
+          );
+        }
+      } catch (err) {
+        showToast(err.message || 'Could not update reaction', 'error');
+      }
+    });
+
   const handleOpenTeacherProfile = useCallback(async (teacherSummary) => {
     if (!teacherSummary?.id) return;
     setSelectedTeacherProfile(teacherSummary);
@@ -475,9 +494,10 @@ export default function ConnectApp() {
       }
     });
 
-  const handleBookTeacher = (teacher) =>
+  const handleBookTeacher = (teacher, slot = null) =>
     requireAuthOr(async () => {
       if (!teacher?.id) return;
+      setBookingInitialSlot(slot || null);
       setBookingModalTeacher(teacher);
     });
 
@@ -686,6 +706,7 @@ export default function ConnectApp() {
               onCreatePost={handleCreatePost}
               onDeletePost={handleDeletePost}
               onToggleLike={handleToggleLike}
+              onToggleReaction={handleToggleReaction}
               onToggleFollow={handleToggleFollow}
               onCreateCircle={handleCreateCircle}
               onToggleJoinCircle={handleToggleJoinCircle}
@@ -813,7 +834,11 @@ export default function ConnectApp() {
       {bookingModalTeacher && (
         <ConnectBookingModal
           teacher={bookingModalTeacher}
-          onClose={() => setBookingModalTeacher(null)}
+          initialSlot={bookingInitialSlot}
+          onClose={() => {
+            setBookingModalTeacher(null);
+            setBookingInitialSlot(null);
+          }}
           onConfirmBooking={handleConfirmBooking}
         />
       )}
