@@ -2956,8 +2956,9 @@ model ConnectUser {
   postLikes        ConnectPostLike[] @relation("ConnectPostLiker")
   studentBookings  ConnectBooking[]  @relation("ConnectStudentBookings")
   teacherBookings  ConnectBooking[]  @relation("ConnectTeacherBookings")
-  sentMessages     ConnectMessage[]  @relation("ConnectSentMessages")
-  receivedMessages ConnectMessage[]  @relation("ConnectReceivedMessages")
+  sentMessages     ConnectMessage[]         @relation("ConnectSentMessages")
+  receivedMessages ConnectMessage[]         @relation("ConnectReceivedMessages")
+  featuredRequests ConnectFeaturedRequest[]
 
   @@index([role, status])
   @@index([role, status, isFeatured])
@@ -3034,4 +3035,21 @@ model ConnectMessage {
   @@index([senderId, receiverId, createdAt])
   @@index([receiverId, senderId, createdAt])
   @@map("connect_message")
+}
+
+model ConnectFeaturedRequest {
+  id         Int           @id @default(autoincrement())
+  teacherId  Int
+  teacher    ConnectUser   @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  planDays   Int           @default(30)
+  amountLkr  Int
+  slipUrl    String        @db.LongText
+  status     ConnectStatus @default(PENDING)
+  note       String?       @db.Text
+  createdAt  DateTime      @default(now())
+  reviewedAt DateTime?
+
+  @@index([teacherId, status])
+  @@index([status, createdAt])
+  @@map("connect_featured_request")
 }

@@ -30,6 +30,10 @@ import {
   listSuperAdminConnectTeachers,
   updateSuperAdminTeacherFeatured,
   listSuperAdminConnectStudents,
+  submitFeaturedRequest,
+  getMyFeaturedRequests,
+  listSuperAdminFeaturedRequests,
+  reviewSuperAdminFeaturedRequest,
 } from '../controllers/connect.controller.js';
 
 const router = Router();
@@ -65,11 +69,17 @@ router.get('/messages/threads', connectAuthRequired, listMessageThreads);
 router.get('/messages/:userId', connectAuthRequired, getMessagesWithUser);
 router.post('/messages', connectAuthRequired, sendConnectMessage);
 
+// Teacher Featured Boost Requests (Bank Transfer Slip Flow)
+router.post('/featured-requests', connectAuthRequired, submitFeaturedRequest);
+router.get('/featured-requests/me', connectAuthRequired, getMyFeaturedRequests);
+
 // Super Admin Governance (Protected by existing SaaS SUPER_ADMIN JWT middleware)
 router.get('/super-admin/stats', authenticate, requireSuperAdmin, getSuperAdminConnectStats);
 router.get('/super-admin/teachers', authenticate, requireSuperAdmin, listSuperAdminConnectTeachers);
 router.patch('/super-admin/teachers/:id/status', authenticate, requireSuperAdmin, updateTeacherStatus);
 router.patch('/super-admin/teachers/:id/featured', authenticate, requireSuperAdmin, updateSuperAdminTeacherFeatured);
 router.get('/super-admin/students', authenticate, requireSuperAdmin, listSuperAdminConnectStudents);
+router.get('/super-admin/featured-requests', authenticate, requireSuperAdmin, listSuperAdminFeaturedRequests);
+router.patch('/super-admin/featured-requests/:id/review', authenticate, requireSuperAdmin, reviewSuperAdminFeaturedRequest);
 
 export default router;

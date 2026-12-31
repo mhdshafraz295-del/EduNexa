@@ -896,15 +896,23 @@ export const sendConnectMessage = async (req, res) => {
 
 export const getSuperAdminConnectStats = async (req, res) => {
   try {
-    const [pendingTeachers, approvedTeachers, rejectedTeachers, totalStudents, totalPosts, totalBookings] =
-      await Promise.all([
-        prisma.connectUser.count({ where: { role: 'TEACHER', status: 'PENDING' } }),
-        prisma.connectUser.count({ where: { role: 'TEACHER', status: 'APPROVED' } }),
-        prisma.connectUser.count({ where: { role: 'TEACHER', status: 'REJECTED' } }),
-        prisma.connectUser.count({ where: { role: 'STUDENT' } }),
-        prisma.connectPost.count(),
-        prisma.connectBooking.count(),
-      ]);
+    const [
+      pendingTeachers,
+      approvedTeachers,
+      rejectedTeachers,
+      totalStudents,
+      totalPosts,
+      totalBookings,
+      pendingBoostRequests,
+    ] = await Promise.all([
+      prisma.connectUser.count({ where: { role: 'TEACHER', status: 'PENDING' } }),
+      prisma.connectUser.count({ where: { role: 'TEACHER', status: 'APPROVED' } }),
+      prisma.connectUser.count({ where: { role: 'TEACHER', status: 'REJECTED' } }),
+      prisma.connectUser.count({ where: { role: 'STUDENT' } }),
+      prisma.connectPost.count(),
+      prisma.connectBooking.count(),
+      prisma.connectFeaturedRequest.count({ where: { status: 'PENDING' } }),
+    ]);
 
     return res.json({
       success: true,
@@ -915,6 +923,7 @@ export const getSuperAdminConnectStats = async (req, res) => {
         totalStudents,
         totalPosts,
         totalBookings,
+        pendingBoostRequests,
       },
     });
   } catch (error) {
@@ -1013,6 +1022,199 @@ export const listSuperAdminConnectStudents = async (req, res) => {
           bookingsCount: s._count.studentBookings,
         })
       ),
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// =========================================================================
+// 8. FEATURED TEACHER BOOST REQUESTS (BANK TRANSFER SLIP FLOW)
+// =========================================================================
+
+export const submitFeaturedRequest = async (req, res) => {
+  try {
+    const user = req.connectUser;
+    if (user.role !== 'TEACHER' || user.status !== 'APPROVED') {
+      return res.status(403).json({
+        success: false,
+        message: 'Only approved teachers can submit a Featured Boost request.',
+      });
+    }
+
+    const slipUrl = String(req.body?.slipUrl || '').trim();
+    const planDays = Math.max(7, Math.min(365, parseInt(req.body?.planDays, 10) || 30));
+    const amountLkr = Math.max(0, parseInt(req.body?.amountLkr, 10) || 1500);
+    const note = req.body?.note ? String(req.body.note).trim().slice(0, 500) : null;
+
+    if (!slipUrl) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please upload your bank transfer payment slip image.',
+      });
+    }
+
+    const existingPending = await prisma.connectFeaturedRequest.findFirst({
+      where: { teacherId: user.id, status: 'PENDING' },
+    });
+    if (existingPending) {
+      return res.status(409).json({
+        success: false,
+        message: 'You already have a Boost request pending Super Admin review.',
+        data: existingPending,
+      });
+    }
+
+    const created = await prisma.connectFeaturedRequest.create({
+      data: {
+        teacherId: user.id,
+        planDays,
+        amountLkr,
+        slipUrl,
+        note,
+        status: 'PENDING',
+      },
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: 'Boost request submitted! Super Admin will verify your slip shortly.',
+      data: created,
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const getMyFeaturedRequests = async (req, res) => {
+  try {
+    const user = req.connectUser;
+    const [requests, bankAccounts] = await Promise.all([
+      prisma.connectFeaturedRequest.findMany({
+        where: { teacherId: user.id },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
+      }),
+      prisma.platformBankAccount.findMany({
+        where: { isActive: true },
+        orderBy: [{ displayOrder: 'asc' }, { id: 'asc' }],
+        select: {
+          id: true,
+          bankName: true,
+          branchName: true,
+          accountHolderName: true,
+          accountNumber: true,
+          instructions: true,
+        },
+      }),
+    ]);
+
+    return res.json({
+      success: true,
+      data: {
+        latest: requests[0] || null,
+        requests,
+        bankAccounts,
+        defaultPlan: { planDays: 30, amountLkr: 1500 },
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const listSuperAdminFeaturedRequests = async (req, res) => {
+  try {
+    const status = String(req.query.status || 'PENDING').toUpperCase();
+    const where = ['PENDING', 'APPROVED', 'REJECTED'].includes(status) ? { status } : {};
+
+    const requests = await prisma.connectFeaturedRequest.findMany({
+      where,
+      orderBy: [{ status: 'asc' }, { createdAt: 'desc' }],
+      include: {
+        teacher: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phone: true,
+            avatarUrl: true,
+            district: true,
+            medium: true,
+            subjects: true,
+            isFeatured: true,
+            featuredUntil: true,
+          },
+        },
+      },
+      take: 100,
+    });
+
+    return res.json({ success: true, data: requests });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const reviewSuperAdminFeaturedRequest = async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    const nextStatus = String(req.body?.status || '').toUpperCase();
+    const note = req.body?.note ? String(req.body.note).trim().slice(0, 500) : undefined;
+
+    if (isNaN(id) || !['APPROVED', 'REJECTED'].includes(nextStatus)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Valid request ID and status (APPROVED or REJECTED) are required.',
+      });
+    }
+
+    const existing = await prisma.connectFeaturedRequest.findUnique({
+      where: { id },
+      include: { teacher: { select: { id: true, name: true, featuredUntil: true } } },
+    });
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Boost request not found.' });
+    }
+
+    const result = await prisma.$transaction(async (tx) => {
+      const updatedRequest = await tx.connectFeaturedRequest.update({
+        where: { id },
+        data: {
+          status: nextStatus,
+          reviewedAt: new Date(),
+          ...(note !== undefined ? { note } : {}),
+        },
+      });
+
+      let featuredUntil = null;
+      if (nextStatus === 'APPROVED') {
+        const baseMs =
+          existing.teacher?.featuredUntil &&
+          new Date(existing.teacher.featuredUntil).getTime() > Date.now()
+            ? new Date(existing.teacher.featuredUntil).getTime()
+            : Date.now();
+        featuredUntil = new Date(baseMs + (existing.planDays || 30) * 24 * 60 * 60 * 1000);
+
+        await tx.connectUser.update({
+          where: { id: existing.teacherId },
+          data: {
+            isFeatured: true,
+            featuredUntil,
+          },
+        });
+      }
+
+      return { updatedRequest, featuredUntil };
+    });
+
+    return res.json({
+      success: true,
+      message:
+        nextStatus === 'APPROVED'
+          ? `${existing.teacher?.name || 'Teacher'} approved & featured for ${existing.planDays} days.`
+          : 'Boost request rejected.',
+      data: result,
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });

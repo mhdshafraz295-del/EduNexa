@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { CONNECT_DISTRICTS, getInitials } from './connectConstants';
+import { connectRequest } from './connectApi';
 import {
   Camera,
   Check,
@@ -9,6 +10,8 @@ import {
   LogOut,
   Trash2,
   User,
+  ImagePlus,
+  Building2,
 } from 'lucide-react';
 
 const MEDIUM_OPTIONS = ['Tamil', 'Sinhala', 'English'];
@@ -24,6 +27,7 @@ export default function ConnectProfileTab({
   onReplaySplash,
 }) {
   const fileInputRef = useRef(null);
+  const slipInputRef = useRef(null);
   const [name, setName] = useState(currentUser?.name || '');
   const [avatarUrl, setAvatarUrl] = useState(currentUser?.avatarUrl || '');
   const [district, setDistrict] = useState(currentUser?.district || 'Colombo');
@@ -35,6 +39,25 @@ export default function ConnectProfileTab({
   const [bio, setBio] = useState(currentUser?.bio || '');
   const [saving, setSaving] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
+
+  // Featured Boost state (Approved Teachers)
+  const [boostInfo, setBoostInfo] = useState(null);
+  const [slipUrl, setSlipUrl] = useState('');
+  const [boostNote, setBoostNote] = useState('');
+  const [boostSubmitting, setBoostSubmitting] = useState(false);
+  const [boostFeedback, setBoostFeedback] = useState('');
+
+  useEffect(() => {
+    if (currentUser?.role === 'TEACHER' && currentUser?.status === 'APPROVED') {
+      connectRequest('/featured-requests/me')
+        .then((res) => {
+          if (res.success) setBoostInfo(res.data);
+        })
+        .catch(() => {});
+    } else {
+      setBoostInfo(null);
+    }
+  }, [currentUser?.id, currentUser?.role, currentUser?.status]);
 
   useEffect(() => {
     if (currentUser) {
@@ -119,6 +142,54 @@ export default function ConnectProfileTab({
       if (typeof reader.result === 'string') setAvatarUrl(reader.result);
     };
     reader.readAsDataURL(file);
+  };
+
+  const handleSlipChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !file.type.startsWith('image/')) return;
+    if (file.size > 2.5 * 1024 * 1024) {
+      setBoostFeedback('Slip image must be under 2.5 MB.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setSlipUrl(reader.result);
+        setBoostFeedback('');
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSubmitBoost = async (e) => {
+    e.preventDefault();
+    if (!slipUrl || boostSubmitting) return;
+    try {
+      setBoostSubmitting(true);
+      setBoostFeedback('');
+      const planDays = boostInfo?.defaultPlan?.planDays || 30;
+      const amountLkr = boostInfo?.defaultPlan?.amountLkr || 1500;
+      const res = await connectRequest('/featured-requests', {
+        method: 'POST',
+        body: JSON.stringify({
+          slipUrl,
+          planDays,
+          amountLkr,
+          note: boostNote.trim() || null,
+        }),
+      });
+      if (res.success) {
+        setSlipUrl('');
+        setBoostNote('');
+        setBoostFeedback('Boost request submitted — pending Super Admin review.');
+        const refreshed = await connectRequest('/featured-requests/me');
+        if (refreshed.success) setBoostInfo(refreshed.data);
+      }
+    } catch (err) {
+      setBoostFeedback(err.message || 'Could not submit boost request.');
+    } finally {
+      setBoostSubmitting(false);
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -216,6 +287,118 @@ export default function ConnectProfileTab({
           </div>
         </div>
       </div>
+
+      {/* Boost Profile (Featured) Card — Approved Teachers Only */}
+      {isTeacher && currentUser.status === 'APPROVED' && (
+        <div className="rounded-2xl bg-white border border-slate-200 p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+            <div className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-[#F5B700]" />
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[#0F172A]">
+                Boost Profile (Featured)
+              </h3>
+            </div>
+            {currentUser.isFeaturedActive ? (
+              <span className="px-2 py-0.5 rounded-full bg-[#F8FAFC] border border-slate-200 text-[10px] font-bold text-[#0F172A]">
+                Featured{currentUser.featuredUntil ? ` until ${new Date(currentUser.featuredUntil).toLocaleDateString()}` : ''}
+              </span>
+            ) : boostInfo?.latest?.status === 'PENDING' ? (
+              <span className="px-2 py-0.5 rounded-full bg-[#F5B700]/20 border border-[#F5B700]/40 text-[10px] font-bold text-[#0F172A]">
+                Pending Review
+              </span>
+            ) : (
+              <span className="text-[11px] font-bold text-[#0F172A]">
+                LKR {(boostInfo?.defaultPlan?.amountLkr || 1500).toLocaleString()} / 30d
+              </span>
+            )}
+          </div>
+
+          <p className="text-xs text-[#64748B] leading-relaxed">
+            Pin your profile to the top of district Search results with a Featured badge for 30 days.
+          </p>
+
+          {/* Bank Transfer Details */}
+          <div className="rounded-xl bg-[#F8FAFC] border border-slate-200 p-3 space-y-1.5 text-xs">
+            <div className="flex items-center gap-1.5 font-bold text-[#0F172A]">
+              <Building2 className="w-3.5 h-3.5 text-[#64748B]" />
+              <span>Bank Transfer Details</span>
+            </div>
+            {boostInfo?.bankAccounts?.length > 0 ? (
+              boostInfo.bankAccounts.slice(0, 1).map((b) => (
+                <div key={b.id} className="text-[11px] text-[#64748B] space-y-0.5">
+                  <p>
+                    <strong className="text-[#0F172A]">{b.bankName}</strong>
+                    {b.branchName ? ` — ${b.branchName}` : ''}
+                  </p>
+                  <p>Account Name: <strong className="text-[#0F172A]">{b.accountHolderName}</strong></p>
+                  <p>Account No: <strong className="font-mono text-[#0F172A]">{b.accountNumber}</strong></p>
+                  <p>Amount: <strong className="text-[#0F172A]">LKR {(boostInfo?.defaultPlan?.amountLkr || 1500).toLocaleString()}</strong> (30 Days)</p>
+                </div>
+              ))
+            ) : (
+              <p className="text-[11px] text-[#64748B]">
+                Transfer <strong>LKR 1,500</strong> to EduNexa official bank account and upload your transfer slip below.
+              </p>
+            )}
+          </div>
+
+          {boostInfo?.latest?.status === 'PENDING' ? (
+            <div className="rounded-xl bg-[#F8FAFC] border border-slate-200 p-3 text-xs text-[#0F172A] font-medium">
+              Your transfer slip is under review. Once approved by Super Admin, your profile will be
+              Featured for {boostInfo.latest.planDays} days.
+            </div>
+          ) : (
+            <form onSubmit={handleSubmitBoost} className="space-y-2.5">
+              <button
+                type="button"
+                onClick={() => slipInputRef.current?.click()}
+                className="w-full rounded-xl border border-dashed border-slate-300 bg-[#F8FAFC] hover:bg-slate-100/70 p-3 flex flex-col items-center justify-center gap-1 transition-colors"
+              >
+                {slipUrl ? (
+                  <img
+                    src={slipUrl}
+                    alt="Payment Slip Preview"
+                    className="w-full max-h-36 object-contain rounded-lg border border-slate-200 bg-white"
+                  />
+                ) : (
+                  <>
+                    <ImagePlus className="w-4 h-4 text-[#64748B]" />
+                    <span className="text-xs font-semibold text-[#0F172A]">Upload Bank Transfer Slip</span>
+                    <span className="text-[10px] text-[#64748B]">JPG or PNG (max 2.5 MB)</span>
+                  </>
+                )}
+              </button>
+              <input
+                ref={slipInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleSlipChange}
+                className="hidden"
+              />
+
+              <input
+                type="text"
+                value={boostNote}
+                onChange={(e) => setBoostNote(e.target.value)}
+                placeholder="Transfer reference / note (optional)"
+                className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F172A]"
+              />
+
+              {boostFeedback && (
+                <p className="text-[11px] font-semibold text-[#0F172A]">{boostFeedback}</p>
+              )}
+
+              <button
+                type="submit"
+                disabled={!slipUrl || boostSubmitting}
+                className="w-full py-2.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold disabled:opacity-40 transition-colors"
+              >
+                {boostSubmitting ? 'Submitting...' : 'Submit Boost Request'}
+              </button>
+            </form>
+          )}
+        </div>
+      )}
 
       {/* Uploaded Class Poster Preview (Teachers) */}
       {isTeacher && currentUser.posterUrl && (

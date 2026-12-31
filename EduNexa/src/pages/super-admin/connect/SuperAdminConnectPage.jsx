@@ -29,10 +29,12 @@ export default function SuperAdminConnectPage() {
     totalStudents: 0,
     totalPosts: 0,
     totalBookings: 0,
+    pendingBoostRequests: 0,
   });
-  const [tab, setTab] = useState('PENDING'); // 'PENDING' | 'APPROVED' | 'REJECTED' | 'STUDENTS'
+  const [tab, setTab] = useState('PENDING'); // 'PENDING' | 'APPROVED' | 'REJECTED' | 'STUDENTS' | 'BOOSTS'
   const [teachers, setTeachers] = useState([]);
   const [students, setStudents] = useState([]);
+  const [boostRequests, setBoostRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [actionId, setActionId] = useState(null);
   const [posterPreview, setPosterPreview] = useState(null);
@@ -52,6 +54,9 @@ export default function SuperAdminConnectPage() {
       if (activeTab === 'STUDENTS') {
         const res = await apiRequest('/connect/super-admin/students');
         if (res.success) setStudents(res.data || []);
+      } else if (activeTab === 'BOOSTS') {
+        const res = await apiRequest('/connect/super-admin/featured-requests?status=ALL');
+        if (res.success) setBoostRequests(res.data || []);
       } else {
         const res = await apiRequest(`/connect/super-admin/teachers?status=${activeTab}`);
         if (res.success) setTeachers(res.data || []);
@@ -62,6 +67,23 @@ export default function SuperAdminConnectPage() {
       setLoading(false);
     }
   }, [tab]);
+
+  const handleReviewBoost = async (reqItem, nextStatus) => {
+    try {
+      setActionId(reqItem.id);
+      const res = await apiRequest(`/connect/super-admin/featured-requests/${reqItem.id}/review`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      if (res.success) {
+        await Promise.all([fetchStats(), fetchTabData('BOOSTS')]);
+      }
+    } catch (err) {
+      alert(err.message || 'Failed to review boost request.');
+    } finally {
+      setActionId(null);
+    }
+  };
 
   useEffect(() => {
     fetchStats();
@@ -193,6 +215,7 @@ export default function SuperAdminConnectPage() {
           { id: 'PENDING', label: `Pending (${stats.pendingTeachers})` },
           { id: 'APPROVED', label: `Approved (${stats.approvedTeachers})` },
           { id: 'REJECTED', label: `Rejected (${stats.rejectedTeachers})` },
+          { id: 'BOOSTS', label: `Boost Requests (${stats.pendingBoostRequests || 0})` },
           { id: 'STUDENTS', label: `Students (${stats.totalStudents})` },
         ].map((item) => (
           <button
@@ -214,6 +237,104 @@ export default function SuperAdminConnectPage() {
           <div className="py-14 flex justify-center">
             <div className="w-7 h-7 border-4 border-slate-900 border-t-[#FFD978] rounded-full animate-spin" />
           </div>
+        ) : tab === 'BOOSTS' ? (
+          boostRequests.length === 0 ? (
+            <div className="py-16 text-center text-slate-400 text-sm">
+              <Star className="w-10 h-10 mx-auto text-slate-300 mb-2" />
+              <p className="font-bold text-slate-700">No Featured Boost requests yet</p>
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {boostRequests.map((reqItem) => (
+                <div
+                  key={reqItem.id}
+                  className="p-4 sm:px-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-slate-50/70 transition-colors"
+                >
+                  <div className="flex items-start gap-3.5 min-w-0">
+                    {reqItem.teacher?.avatarUrl ? (
+                      <img
+                        src={reqItem.teacher.avatarUrl}
+                        alt={reqItem.teacher.name}
+                        className="w-11 h-11 rounded-full object-cover border border-slate-200 shrink-0"
+                      />
+                    ) : (
+                      <div className="w-11 h-11 rounded-full bg-slate-100 border border-slate-200 text-slate-900 flex items-center justify-center font-bold text-xs shrink-0">
+                        {getInitials(reqItem.teacher?.name)}
+                      </div>
+                    )}
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className="font-bold text-slate-900 text-sm">
+                          {reqItem.teacher?.name || 'Teacher'}
+                        </h3>
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                            reqItem.status === 'APPROVED'
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : reqItem.status === 'REJECTED'
+                              ? 'bg-rose-50 text-rose-700'
+                              : 'bg-amber-50 text-amber-800'
+                          }`}
+                        >
+                          {reqItem.status}
+                        </span>
+                      </div>
+                      <p className="text-xs font-semibold text-slate-700">
+                        LKR {Number(reqItem.amountLkr || 0).toLocaleString()} • {reqItem.planDays} Days Featured
+                      </p>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500">
+                        <span>{reqItem.teacher?.district} ({reqItem.teacher?.medium})</span>
+                        <span>• {reqItem.teacher?.email}</span>
+                        <span>• {new Date(reqItem.createdAt).toLocaleDateString()}</span>
+                        {reqItem.note && <span>• Note: {reqItem.note}</span>}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {reqItem.slipUrl && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPosterPreview({
+                            name: `${reqItem.teacher?.name || 'Teacher'} — Payment Slip`,
+                            url: reqItem.slipUrl,
+                          })
+                        }
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700"
+                      >
+                        <ImageIcon className="w-3.5 h-3.5" />
+                        <span>View Slip</span>
+                      </button>
+                    )}
+
+                    {reqItem.status === 'PENDING' && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={actionId === reqItem.id}
+                          onClick={() => handleReviewBoost(reqItem, 'APPROVED')}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-[#FFD978] text-xs font-bold disabled:opacity-50"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>Approve &amp; Feature ({reqItem.planDays} Days)</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={actionId === reqItem.id}
+                          onClick={() => handleReviewBoost(reqItem, 'REJECTED')}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-bold disabled:opacity-50"
+                        >
+                          <XCircle className="w-3.5 h-3.5" />
+                          <span>Reject</span>
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )
         ) : tab === 'STUDENTS' ? (
           students.length === 0 ? (
             <div className="py-16 text-center text-slate-400 text-sm">
