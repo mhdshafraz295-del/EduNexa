@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Link } from 'react-router-dom';
 import {
   Send,
@@ -9,30 +9,10 @@ import {
   ArrowRight,
   Sparkles,
 } from 'lucide-react';
-
-function FeatureScreenshot({ sources = [], alt }) {
-  const [srcIdx, setSrcIdx] = useState(0);
-  const activeSrc = sources[srcIdx] || sources[sources.length - 1];
-
-  return (
-    <div className="relative w-full h-56 sm:h-64 bg-slate-50 border-b border-slate-200/80 overflow-hidden flex items-center justify-center">
-      {activeSrc && (
-        <img
-          src={activeSrc}
-          alt={alt}
-          loading="lazy"
-          decoding="async"
-          onError={() => {
-            if (srcIdx + 1 < sources.length) {
-              setSrcIdx((i) => i + 1);
-            }
-          }}
-          className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.02]"
-        />
-      )}
-    </div>
-  );
-}
+import smsBroadcastImg from '../../assets/screenshots/sms-broadcast.jpg';
+import connectProfileImg from '../../assets/screenshots/connect-profile.jpg';
+import mobilePortalImg from '../../assets/screenshots/mobile-portal.jpg';
+import notesHubImg from '../../assets/screenshots/notes-hub.jpg';
 
 const WHATS_NEW_ITEMS = [
   {
@@ -47,7 +27,7 @@ const WHATS_NEW_ITEMS = [
       'Automatic SMS alerts for Fee Receipts, Absentees & Exam Results',
     ],
     icon: Send,
-    sources: ['/screenshots/sms-broadcast.jpg'],
+    image: smsBroadcastImg,
   },
   {
     id: 'connect-profiles',
@@ -61,7 +41,7 @@ const WHATS_NEW_ITEMS = [
       'Automatic WhatsApp & Student Portal link unlocking after payment approval',
     ],
     icon: UserCheck,
-    sources: ['/screenshots/connect-profile.jpg'],
+    image: connectProfileImg,
     cta: { label: 'Explore EduNexa Connect', to: '/connect' },
   },
   {
@@ -76,7 +56,7 @@ const WHATS_NEW_ITEMS = [
       'Zero-overlap mobile scrolling with safe-area padding on iOS & Android',
     ],
     icon: Smartphone,
-    sources: ['/screenshots/mobile-portal.jpg'],
+    image: mobilePortalImg,
   },
   {
     id: 'notes-exams',
@@ -90,7 +70,7 @@ const WHATS_NEW_ITEMS = [
       'Unified attendance tracking synced straight to parent dashboards',
     ],
     icon: BookOpen,
-    sources: ['/screenshots/notes-hub.jpg'],
+    image: notesHubImg,
   },
 ];
 
@@ -124,7 +104,15 @@ export default function WhatsNewShowcase() {
                 key={item.id}
                 className="group bg-white rounded-2xl border border-slate-200 shadow-xs hover:shadow-md transition-all duration-200 overflow-hidden flex flex-col"
               >
-                <FeatureScreenshot sources={item.sources} alt={item.title} />
+                <div className="relative w-full h-56 sm:h-64 bg-slate-50 border-b border-slate-200/80 overflow-hidden flex items-center justify-center">
+                  <img
+                    src={item.image}
+                    alt={item.title}
+                    loading="lazy"
+                    decoding="async"
+                    className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.02]"
+                  />
+                </div>
 
                 <div className="p-6 flex-1 flex flex-col justify-between space-y-4">
                   <div className="space-y-3">
