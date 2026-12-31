@@ -23,6 +23,8 @@ import {
   ArrowRight,
   MessageCircle,
   ArrowUp,
+  Pencil,
+  ExternalLink,
 } from 'lucide-react';
 
 const MEDIUM_OPTIONS = ['Tamil', 'Sinhala', 'English'];
@@ -83,7 +85,8 @@ export default function ConnectProfileTab({
   const posterInputRef = useRef(null);
   const slipInputRef = useRef(null);
 
-  const [subTab, setSubTab] = useState('edit'); // 'edit' | 'poster' | 'boost'
+  const [subTab, setSubTab] = useState('edit'); // 'edit' | 'schedule' | 'saved' | 'poster' | 'boost'
+  const [isEditing, setIsEditing] = useState(false);
   const [dpMenuOpen, setDpMenuOpen] = useState(false);
   const [viewingFullDp, setViewingFullDp] = useState(false);
 
@@ -413,12 +416,12 @@ export default function ConnectProfileTab({
         phone: phone.trim(),
         examLabel: examLabel.trim(),
         examDate: examDate.trim(),
+        subjects: subjects.trim(),
+        bio: bio.trim(),
         ...(isTeacher
           ? {
-              subjects: subjects.trim(),
               qualification: qualification.trim(),
               hourlyRate: hourlyRate === '' ? '' : Number(hourlyRate),
-              bio: bio.trim(),
               whatsappGroupUrl: whatsappGroupUrl.trim(),
               studentAppUrl: studentAppUrl.trim(),
               isOnline,
@@ -428,6 +431,7 @@ export default function ConnectProfileTab({
           : {}),
       });
       setSavedToast(true);
+      setIsEditing(false);
       showToast?.('Profile saved');
       setTimeout(() => setSavedToast(false), 2000);
     } catch (err) {
@@ -437,8 +441,46 @@ export default function ConnectProfileTab({
     }
   };
 
+  const handleCancelEdit = () => {
+    if (currentUser) {
+      setName(currentUser.name || '');
+      setAvatarUrl(currentUser.avatarUrl || '');
+      setDistrict(currentUser.district || 'Colombo');
+      setMedium(currentUser.medium || 'English');
+      setPhone(currentUser.phone || '');
+      setSubjects(currentUser.subjects || '');
+      setQualification(currentUser.qualification || '');
+      setHourlyRate(currentUser.hourlyRate ?? '');
+      setBio(currentUser.bio || '');
+      setWhatsappGroupUrl(currentUser.whatsappGroupUrl || '');
+      setStudentAppUrl(currentUser.studentAppUrl || '');
+      setExamLabel(currentUser.examLabel || '');
+      setExamDate(currentUser.examDate || '');
+      setIsOnline(Boolean(currentUser.isOnline ?? true));
+      setIsPhysical(Boolean(currentUser.isPhysical ?? true));
+      setAvailabilityStatus(currentUser.availabilityStatus || 'available');
+    }
+    setIsEditing(false);
+  };
+
+  const parsedSubjects = (currentUser?.subjects || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const availabilityLabel =
+    AVAILABILITY_OPTIONS.find((opt) => opt.value === (currentUser?.availabilityStatus || 'available'))
+      ?.label || 'Available for new students';
+
+  const classModeText = [
+    currentUser?.isOnline ? 'Online' : null,
+    currentUser?.isPhysical ? 'Physical' : null,
+  ]
+    .filter(Boolean)
+    .join(' • ');
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-5 pb-12">
       {/* Compact Header Card */}
       <div className="rounded-2xl bg-white border border-slate-200 p-4 space-y-4">
         <div className="flex items-center gap-3.5">
@@ -609,11 +651,11 @@ export default function ConnectProfileTab({
         </div>
       </div>
 
-      {/* Sub-Tabs: Approved Teacher (Edit | Schedule | Saved | Poster | Boost) vs Student (Edit | Saved) */}
+      {/* Sub-Tabs: Approved Teacher (Profile | Schedule | Saved | Poster | Boost) vs Student (Profile | Saved) */}
       {isApprovedTeacher ? (
         <div className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-white border border-slate-200">
           {[
-            { id: 'edit', label: 'Edit' },
+            { id: 'edit', label: 'Profile' },
             { id: 'schedule', label: 'Schedule' },
             { id: 'saved', label: 'Saved' },
             { id: 'poster', label: 'Poster' },
@@ -624,7 +666,10 @@ export default function ConnectProfileTab({
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setSubTab(tab.id)}
+                onClick={() => {
+                  setSubTab(tab.id);
+                  if (tab.id !== 'edit') setIsEditing(false);
+                }}
                 className={`py-2 px-1 rounded-lg text-[10px] font-semibold transition-colors inline-flex items-center justify-center gap-1 ${
                   active
                     ? 'bg-[#0F172A] text-white'
@@ -642,7 +687,7 @@ export default function ConnectProfileTab({
       ) : (
         <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-white border border-slate-200">
           {[
-            { id: 'edit', label: 'Edit Profile' },
+            { id: 'edit', label: 'Profile Details' },
             { id: 'saved', label: 'Saved' },
           ].map((tab) => {
             const active = subTab === tab.id;
@@ -650,7 +695,10 @@ export default function ConnectProfileTab({
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setSubTab(tab.id)}
+                onClick={() => {
+                  setSubTab(tab.id);
+                  if (tab.id !== 'edit') setIsEditing(false);
+                }}
                 className={`py-2 px-2 rounded-lg text-xs font-semibold transition-colors ${
                   active
                     ? 'bg-[#0F172A] text-white'
@@ -664,139 +712,360 @@ export default function ConnectProfileTab({
         </div>
       )}
 
-      {/* SUB-TAB 1: EDIT PROFILE */}
+      {/* SUB-TAB 1: PROFILE DETAILS (VIEW / EDIT TOGGLE CARD) */}
       {subTab === 'edit' && (
         <>
-          <form onSubmit={handleSubmit} className="rounded-2xl bg-white border border-slate-200 p-4 space-y-3">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-[#64748B]">Edit Profile</h3>
-              {savedToast && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0F172A]">
-                  <Check className="w-3.5 h-3.5" />
-                  Saved
-                </span>
+          {!isEditing ? (
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 space-y-4">
+              {/* Header Row */}
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                <div className="flex items-center gap-2">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#0F172A]">
+                    Profile Details
+                  </h3>
+                  {savedToast && (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
+                      <Check className="w-3.5 h-3.5" />
+                      Saved
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsEditing(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F8FAFC] hover:bg-slate-100 border border-slate-200 text-xs font-semibold text-[#0F172A] transition-colors cursor-pointer"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  Edit
+                </button>
+              </div>
+
+              {/* Subjects Pill Badges */}
+              {parsedSubjects.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
+                    {isTeacher ? 'Subjects Taught' : 'Subjects'}
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {parsedSubjects.map((subj) => (
+                      <span
+                        key={subj}
+                        className="px-2.5 py-1 rounded-lg bg-[#F8FAFC] border border-slate-200 text-xs font-semibold text-[#0F172A]"
+                      >
+                        {subj}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Key Info Grid (2 cols with generous gap) */}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="p-2.5 rounded-xl bg-[#F8FAFC] border border-slate-100">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">District</p>
+                  <p className="text-xs font-bold text-[#0F172A] mt-0.5 truncate">
+                    {currentUser.district || 'Not set'}
+                  </p>
+                </div>
+                <div className="p-2.5 rounded-xl bg-[#F8FAFC] border border-slate-100">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">Medium</p>
+                  <p className="text-xs font-bold text-[#0F172A] mt-0.5 truncate">
+                    {currentUser.medium ? `${currentUser.medium} Medium` : 'Not set'}
+                  </p>
+                </div>
+                <div className="p-2.5 rounded-xl bg-[#F8FAFC] border border-slate-100">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">Phone</p>
+                  <p className="text-xs font-bold text-[#0F172A] mt-0.5 truncate">
+                    {currentUser.phone || 'Not added'}
+                  </p>
+                </div>
+
+                {isTeacher ? (
+                  <>
+                    <div className="p-2.5 rounded-xl bg-[#F8FAFC] border border-slate-100">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
+                        Qualification
+                      </p>
+                      <p className="text-xs font-bold text-[#0F172A] mt-0.5 truncate">
+                        {currentUser.qualification || 'Not added'}
+                      </p>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-[#F8FAFC] border border-slate-100">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
+                        Hourly Fee
+                      </p>
+                      <p className="text-xs font-bold text-[#0F172A] mt-0.5 truncate">
+                        {currentUser.hourlyRate
+                          ? `LKR ${Number(currentUser.hourlyRate).toLocaleString()}`
+                          : 'Contact for fee'}
+                      </p>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-[#F8FAFC] border border-slate-100">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
+                        Class Mode
+                      </p>
+                      <p className="text-xs font-bold text-[#0F172A] mt-0.5 truncate">
+                        {classModeText || 'Not set'}
+                      </p>
+                    </div>
+                  </>
+                ) : (
+                  <div className="p-2.5 rounded-xl bg-[#F8FAFC] border border-slate-100">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
+                      Exam Target
+                    </p>
+                    <p className="text-xs font-bold text-[#0F172A] mt-0.5 truncate">
+                      {currentUser.examLabel || 'Not set'}
+                    </p>
+                  </div>
+                )}
+
+                {(currentUser.examLabel || currentUser.examDate) && (
+                  <div className="col-span-2 p-2.5 rounded-xl bg-[#F8FAFC] border border-slate-100 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
+                        Exam Countdown
+                      </p>
+                      <p className="text-xs font-bold text-[#0F172A] mt-0.5 truncate">
+                        {currentUser.examLabel || 'Upcoming Exam'}
+                        {currentUser.examDate ? ` • ${currentUser.examDate}` : ''}
+                      </p>
+                    </div>
+                    <Calendar className="w-4 h-4 text-[#64748B] shrink-0" />
+                  </div>
+                )}
+              </div>
+
+              {/* Teacher Availability Pill */}
+              {isTeacher && (
+                <div className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-slate-100">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
+                    Availability
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F172A]">
+                    <span
+                      className={`w-2 h-2 rounded-full ${
+                        (currentUser.availabilityStatus || 'available') === 'available'
+                          ? 'bg-emerald-500'
+                          : (currentUser.availabilityStatus || 'available') === 'teaching'
+                          ? 'bg-[#F5B700]'
+                          : 'bg-slate-400'
+                      }`}
+                    />
+                    {availabilityLabel}
+                  </span>
+                </div>
+              )}
+
+              {/* About / Bio (Full Readable Text) */}
+              <div className="space-y-1.5 pt-1">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
+                  {isTeacher ? 'About / Bio' : 'About / Learning Goals'}
+                </p>
+                {currentUser.bio ? (
+                  <p className="text-xs text-[#0F172A] leading-relaxed whitespace-pre-line">
+                    {currentUser.bio}
+                  </p>
+                ) : (
+                  <p className="text-xs text-[#64748B] italic">
+                    No bio added yet. Tap Edit to add a short introduction.
+                  </p>
+                )}
+              </div>
+
+              {/* Student Access Links Status (Teachers) */}
+              {isTeacher && (
+                <div className="pt-3 border-t border-slate-100 space-y-2">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
+                    Student Access Links
+                  </p>
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-100">
+                      <span className="text-xs font-semibold text-[#0F172A]">WhatsApp Group Link</span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span
+                          className={`text-[11px] font-semibold px-2 py-0.5 rounded-md ${
+                            currentUser.whatsappGroupUrl
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              : 'bg-slate-100 text-[#64748B]'
+                          }`}
+                        >
+                          {currentUser.whatsappGroupUrl ? 'Added' : 'Not added'}
+                        </span>
+                        {currentUser.whatsappGroupUrl && (
+                          <a
+                            href={currentUser.whatsappGroupUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="p-1 rounded-md text-[#64748B] hover:text-[#0F172A] hover:bg-slate-200/60"
+                            title="Open WhatsApp link"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-100">
+                      <span className="text-xs font-semibold text-[#0F172A]">EduNexa Student App Link</span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span
+                          className={`text-[11px] font-semibold px-2 py-0.5 rounded-md ${
+                            currentUser.studentAppUrl
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              : 'bg-slate-100 text-[#64748B]'
+                          }`}
+                        >
+                          {currentUser.studentAppUrl ? 'Added' : 'Not added'}
+                        </span>
+                        {currentUser.studentAppUrl && (
+                          <a
+                            href={currentUser.studentAppUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="p-1 rounded-md text-[#64748B] hover:text-[#0F172A] hover:bg-slate-200/60"
+                            title="Open Student App link"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
               )}
             </div>
-
-            <div className="space-y-1">
-              <label className="block text-xs font-semibold text-[#0F172A]">Full Name</label>
-              <input
-                type="text"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F172A]"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5">
-              <div className="space-y-1">
-                <label className="block text-xs font-semibold text-[#0F172A]">District</label>
-                <select
-                  value={district}
-                  onChange={(e) => setDistrict(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
+          ) : (
+            <form onSubmit={handleSubmit} className="rounded-2xl bg-white border border-slate-200 shadow-xs p-4 space-y-4">
+              <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#0F172A]">Edit Profile</h3>
+                <button
+                  type="button"
+                  onClick={handleCancelEdit}
+                  className="text-xs font-semibold text-[#64748B] hover:text-[#0F172A] cursor-pointer"
                 >
-                  {CONNECT_DISTRICTS.map((d) => (
-                    <option key={d} value={d}>{d}</option>
-                  ))}
-                </select>
+                  Cancel
+                </button>
               </div>
-              <div className="space-y-1">
-                <label className="block text-xs font-semibold text-[#0F172A]">Medium</label>
-                <select
-                  value={medium}
-                  onChange={(e) => setMedium(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
-                >
-                  {MEDIUM_OPTIONS.map((m) => (
-                    <option key={m} value={m}>{m}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
 
-            <div className="space-y-1">
-              <label className="block text-xs font-semibold text-[#0F172A]">Phone</label>
-              <input
-                type="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="07X XXX XXXX"
-                className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
-              />
-            </div>
-
-            {/* Optional Target Exam Countdown */}
-            <div className="grid grid-cols-2 gap-2.5">
-              <div className="space-y-1">
-                <label className="block text-xs font-semibold text-[#0F172A]">
-                  Exam Target <span className="font-normal text-[#64748B]">(Optional)</span>
-                </label>
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-[#0F172A]">Full Name</label>
                 <input
                   type="text"
-                  value={examLabel}
-                  onChange={(e) => setExamLabel(e.target.value)}
-                  placeholder="e.g. 2027 A/L"
-                  className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F172A]"
                 />
               </div>
-              <div className="space-y-1">
-                <label className="block text-xs font-semibold text-[#0F172A]">Exam Date</label>
-                <input
-                  type="date"
-                  value={examDate}
-                  onChange={(e) => setExamDate(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
-                />
-              </div>
-            </div>
 
-            {isTeacher && (
-              <>
-                <div className="space-y-1">
-                  <label className="block text-xs font-semibold text-[#0F172A]">Subject(s)</label>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold text-[#0F172A]">District</label>
+                  <select
+                    value={district}
+                    onChange={(e) => setDistrict(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
+                  >
+                    {CONNECT_DISTRICTS.map((d) => (
+                      <option key={d} value={d}>{d}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold text-[#0F172A]">Medium</label>
+                  <select
+                    value={medium}
+                    onChange={(e) => setMedium(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
+                  >
+                    {MEDIUM_OPTIONS.map((m) => (
+                      <option key={m} value={m}>{m}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-[#0F172A]">Phone</label>
+                <input
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="07X XXX XXXX"
+                  className="w-full px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
+                />
+              </div>
+
+              {/* Optional Target Exam Countdown */}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold text-[#0F172A]">
+                    Exam Target <span className="font-normal text-[#64748B]">(Optional)</span>
+                  </label>
                   <input
                     type="text"
-                    value={subjects}
-                    onChange={(e) => setSubjects(e.target.value)}
-                    placeholder="e.g. Combined Maths, Physics"
-                    className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
+                    value={examLabel}
+                    onChange={(e) => setExamLabel(e.target.value)}
+                    placeholder="e.g. 2027 A/L"
+                    className="w-full px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div className="space-y-1">
-                    <label className="block text-xs font-semibold text-[#0F172A]">Qualification</label>
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold text-[#0F172A]">Exam Date</label>
+                  <input
+                    type="date"
+                    value={examDate}
+                    onChange={(e) => setExamDate(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
+                  />
+                </div>
+              </div>
+
+              {isTeacher && (
+                <>
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold text-[#0F172A]">Subject(s)</label>
                     <input
                       type="text"
-                      value={qualification}
-                      onChange={(e) => setQualification(e.target.value)}
-                      placeholder="e.g. B.Sc. (Hons)"
-                      className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
+                      value={subjects}
+                      onChange={(e) => setSubjects(e.target.value)}
+                      placeholder="e.g. Combined Maths, Physics"
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
                     />
                   </div>
-                  <div className="space-y-1">
-                    <label className="block text-xs font-semibold text-[#0F172A]">Hourly Fee (LKR)</label>
-                    <input
-                      type="number"
-                      min="0"
-                      value={hourlyRate}
-                      onChange={(e) => setHourlyRate(e.target.value)}
-                      placeholder="1500"
-                      className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
-                    />
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-semibold text-[#0F172A]">Qualification</label>
+                      <input
+                        type="text"
+                        value={qualification}
+                        onChange={(e) => setQualification(e.target.value)}
+                        placeholder="e.g. B.Sc. (Hons)"
+                        className="w-full px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-semibold text-[#0F172A]">Hourly Fee (LKR)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={hourlyRate}
+                        onChange={(e) => setHourlyRate(e.target.value)}
+                        placeholder="1500"
+                        className="w-full px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
+                      />
+                    </div>
                   </div>
-                </div>
 
-                {/* Class Mode & Availability */}
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div className="space-y-1">
+                  {/* Class Mode */}
+                  <div className="space-y-1.5">
                     <label className="block text-xs font-semibold text-[#0F172A]">Class Mode</label>
-                    <div className="flex items-center gap-1.5">
+                    <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
                         onClick={() => setIsOnline((v) => !v)}
-                        className={`flex-1 py-2 rounded-xl text-[11px] font-semibold border transition-colors ${
+                        className={`py-2.5 rounded-xl text-xs font-semibold border transition-colors ${
                           isOnline
                             ? 'bg-[#0F172A] text-white border-[#0F172A]'
                             : 'bg-[#F8FAFC] text-[#64748B] border-slate-200'
@@ -807,7 +1076,7 @@ export default function ConnectProfileTab({
                       <button
                         type="button"
                         onClick={() => setIsPhysical((v) => !v)}
-                        className={`flex-1 py-2 rounded-xl text-[11px] font-semibold border transition-colors ${
+                        className={`py-2.5 rounded-xl text-xs font-semibold border transition-colors ${
                           isPhysical
                             ? 'bg-[#0F172A] text-white border-[#0F172A]'
                             : 'bg-[#F8FAFC] text-[#64748B] border-slate-200'
@@ -817,12 +1086,14 @@ export default function ConnectProfileTab({
                       </button>
                     </div>
                   </div>
-                  <div className="space-y-1">
+
+                  {/* Full-width Availability Dropdown */}
+                  <div className="space-y-1.5">
                     <label className="block text-xs font-semibold text-[#0F172A]">Availability</label>
                     <select
                       value={availabilityStatus}
                       onChange={(e) => setAvailabilityStatus(e.target.value)}
-                      className="w-full px-2.5 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
                     >
                       {AVAILABILITY_OPTIONS.map((opt) => (
                         <option key={opt.value} value={opt.value}>
@@ -831,65 +1102,104 @@ export default function ConnectProfileTab({
                       ))}
                     </select>
                   </div>
-                </div>
 
-                <div className="space-y-1">
-                  <label className="block text-xs font-semibold text-[#0F172A]">About / Bio</label>
-                  <textarea
-                    rows={3}
-                    value={bio}
-                    onChange={(e) => setBio(e.target.value)}
-                    placeholder="Share your teaching approach, experience, and exam focus..."
-                    className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] resize-none"
-                  />
-                </div>
-
-                {/* Private Invite Links (Unlocked Only After Teacher Approval) */}
-                <div className="pt-2 border-t border-slate-100 space-y-2.5">
-                  <div>
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
-                      Student Access Links (Locked Until Approved)
-                    </p>
-                    <p className="text-[10px] text-[#64748B] mt-0.5">
-                      Released automatically to students only after you approve their payment receipt.
-                    </p>
-                  </div>
-                  <div className="space-y-1">
-                    <label className="block text-xs font-semibold text-[#0F172A]">
-                      WhatsApp Group Link <span className="font-normal text-[#64748B]">(Optional)</span>
-                    </label>
-                    <input
-                      type="url"
-                      value={whatsappGroupUrl}
-                      onChange={(e) => setWhatsappGroupUrl(e.target.value)}
-                      placeholder="https://chat.whatsapp.com/..."
-                      className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F172A]"
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold text-[#0F172A]">About / Bio</label>
+                    <textarea
+                      rows={4}
+                      value={bio}
+                      onChange={(e) => setBio(e.target.value)}
+                      placeholder="Share your teaching approach, experience, and exam focus..."
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] leading-relaxed focus:outline-none focus:bg-white focus:border-[#0F172A]"
                     />
                   </div>
-                  <div className="space-y-1">
+
+                  {/* Private Invite Links (Unlocked Only After Teacher Approval) */}
+                  <div className="pt-3 border-t border-slate-100 space-y-3">
+                    <div>
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                        Student Access Links (Locked Until Approved)
+                      </p>
+                      <p className="text-[10px] text-[#64748B] mt-0.5">
+                        Released automatically to students only after you approve their payment receipt.
+                      </p>
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-semibold text-[#0F172A]">
+                        WhatsApp Group Link <span className="font-normal text-[#64748B]">(Optional)</span>
+                      </label>
+                      <input
+                        type="url"
+                        value={whatsappGroupUrl}
+                        onChange={(e) => setWhatsappGroupUrl(e.target.value)}
+                        placeholder="https://chat.whatsapp.com/..."
+                        className="w-full px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F172A]"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-semibold text-[#0F172A]">
+                        EduNexa Student App Link <span className="font-normal text-[#64748B]">(Optional)</span>
+                      </label>
+                      <input
+                        type="url"
+                        value={studentAppUrl}
+                        onChange={(e) => setStudentAppUrl(e.target.value)}
+                        placeholder="https://edunexa.lk/login"
+                        className="w-full px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F172A]"
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {!isTeacher && (
+                <>
+                  <div className="space-y-1.5">
                     <label className="block text-xs font-semibold text-[#0F172A]">
-                      EduNexa Student App Link <span className="font-normal text-[#64748B]">(Optional)</span>
+                      Subjects / Stream <span className="font-normal text-[#64748B]">(Optional)</span>
                     </label>
                     <input
-                      type="url"
-                      value={studentAppUrl}
-                      onChange={(e) => setStudentAppUrl(e.target.value)}
-                      placeholder="https://edunexa.lk/login"
-                      className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F172A]"
+                      type="text"
+                      value={subjects}
+                      onChange={(e) => setSubjects(e.target.value)}
+                      placeholder="e.g. Combined Maths, Physics, ICT"
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
                     />
                   </div>
-                </div>
-              </>
-            )}
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold text-[#0F172A]">
+                      About / Learning Goals <span className="font-normal text-[#64748B]">(Optional)</span>
+                    </label>
+                    <textarea
+                      rows={4}
+                      value={bio}
+                      onChange={(e) => setBio(e.target.value)}
+                      placeholder="Share your grade, stream, or learning goals..."
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] leading-relaxed focus:outline-none focus:bg-white focus:border-[#0F172A]"
+                    />
+                  </div>
+                </>
+              )}
 
-            <button
-              type="submit"
-              disabled={saving}
-              className="w-full py-2.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold disabled:opacity-50"
-            >
-              {saving ? 'Saving...' : 'Save Changes'}
-            </button>
-          </form>
+              <div className="flex items-center gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={handleCancelEdit}
+                  disabled={saving}
+                  className="flex-1 py-2.5 rounded-xl bg-[#F8FAFC] hover:bg-slate-100 border border-slate-200 text-[#0F172A] text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="flex-1 py-2.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                >
+                  {saving ? 'Saving...' : 'Save Changes'}
+                </button>
+              </div>
+            </form>
+          )}
 
           {/* Own Posts List (Teachers) */}
           {isTeacher && ownPosts.length > 0 && (
