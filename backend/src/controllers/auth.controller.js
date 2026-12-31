@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import prisma from '../config/prisma.js';
+import { TRIAL_DURATION_DAYS, TRIAL_STARTER_SMS_CREDITS } from '../services/entitlement.service.js';
 
 const loginSchema = z.object({
   email: z.string().trim().toLowerCase().email(),
@@ -26,6 +27,9 @@ export const formatInstituteBranding = (inst) => {
     signatureUrl: inst.signatureImage ? '/api/portal/branding-assets/signature' : null,
     stampUrl: inst.stampImage ? '/api/portal/branding-assets/stamp' : null,
     isActive: inst.isActive,
+    planTier: inst.planTier || 'FREE',
+    trialEndsAt: inst.trialEndsAt || null,
+    smsCredits: inst.smsCredits ?? 0,
     createdAt: inst.createdAt,
     updatedAt: inst.updatedAt,
   };
@@ -298,6 +302,7 @@ export const registerInstitute = async (req, res) => {
     }
 
     const passwordHash = await bcrypt.hash(adminPassword, 10);
+    const trialEndsAt = new Date(Date.now() + TRIAL_DURATION_DAYS * 24 * 60 * 60 * 1000);
 
     const { institute, adminUser } = await prisma.$transaction(async (tx) => {
       const inst = await tx.institute.create({
@@ -308,6 +313,9 @@ export const registerInstitute = async (req, res) => {
           email: normalizedInstituteEmail || normalizedAdminEmail,
           phone: phone || null,
           isActive: true,
+          planTier: 'FREE',
+          trialEndsAt,
+          smsCredits: TRIAL_STARTER_SMS_CREDITS,
         },
       });
 

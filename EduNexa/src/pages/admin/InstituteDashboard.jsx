@@ -8,6 +8,7 @@ import StatCard from '../../components/common/StatCard';
 import PageHeader from '../../components/common/PageHeader';
 import EmptyState from '../../components/common/EmptyState';
 import StatusBadge from '../../components/common/StatusBadge';
+import PlanUsageBanner from '../../components/subscription/PlanUsageBanner';
 import {
   AnalyticsCard,
   ResponsiveBarChart,
@@ -161,6 +162,9 @@ export default function InstituteDashboard() {
           </div>
         }
       />
+
+      {/* Freemium Plan Usage & 7-Day Pro Trial Countdown Banner */}
+      <PlanUsageBanner mode="dashboard" />
 
       {/* Platform Announcements Feed */}
       {announcements.length > 0 && (

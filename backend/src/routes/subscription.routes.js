@@ -18,6 +18,8 @@ router.get('/current', requireInstituteAdmin, subController.getCurrentSubscripti
 router.get('/history', requireInstituteAdmin, subController.getSubscriptionHistory);
 router.post('/select-plan', requireInstituteAdmin, subController.selectPlan);
 router.post('/payment', requireInstituteAdmin, uploadReceipt.single('receipt'), subController.submitPayment);
+router.post('/upgrade-request', requireInstituteAdmin, subController.submitUpgradeRequest);
+router.get('/upgrade-requests', requireInstituteAdmin, subController.getMyUpgradeRequests);
 
 // Secure Receipt Stream (accessible by Super Admin or matching institute users)
 router.get('/payments/:id/receipt', requireAnyUser, subController.getReceiptFile);

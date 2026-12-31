@@ -2,24 +2,97 @@ import prisma from '../config/prisma.js';
 import fs from 'fs';
 import path from 'path';
 
+export const FREE_PLAN_LIMITS = {
+  students: 25,
+  parents: 25,
+  teachers: 2,
+  admins: 2,
+  classes: null,
+  courses: null,
+  storageGb: 1,
+  branches: 1,
+};
+
+export const FREE_PLAN_FEATURES = {
+  STUDENT_MANAGEMENT: true,
+  TEACHER_MANAGEMENT: true,
+  PARENT_PORTAL: true,
+  ATTENDANCE: true,
+  TIMETABLE: true,
+  INVOICES: true,
+  INTERNAL_MESSAGES: true,
+  STUDY_MATERIALS: true,
+  POLLS: true,
+};
+
+export const TRIAL_BONUS_FEATURES = {
+  ONLINE_EXAMS: true,
+  COMMUNITY: true,
+  GALLERY: true,
+  ADVANCED_REPORTS: true,
+};
+
+export const TRIAL_DURATION_DAYS = 7;
+export const TRIAL_STARTER_SMS_CREDITS = 25;
+
+export class PlanLimitError extends Error {
+  constructor(payload) {
+    super(payload.message || 'Plan limit reached.');
+    this.name = 'PlanLimitError';
+    this.statusCode = 403;
+    this.code = payload.code || 'PLAN_LIMIT_REACHED';
+    this.payload = payload;
+  }
+}
+
+export const isPlanLimitError = (err) => err instanceof PlanLimitError || err?.code === 'PLAN_LIMIT_REACHED';
+
+export const sendPlanLimitError = (res, err) => {
+  const payload = err?.payload || {};
+  return res.status(403).json({
+    success: false,
+    code: payload.code || 'PLAN_LIMIT_REACHED',
+    limit: payload.limit || payload.resource,
+    resource: payload.resource || payload.limit,
+    current: payload.current ?? 0,
+    maximum: payload.maximum ?? 0,
+    remainingSlots: payload.remainingSlots ?? 0,
+    requestedCount: payload.requestedCount ?? 1,
+    planTier: payload.planTier || 'FREE',
+    planName: payload.planName || 'Free Plan (Lifetime)',
+    message: err.message || 'Plan limit reached. Please upgrade your plan or archive inactive accounts.',
+  });
+};
+
 /**
- * Calculates remaining days until subscription expiry
+ * Calculates remaining days until a future timestamp
  */
 export const getRemainingDays = (endDate) => {
-  if (!endDate) return 0;
+  if (!endDate) return null;
   const diff = new Date(endDate).getTime() - Date.now();
   const days = Math.ceil(diff / (1000 * 60 * 60 * 24));
   return days > 0 ? days : 0;
 };
 
 /**
- * Retrieves the effective entitlement for an institute based on its immutable snapshot
+ * Retrieves the effective entitlement for an institute:
+ * 1. Active Paid Subscription (if valid and not expired)
+ * 2. 7-Day Reverse Pro Trial (if institute.trialEndsAt > now)
+ * 3. Lifetime Free Plan Fallback (never locks out existing users)
  */
 export const getInstituteEntitlement = async (instituteId) => {
   if (!instituteId) {
     return {
       isValid: false,
       status: 'NO_INSTITUTE',
+      planTier: 'FREE',
+      isFreePlan: true,
+      isLifetime: false,
+      isTrialActive: false,
+      isTrialEndingSoon: false,
+      trialEndsAt: null,
+      trialDaysRemaining: 0,
+      smsCredits: 0,
       planName: null,
       features: {},
       limits: {},
@@ -30,100 +103,188 @@ export const getInstituteEntitlement = async (instituteId) => {
 
   const now = new Date();
 
-  // Find the latest active subscription
-  let subscription = await prisma.instituteSubscription.findFirst({
-    where: {
-      instituteId,
-      status: 'ACTIVE',
-      startDate: { lte: now },
-    },
-    orderBy: { createdAt: 'desc' },
-  });
+  const [institute, activeSub] = await Promise.all([
+    prisma.institute.findUnique({
+      where: { id: instituteId },
+      select: { id: true, planTier: true, trialEndsAt: true, smsCredits: true },
+    }),
+    prisma.instituteSubscription.findFirst({
+      where: {
+        instituteId,
+        status: 'ACTIVE',
+        OR: [{ startDate: null }, { startDate: { lte: now } }],
+      },
+      orderBy: { createdAt: 'desc' },
+    }),
+  ]);
 
-  // Check if subscription has expired
-  if (subscription && new Date(subscription.endDate) <= now) {
-    // Mark as expired in DB if still flagged ACTIVE
+  let subscription = activeSub;
+
+  // Check if active paid subscription has expired (endDate === null means lifetime)
+  if (subscription && subscription.endDate && new Date(subscription.endDate) <= now) {
     try {
       await prisma.instituteSubscription.update({
         where: { id: subscription.id },
         data: { status: 'EXPIRED' },
       });
-      subscription.status = 'EXPIRED';
     } catch (e) {
-      subscription.status = 'EXPIRED';
+      // ignore concurrent update error
     }
+    subscription = null;
   }
 
-  // If no active subscription, check for other states
-  if (!subscription || subscription.status !== 'ACTIVE') {
-    const latestSub = await prisma.instituteSubscription.findFirst({
-      where: { instituteId },
-      orderBy: { createdAt: 'desc' },
-    });
+  // 1. Active Paid Subscription
+  if (subscription && subscription.status === 'ACTIVE') {
+    const featureMap = {
+      ...FREE_PLAN_FEATURES,
+      COMMUNITY: true, // Always included on active paid plans
+    };
 
-    const isExpired = latestSub?.endDate && new Date(latestSub.endDate) <= now;
+    if (Array.isArray(subscription.featuresSnapshot)) {
+      for (const f of subscription.featuresSnapshot) {
+        if (f?.code) featureMap[f.code] = true;
+      }
+    } else if (typeof subscription.featuresSnapshot === 'object' && subscription.featuresSnapshot !== null) {
+      Object.assign(featureMap, subscription.featuresSnapshot);
+    }
+
+    if (subscription.planId) {
+      try {
+        const planFeatures = await prisma.planFeature.findMany({
+          where: { planId: subscription.planId, isEnabled: true },
+          include: { feature: true },
+        });
+        for (const pf of planFeatures) {
+          if (pf.feature?.code) {
+            featureMap[pf.feature.code] = true;
+          }
+        }
+      } catch (err) {
+        console.warn('Warning fetching plan features for entitlement:', err.message);
+      }
+    }
+
+    // Sync Institute.planTier cache if needed
+    if (institute && institute.planTier !== 'PAID') {
+      prisma.institute.update({ where: { id: instituteId }, data: { planTier: 'PAID' } }).catch(() => {});
+    }
+
+    const isLifetime = !subscription.endDate;
+    const remaining = isLifetime ? null : getRemainingDays(subscription.endDate);
+    const isExpiringSoon = !isLifetime && remaining !== null && remaining <= 7;
+    const rawLimits = subscription.limitsSnapshot || {};
 
     return {
-      isValid: false,
-      status: isExpired ? 'EXPIRED' : (latestSub?.status || 'NO_SUBSCRIPTION'),
-      subscriptionId: latestSub?.id || null,
-      planName: latestSub?.planNameSnapshot || null,
-      startDate: latestSub?.startDate || null,
-      endDate: latestSub?.endDate || null,
-      features: {},
-      limits: latestSub?.limitsSnapshot || {},
-      remainingDays: 0,
-      isExpiringSoon: false,
-      rejectionReason: latestSub?.status === 'REJECTED' ? 'Payment rejected' : null,
+      isValid: true,
+      status: isExpiringSoon ? 'EXPIRING_SOON' : 'ACTIVE',
+      rawStatus: subscription.status,
+      planTier: 'PAID',
+      isFreePlan: false,
+      isLifetime,
+      isTrialActive: false,
+      isTrialEndingSoon: false,
+      trialEndsAt: institute?.trialEndsAt || null,
+      trialDaysRemaining: 0,
+      smsCredits: institute?.smsCredits ?? 0,
+      subscriptionId: subscription.id,
+      planId: subscription.planId || null,
+      planName: subscription.planNameSnapshot,
+      price: parseFloat(subscription.priceSnapshot),
+      currency: subscription.currencySnapshot,
+      startDate: subscription.startDate,
+      endDate: subscription.endDate,
+      features: featureMap,
+      limits: {
+        students: rawLimits.students !== undefined ? rawLimits.students : null,
+        parents: rawLimits.parents !== undefined ? rawLimits.parents : null,
+        teachers: rawLimits.teachers !== undefined ? rawLimits.teachers : null,
+        admins: rawLimits.admins !== undefined ? rawLimits.admins : null,
+        classes: rawLimits.classes !== undefined ? rawLimits.classes : null,
+        courses: rawLimits.courses !== undefined ? rawLimits.courses : null,
+        storageGb: rawLimits.storageGb !== undefined ? rawLimits.storageGb : null,
+        branches: rawLimits.branches !== undefined ? rawLimits.branches : null,
+      },
+      remainingDays: remaining,
+      isExpiringSoon,
     };
   }
 
-  // Active Subscription: Parse immutable feature map
-  const featureMap = {};
-  if (Array.isArray(subscription.featuresSnapshot)) {
-    for (const f of subscription.featuresSnapshot) {
-      if (f.code) {
-        featureMap[f.code] = true;
-      }
-    }
-  } else if (typeof subscription.featuresSnapshot === 'object' && subscription.featuresSnapshot !== null) {
-    Object.assign(featureMap, subscription.featuresSnapshot);
+  // Sync Institute.planTier back to FREE if it was previously PAID
+  if (institute && institute.planTier !== 'FREE') {
+    prisma.institute.update({ where: { id: instituteId }, data: { planTier: 'FREE' } }).catch(() => {});
   }
 
-  // If subscription has a linked planId, also reflect any enabled features configured for that plan
-  if (subscription.planId) {
-    try {
-      const planFeatures = await prisma.planFeature.findMany({
-        where: { planId: subscription.planId, isEnabled: true },
-        include: { feature: true },
-      });
-      for (const pf of planFeatures) {
-        if (pf.feature?.code) {
-          featureMap[pf.feature.code] = true;
-        }
-      }
-    } catch (err) {
-      console.warn('Warning fetching plan features for entitlement:', err.message);
-    }
+  // Check if there was a previous subscription (for informational UI badges only)
+  const latestSub = await prisma.instituteSubscription.findFirst({
+    where: { instituteId },
+    orderBy: { createdAt: 'desc' },
+    select: { id: true, status: true, planNameSnapshot: true, endDate: true },
+  });
+
+  // 2. 7-Day Reverse Pro Trial (Active)
+  const trialEndsAt = institute?.trialEndsAt ? new Date(institute.trialEndsAt) : null;
+  if (trialEndsAt && trialEndsAt > now) {
+    const trialDaysRemaining = Math.max(1, Math.ceil((trialEndsAt.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)));
+    const isTrialEndingSoon = trialDaysRemaining <= 3; // Day 5-7 of 7-day trial
+
+    return {
+      isValid: true,
+      status: 'TRIAL',
+      rawStatus: 'TRIAL',
+      planTier: 'FREE',
+      isFreePlan: true,
+      isLifetime: false,
+      isTrialActive: true,
+      isTrialEndingSoon,
+      trialEndsAt,
+      trialDaysRemaining,
+      smsCredits: institute?.smsCredits ?? 0,
+      subscriptionId: latestSub?.id || null,
+      planName: '7-Day Pro Trial',
+      price: 0,
+      currency: 'LKR',
+      startDate: null,
+      endDate: trialEndsAt,
+      features: {
+        ...FREE_PLAN_FEATURES,
+        ...TRIAL_BONUS_FEATURES,
+      },
+      limits: { ...FREE_PLAN_LIMITS },
+      remainingDays: trialDaysRemaining,
+      isExpiringSoon: isTrialEndingSoon,
+      pendingSubscriptionStatus: latestSub?.status || null,
+    };
   }
 
-  const remaining = getRemainingDays(subscription.endDate);
-  const isExpiringSoon = remaining <= 7;
+  // 3. Lifetime Free Plan Fallback (never blocks existing users)
+  const hasExpiredPaidSubscription = Boolean(
+    latestSub && (latestSub.status === 'EXPIRED' || (latestSub.endDate && new Date(latestSub.endDate) <= now))
+  );
 
   return {
     isValid: true,
-    status: isExpiringSoon ? 'EXPIRING_SOON' : 'ACTIVE',
-    rawStatus: subscription.status,
-    subscriptionId: subscription.id,
-    planName: subscription.planNameSnapshot,
-    price: parseFloat(subscription.priceSnapshot),
-    currency: subscription.currencySnapshot,
-    startDate: subscription.startDate,
-    endDate: subscription.endDate,
-    features: featureMap,
-    limits: subscription.limitsSnapshot || {},
-    remainingDays: remaining,
-    isExpiringSoon,
+    status: 'FREE_ACTIVE',
+    rawStatus: 'FREE_ACTIVE',
+    planTier: 'FREE',
+    isFreePlan: true,
+    isLifetime: true,
+    isTrialActive: false,
+    isTrialEndingSoon: false,
+    trialEndsAt,
+    trialDaysRemaining: 0,
+    smsCredits: institute?.smsCredits ?? 0,
+    subscriptionId: latestSub?.id || null,
+    planName: 'Free Plan (Lifetime)',
+    price: 0,
+    currency: 'LKR',
+    startDate: null,
+    endDate: null,
+    features: { ...FREE_PLAN_FEATURES },
+    limits: { ...FREE_PLAN_LIMITS },
+    remainingDays: null,
+    isExpiringSoon: false,
+    hasExpiredPaidSubscription,
+    pendingSubscriptionStatus: latestSub?.status || null,
   };
 };
 
@@ -134,7 +295,6 @@ export const calculateInstituteStorageUsage = async (instituteId) => {
   let totalBytes = 0;
   const receiptsDir = path.join(process.cwd(), 'uploads', 'receipts');
 
-  // Count size of payment receipts uploaded for this institute
   if (fs.existsSync(receiptsDir)) {
     const payments = await prisma.subscriptionPayment.findMany({
       where: { instituteId },
@@ -161,102 +321,201 @@ export const calculateInstituteStorageUsage = async (instituteId) => {
   };
 };
 
+const formatUsageMetric = (current, limit, archivedCount = 0) => {
+  const isUnlimited = limit === null || limit === undefined;
+  const remaining = isUnlimited ? null : Math.max(0, limit - current);
+  const percentage = isUnlimited || limit === 0 ? 0 : Math.min(100, Math.round((current / limit) * 100));
+  return {
+    current,
+    archivedCount,
+    limit: isUnlimited ? null : limit,
+    remaining,
+    isUnlimited,
+    percentage,
+    isLimitReached: !isUnlimited && current >= limit,
+    isApproachingLimit: !isUnlimited && limit > 0 && current / limit >= 0.8,
+  };
+};
+
 /**
- * Retrieves full usage stats vs snapshot limits for an institute
+ * Counts active entities strictly scoped to instituteId inside a Prisma client or transaction
+ */
+const countActiveResource = async (db, instituteId, limitType) => {
+  switch (limitType) {
+    case 'students':
+      return db.student.count({
+        where: {
+          instituteId,
+          approvalStatus: 'ACTIVE',
+          user: { isActive: true },
+        },
+      });
+    case 'parents':
+      return db.parent.count({
+        where: {
+          instituteId,
+          user: { isActive: true },
+        },
+      });
+    case 'teachers':
+      return db.teacher.count({
+        where: {
+          instituteId,
+          user: { isActive: true },
+        },
+      });
+    case 'admins':
+      return db.user.count({
+        where: {
+          instituteId,
+          role: 'ADMIN',
+          isActive: true,
+        },
+      });
+    case 'classes':
+      return db.class.count({ where: { instituteId, isActive: true } });
+    case 'courses':
+      return db.course ? db.course.count({ where: { instituteId } }).catch(() => 0) : 0;
+    default:
+      return 0;
+  }
+};
+
+/**
+ * Retrieves full active-only usage stats vs effective plan limits for an institute
  */
 export const getInstituteUsageStats = async (instituteId) => {
   const entitlement = await getInstituteEntitlement(instituteId);
   const limits = entitlement.limits || {};
 
-  const [studentCount, teacherCount, adminCount, classCount, courseCount, storageInfo] = await Promise.all([
-    prisma.student.count({ where: { instituteId } }),
-    prisma.teacher.count({ where: { instituteId } }),
-    prisma.user.count({ where: { instituteId, role: 'ADMIN', isActive: true } }),
-    prisma.class.count({ where: { instituteId } }),
-    prisma.course ? prisma.course.count({ where: { instituteId } }).catch(() => 0) : 0,
+  const [
+    activeStudents,
+    archivedStudents,
+    activeParents,
+    archivedParents,
+    activeTeachers,
+    archivedTeachers,
+    adminCount,
+    classCount,
+    courseCount,
+    storageInfo,
+  ] = await Promise.all([
+    countActiveResource(prisma, instituteId, 'students'),
+    prisma.student.count({ where: { instituteId, approvalStatus: 'ARCHIVED' } }),
+    countActiveResource(prisma, instituteId, 'parents'),
+    prisma.parent.count({ where: { instituteId, user: { isActive: false } } }),
+    countActiveResource(prisma, instituteId, 'teachers'),
+    prisma.teacher.count({ where: { instituteId, user: { isActive: false } } }),
+    countActiveResource(prisma, instituteId, 'admins'),
+    countActiveResource(prisma, instituteId, 'classes'),
+    countActiveResource(prisma, instituteId, 'courses'),
     calculateInstituteStorageUsage(instituteId),
   ]);
 
+  const storageLimitGb = limits.storageGb !== undefined ? limits.storageGb : null;
+  const storageIsUnlimited = storageLimitGb === null || storageLimitGb === undefined;
+
   return {
     entitlement,
+    smsCredits: entitlement.smsCredits ?? 0,
     usage: {
-      students: {
-        current: studentCount,
-        limit: limits.students !== undefined ? limits.students : null,
-        percentage: limits.students ? Math.min(100, Math.round((studentCount / limits.students) * 100)) : 0,
-        isLimitReached: limits.students !== null && studentCount >= limits.students,
-        isApproachingLimit: limits.students !== null && (studentCount / limits.students) >= 0.8,
-      },
-      teachers: {
-        current: teacherCount,
-        limit: limits.teachers !== undefined ? limits.teachers : null,
-        percentage: limits.teachers ? Math.min(100, Math.round((teacherCount / limits.teachers) * 100)) : 0,
-        isLimitReached: limits.teachers !== null && teacherCount >= limits.teachers,
-        isApproachingLimit: limits.teachers !== null && (teacherCount / limits.teachers) >= 0.8,
-      },
-      admins: {
-        current: adminCount,
-        limit: limits.admins !== undefined ? limits.admins : null,
-        percentage: limits.admins ? Math.min(100, Math.round((adminCount / limits.admins) * 100)) : 0,
-        isLimitReached: limits.admins !== null && adminCount >= limits.admins,
-        isApproachingLimit: limits.admins !== null && (adminCount / limits.admins) >= 0.8,
-      },
-      classes: {
-        current: classCount,
-        limit: limits.classes !== undefined ? limits.classes : null,
-        percentage: limits.classes ? Math.min(100, Math.round((classCount / limits.classes) * 100)) : 0,
-        isLimitReached: limits.classes !== null && classCount >= limits.classes,
-        isApproachingLimit: limits.classes !== null && (classCount / limits.classes) >= 0.8,
-      },
-      courses: {
-        current: courseCount,
-        limit: limits.courses !== undefined ? limits.courses : null,
-        percentage: limits.courses ? Math.min(100, Math.round((courseCount / limits.courses) * 100)) : 0,
-        isLimitReached: limits.courses !== null && courseCount >= limits.courses,
-        isApproachingLimit: limits.courses !== null && (courseCount / limits.courses) >= 0.8,
-      },
+      students: formatUsageMetric(activeStudents, limits.students, archivedStudents),
+      parents: formatUsageMetric(activeParents, limits.parents, archivedParents),
+      teachers: formatUsageMetric(activeTeachers, limits.teachers, archivedTeachers),
+      admins: formatUsageMetric(adminCount, limits.admins, 0),
+      classes: formatUsageMetric(classCount, limits.classes, 0),
+      courses: formatUsageMetric(courseCount, limits.courses, 0),
       storage: {
         currentGb: storageInfo.usedGb,
         currentBytes: storageInfo.usedBytes,
-        limitGb: limits.storageGb !== undefined ? limits.storageGb : null,
-        percentage: limits.storageGb ? Math.min(100, Math.round((storageInfo.usedGb / limits.storageGb) * 100)) : 0,
-        isLimitReached: limits.storageGb !== null && storageInfo.usedGb >= limits.storageGb,
-        isApproachingLimit: limits.storageGb !== null && (storageInfo.usedGb / limits.storageGb) >= 0.8,
+        limitGb: storageIsUnlimited ? null : storageLimitGb,
+        isUnlimited: storageIsUnlimited,
+        percentage: storageIsUnlimited || !storageLimitGb ? 0 : Math.min(100, Math.round((storageInfo.usedGb / storageLimitGb) * 100)),
+        isLimitReached: !storageIsUnlimited && storageInfo.usedGb >= storageLimitGb,
+        isApproachingLimit: !storageIsUnlimited && storageLimitGb > 0 && storageInfo.usedGb / storageLimitGb >= 0.8,
       },
-      branches: {
-        current: 1,
-        limit: limits.branches !== undefined ? limits.branches : null,
-        percentage: limits.branches ? Math.min(100, Math.round((1 / limits.branches) * 100)) : 0,
-        isLimitReached: limits.branches !== null && 1 >= limits.branches,
-      },
+      branches: formatUsageMetric(1, limits.branches, 0),
     },
   };
 };
 
 /**
- * Checks if creating an additional entity of a given type violates the active plan limit
+ * Non-transactional fast check (used in middleware or preview endpoints)
  */
 export const checkPlanLimit = async (instituteId, limitType, increment = 1) => {
   const stats = await getInstituteUsageStats(instituteId);
   const metric = stats.usage[limitType];
 
-  if (!metric) return { allowed: true };
-
-  // NULL limit means Unlimited
-  if (metric.limit === null || metric.limit === undefined) {
-    return { allowed: true };
+  if (!metric || metric.isUnlimited) {
+    return { allowed: true, isUnlimited: true, current: metric?.current ?? 0, maximum: null };
   }
 
   if (metric.current + increment > metric.limit) {
+    const remainingSlots = Math.max(0, metric.limit - metric.current);
     return {
       allowed: false,
       code: 'PLAN_LIMIT_REACHED',
       limit: limitType,
+      resource: limitType,
       current: metric.current,
       maximum: metric.limit,
-      message: `Your current plan supports up to ${metric.limit} ${limitType}. Upgrade your subscription to add more.`,
+      remainingSlots,
+      requestedCount: increment,
+      planTier: stats.entitlement.planTier,
+      planName: stats.entitlement.planName,
+      message:
+        increment > 1
+          ? `Your ${stats.entitlement.planName} allows up to ${metric.limit} active ${limitType} (${remainingSlots} slot${remainingSlots === 1 ? '' : 's'} remaining, tried to add ${increment}). Upgrade your plan or archive inactive accounts.`
+          : `Your ${stats.entitlement.planName} supports up to ${metric.limit} active ${limitType}. Upgrade your plan or archive inactive accounts to free a slot.`,
     };
   }
 
-  return { allowed: true };
+  return {
+    allowed: true,
+    isUnlimited: false,
+    current: metric.current,
+    maximum: metric.limit,
+    remainingSlots: Math.max(0, metric.limit - metric.current),
+  };
+};
+
+/**
+ * Concurrency-safe atomic limit check INSIDE prisma.$transaction.
+ * Acquires a MySQL row-level lock on the tenant's Institute row (`FOR UPDATE`)
+ * so concurrent creations/restores/imports cannot race past the active cap.
+ */
+export const assertPlanLimitInTx = async (tx, instituteId, limitType, increment = 1) => {
+  if (!instituteId) return { allowed: true };
+
+  // Lock the tenant's Institute row for the duration of this transaction
+  await tx.$executeRaw`SELECT id FROM institute WHERE id = ${instituteId} FOR UPDATE`;
+
+  const entitlement = await getInstituteEntitlement(instituteId);
+  const limit = entitlement.limits?.[limitType];
+
+  if (limit === null || limit === undefined) {
+    return { allowed: true, isUnlimited: true };
+  }
+
+  const current = await countActiveResource(tx, instituteId, limitType);
+  if (current + increment > limit) {
+    const remainingSlots = Math.max(0, limit - current);
+    throw new PlanLimitError({
+      code: 'PLAN_LIMIT_REACHED',
+      limit: limitType,
+      resource: limitType,
+      current,
+      maximum: limit,
+      remainingSlots,
+      requestedCount: increment,
+      planTier: entitlement.planTier,
+      planName: entitlement.planName,
+      message:
+        increment > 1
+          ? `Your ${entitlement.planName} allows up to ${limit} active ${limitType} (${remainingSlots} slot${remainingSlots === 1 ? '' : 's'} remaining, tried to add ${increment}). Upgrade your plan or archive inactive accounts.`
+          : `Your ${entitlement.planName} supports up to ${limit} active ${limitType}. Upgrade your plan or archive inactive accounts to free a slot.`,
+    });
+  }
+
+  return { allowed: true, current, maximum: limit, remainingSlots: Math.max(0, limit - current) };
 };

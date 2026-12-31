@@ -90,13 +90,16 @@ export const requireFeature = (featureCode) => {
 
       req.entitlement = entitlement;
 
-      // Check if feature is included in immutable snapshot
+      // Check if feature is included in effective plan/trial snapshot
       if (!entitlement.features || !entitlement.features[featureCode]) {
         return res.status(403).json({
           success: false,
           code: 'FEATURE_NOT_INCLUDED',
           feature: featureCode,
-          message: `${featureCode.replace(/_/g, ' ')} is not included in your current subscription plan.`,
+          planTier: entitlement.planTier || 'FREE',
+          planName: entitlement.planName || 'Free Plan (Lifetime)',
+          isTrialActive: Boolean(entitlement.isTrialActive),
+          message: `${featureCode.replace(/_/g, ' ')} is available on Paid plans. Upgrade your plan to unlock it.`,
         });
       }
 
@@ -128,8 +131,13 @@ export const checkLimit = (limitType) => {
           success: false,
           code: limitCheck.code,
           limit: limitCheck.limit,
+          resource: limitCheck.resource || limitCheck.limit,
           current: limitCheck.current,
           maximum: limitCheck.maximum,
+          remainingSlots: limitCheck.remainingSlots ?? 0,
+          requestedCount: limitCheck.requestedCount ?? 1,
+          planTier: limitCheck.planTier || 'FREE',
+          planName: limitCheck.planName || 'Free Plan (Lifetime)',
           message: limitCheck.message,
         });
       }

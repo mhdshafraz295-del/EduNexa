@@ -5,6 +5,7 @@ import fs from 'fs';
 import prisma from '../config/prisma.js';
 import { PUBLIC_LOGO_DIR, PROTECTED_SIGNATURE_DIR, PROTECTED_STAMP_DIR } from '../middleware/upload.middleware.js';
 import { recordInstituteReferralOnRegistration, getOrCreateInstituteReferralProfile } from '../services/referral.service.js';
+import { TRIAL_DURATION_DAYS, TRIAL_STARTER_SMS_CREDITS } from '../services/entitlement.service.js';
 
 const safeDeleteFile = (baseDir, filePathOrName) => {
   if (!filePathOrName) return;
@@ -376,6 +377,9 @@ export const createInstitute = async (req, res) => {
         signatureImage: signatureImage || null,
         stampImage: stampImage || null,
         isActive,
+        planTier: 'FREE',
+        trialEndsAt: new Date(Date.now() + TRIAL_DURATION_DAYS * 24 * 60 * 60 * 1000),
+        smsCredits: TRIAL_STARTER_SMS_CREDITS,
       },
     });
 

@@ -1,10 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { apiRequest } from '../../services/api';
-import { Users, Plus, X, UserPlus, AlertCircle, Phone, Mail, Award } from 'lucide-react';
+import { useSubscription } from '../../context/SubscriptionContext';
+import PlanUsageBanner from '../../components/subscription/PlanUsageBanner';
+import { Users, Plus, X, UserPlus, AlertCircle, Archive, RotateCcw } from 'lucide-react';
 
 export default function TeachersPage() {
+  const { refreshSubscription } = useSubscription();
   const [teachers, setTeachers] = useState([]);
+  const [statusTab, setStatusTab] = useState('active'); // 'active' | 'archived'
   const [loading, setLoading] = useState(true);
+  const [actionId, setActionId] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   const [formData, setFormData] = useState({
@@ -19,10 +24,10 @@ export default function TeachersPage() {
   const [formLoading, setFormLoading] = useState(false);
   const [formError, setFormError] = useState('');
 
-  const fetchTeachers = async () => {
+  const fetchTeachers = async (tab = statusTab) => {
     try {
       setLoading(true);
-      const res = await apiRequest('/teachers');
+      const res = await apiRequest(`/teachers?status=${tab}`);
       if (res.success) setTeachers(res.data);
     } catch (err) {
       console.error(err);
@@ -32,8 +37,41 @@ export default function TeachersPage() {
   };
 
   useEffect(() => {
-    fetchTeachers();
-  }, []);
+    fetchTeachers(statusTab);
+  }, [statusTab]);
+
+  const handleArchive = async (teacher) => {
+    if (!window.confirm(`Archive ${teacher.name}? Their classes & records stay preserved, and an active teacher slot will be freed.`)) return;
+    try {
+      setActionId(teacher.id);
+      const res = await apiRequest(`/teachers/${teacher.id}/archive`, { method: 'PATCH' });
+      if (res.success) {
+        fetchTeachers(statusTab);
+        refreshSubscription();
+      }
+    } catch (err) {
+      alert(err.message || 'Failed to archive teacher.');
+    } finally {
+      setActionId(null);
+    }
+  };
+
+  const handleRestore = async (teacher) => {
+    try {
+      setActionId(teacher.id);
+      const res = await apiRequest(`/teachers/${teacher.id}/restore`, { method: 'PATCH' });
+      if (res.success) {
+        fetchTeachers(statusTab);
+        refreshSubscription();
+      }
+    } catch (err) {
+      if (err.code !== 'PLAN_LIMIT_REACHED') {
+        alert(err.message || 'Failed to restore teacher.');
+      }
+    } finally {
+      setActionId(null);
+    }
+  };
 
   const handleCreate = async (e) => {
     e.preventDefault();
@@ -60,7 +98,8 @@ export default function TeachersPage() {
           phone: '',
           employeeId: '',
         });
-        fetchTeachers();
+        fetchTeachers(statusTab);
+        refreshSubscription();
       }
     } catch (err) {
       setFormError(err.message || 'Failed to add teacher.');
@@ -82,6 +121,29 @@ export default function TeachersPage() {
         >
           <Plus className="w-4 h-4 text-[#FFD978]" />
           <span>Add Faculty Member</span>
+        </button>
+      </div>
+
+      <PlanUsageBanner resource="teachers" />
+
+      <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl w-fit">
+        <button
+          type="button"
+          onClick={() => setStatusTab('active')}
+          className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+            statusTab === 'active' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-900'
+          }`}
+        >
+          Active Faculty
+        </button>
+        <button
+          type="button"
+          onClick={() => setStatusTab('archived')}
+          className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+            statusTab === 'archived' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-900'
+          }`}
+        >
+          Archived
         </button>
       </div>
 
@@ -116,9 +178,41 @@ export default function TeachersPage() {
                   </div>
                 </div>
 
-                <span className="text-xs font-semibold px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 self-start sm:self-auto shrink-0">
-                  Active Faculty
-                </span>
+                <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
+                  {t.user?.isActive !== false ? (
+                    <>
+                      <span className="text-xs font-semibold px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        Active Faculty
+                      </span>
+                      <button
+                        type="button"
+                        disabled={actionId === t.id}
+                        onClick={() => handleArchive(t)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-600 hover:text-amber-700 hover:bg-amber-50 border border-slate-200 transition-colors disabled:opacity-50"
+                        title="Archive teacher (frees active slot, keeps history)"
+                      >
+                        <Archive className="w-3.5 h-3.5" />
+                        <span>Archive</span>
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-xs font-semibold px-3 py-1 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+                        Archived
+                      </span>
+                      <button
+                        type="button"
+                        disabled={actionId === t.id}
+                        onClick={() => handleRestore(t)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-emerald-700 hover:bg-emerald-50 border border-emerald-200 transition-colors disabled:opacity-50"
+                        title="Restore teacher to active faculty"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Restore</span>
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
             ))}
           </div>

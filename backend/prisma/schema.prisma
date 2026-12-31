@@ -92,6 +92,17 @@ enum PaymentStatus {
   REJECTED
 }
 
+enum PlanTier {
+  FREE
+  PAID
+}
+
+enum UpgradeRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 enum ConversationType {
   DIRECT
   GROUP
@@ -235,9 +246,12 @@ model SubscriptionPlan {
   isPopular      Boolean       @default(false)
   displayOrder   Int           @default(0)
   showOnLandingPage Boolean       @default(false)
+  tier           PlanTier      @default(PAID)
+  isLifetime     Boolean       @default(false)
 
   // Configurable usage limits (null represents unlimited)
   studentLimit   Int?
+  parentLimit    Int?
   teacherLimit   Int?
   adminLimit     Int?
   classLimit     Int?
@@ -250,6 +264,7 @@ model SubscriptionPlan {
 
   features       PlanFeature[]
   subscriptions  InstituteSubscription[]
+  upgradeRequests UpgradeRequest[]
 
   @@map("subscriptionplan")
 }
@@ -351,6 +366,29 @@ model SubscriptionPayment {
   @@map("subscriptionpayment")
 }
 
+model UpgradeRequest {
+  id            Int                  @id @default(autoincrement())
+  instituteId   Int
+  institute     Institute            @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+  requestedById Int
+  requestedBy   User                 @relation("UpgradeRequester", fields: [requestedById], references: [id], onDelete: Cascade)
+  targetPlanId  Int?
+  targetPlan    SubscriptionPlan?    @relation(fields: [targetPlanId], references: [id], onDelete: SetNull)
+  currentTier   PlanTier             @default(FREE)
+  note          String?              @db.Text
+  status        UpgradeRequestStatus @default(PENDING)
+  reviewedById  Int?
+  reviewedBy    User?                @relation("UpgradeReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt    DateTime?
+  reviewNotes   String?
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+
+  @@index([instituteId, status])
+  @@index([status])
+  @@map("upgraderequest")
+}
+
 model Institute {
   id                  Int                  @id @default(autoincrement())
   name                String
@@ -365,6 +403,9 @@ model Institute {
   signatureImage      String?
   stampImage          String?
   isActive            Boolean              @default(true)
+  planTier            PlanTier             @default(FREE)
+  trialEndsAt         DateTime?
+  smsCredits          Int                  @default(0)
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
 
@@ -399,6 +440,7 @@ model Institute {
   settings            Setting[]
   subscriptions       InstituteSubscription[]
   subscriptionPayments SubscriptionPayment[]
+  upgradeRequests     UpgradeRequest[]
   academicYears       AcademicYear[]
   academicLevels      AcademicLevel[]
   classSubjects       ClassSubject[]
@@ -462,6 +504,8 @@ model User {
   parent        Parent?
   verifiedTransactions Transaction[] @relation("VerifiedByUser")
   reviewedPayments SubscriptionPayment[] @relation("PaymentReviewer")
+  upgradeRequestsSent     UpgradeRequest[] @relation("UpgradeRequester")
+  upgradeRequestsReviewed UpgradeRequest[] @relation("UpgradeReviewer")
   createdConversations Conversation[] @relation("ConversationCreator")
   conversationParticipants ConversationParticipant[] @relation("UserConversations")
   sentMessages  Message[]      @relation("SentMessages")
@@ -524,6 +568,7 @@ model Teacher {
   designation   String?
   joiningDate   DateTime?
   address       String?
+  archivedAt    DateTime?
   createdAt     DateTime     @default(now())
   updatedAt     DateTime?    @updatedAt
 
@@ -862,6 +907,7 @@ model Parent {
   phone         String?
   occupation    String?
   address       String?
+  archivedAt    DateTime?
   createdAt     DateTime        @default(now())
   updatedAt     DateTime?       @updatedAt
 

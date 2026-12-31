@@ -69,8 +69,14 @@ export async function apiRequest(endpoint, options = {}) {
       error.status = 403;
       throw error;
     }
+    if (response.status === 403 && (data.code === 'PLAN_LIMIT_REACHED' || data.code === 'FEATURE_NOT_INCLUDED')) {
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('edunexa:plan-limit', { detail: data }));
+      }
+    }
     const error = new Error(data.message || 'API request failed');
     error.status = response.status;
+    error.code = data.code || null;
     error.data = data;
     throw error;
   }

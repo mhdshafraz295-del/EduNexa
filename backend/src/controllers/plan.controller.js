@@ -12,9 +12,12 @@ const basePlanFields = {
   isActive: z.boolean().default(true),
   isPopular: z.boolean().default(false),
   displayOrder: z.preprocess((val) => (val !== undefined && val !== null ? parseInt(val, 10) : 0), z.number().int()).default(0),
+  tier: z.enum(['FREE', 'PAID']).default('PAID'),
+  isLifetime: z.boolean().default(false),
 
   // Configurable usage limits (null = unlimited)
   studentLimit: z.preprocess((val) => (val === '' || val === null || val === undefined ? null : parseInt(val, 10)), z.number().int().min(0, 'Student limit cannot be negative').nullable()),
+  parentLimit: z.preprocess((val) => (val === '' || val === null || val === undefined ? null : parseInt(val, 10)), z.number().int().min(0, 'Parent limit cannot be negative').nullable()),
   teacherLimit: z.preprocess((val) => (val === '' || val === null || val === undefined ? null : parseInt(val, 10)), z.number().int().min(0, 'Teacher limit cannot be negative').nullable()),
   adminLimit: z.preprocess((val) => (val === '' || val === null || val === undefined ? null : parseInt(val, 10)), z.number().int().min(0, 'Admin limit cannot be negative').nullable()),
   classLimit: z.preprocess((val) => (val === '' || val === null || val === undefined ? null : parseInt(val, 10)), z.number().int().min(0, 'Class limit cannot be negative').nullable()),
@@ -44,8 +47,11 @@ const updatePlanSchema = z.object({
   isPopular: z.boolean().optional(),
   displayOrder: z.preprocess((val) => (val !== undefined && val !== null ? parseInt(val, 10) : undefined), z.number().int().optional()),
   showOnLandingPage: z.boolean().optional(),
+  tier: z.enum(['FREE', 'PAID']).optional(),
+  isLifetime: z.boolean().optional(),
 
   studentLimit: z.preprocess((val) => (val === '' || val === null ? null : (val !== undefined ? parseInt(val, 10) : undefined)), z.number().int().min(0, 'Student limit cannot be negative').nullable().optional()),
+  parentLimit: z.preprocess((val) => (val === '' || val === null ? null : (val !== undefined ? parseInt(val, 10) : undefined)), z.number().int().min(0, 'Parent limit cannot be negative').nullable().optional()),
   teacherLimit: z.preprocess((val) => (val === '' || val === null ? null : (val !== undefined ? parseInt(val, 10) : undefined)), z.number().int().min(0, 'Teacher limit cannot be negative').nullable().optional()),
   adminLimit: z.preprocess((val) => (val === '' || val === null ? null : (val !== undefined ? parseInt(val, 10) : undefined)), z.number().int().min(0, 'Admin limit cannot be negative').nullable().optional()),
   classLimit: z.preprocess((val) => (val === '' || val === null ? null : (val !== undefined ? parseInt(val, 10) : undefined)), z.number().int().min(0, 'Class limit cannot be negative').nullable().optional()),

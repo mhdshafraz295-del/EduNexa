@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { authenticate } from '../middleware/auth.middleware.js';
 import { tenantMiddleware } from '../middleware/tenant.middleware.js';
+import { requireFeature } from '../middleware/subscription.middleware.js';
 import {
   uploadGroupMedia,
   uploadStoryMedia,
@@ -46,7 +47,7 @@ import {
 
 // 1. /api/groups
 export const groupRouter = Router();
-groupRouter.use(authenticate, tenantMiddleware);
+groupRouter.use(authenticate, tenantMiddleware, requireFeature('COMMUNITY'));
 groupRouter.get('/', listGroups);
 groupRouter.post('/', createGroup);
 groupRouter.patch('/:id', updateGroup);
@@ -69,7 +70,7 @@ groupRouter.patch('/:id/pin', togglePinGroupMessage);
 
 // 2. /api/stories
 export const storyRouter = Router();
-storyRouter.use(authenticate, tenantMiddleware);
+storyRouter.use(authenticate, tenantMiddleware, requireFeature('COMMUNITY'));
 storyRouter.get('/', listStories);
 storyRouter.post('/', uploadStoryMedia.single('media'), createStory);
 storyRouter.post('/:id/view', viewStory);
@@ -83,11 +84,11 @@ communityRouter.use(authenticate, tenantMiddleware);
 communityRouter.get('/approvals', listPendingApprovals);
 communityRouter.patch('/approvals/messages/:id', reviewGroupMessage);
 communityRouter.patch('/approvals/stories/:id', reviewStory);
-communityRouter.get('/daily-challenge', getDailyChallenge);
-communityRouter.post('/daily-challenge', createDailyChallengeQuestion);
-communityRouter.post('/daily-challenge/bulk', bulkCreateDailyChallengeQuestions);
-communityRouter.delete('/daily-challenge/:id', removeDailyChallengeQuestion);
-communityRouter.post('/daily-challenge/:id/attempt', submitDailyChallengeAttempt);
+communityRouter.get('/daily-challenge', requireFeature('COMMUNITY'), getDailyChallenge);
+communityRouter.post('/daily-challenge', requireFeature('COMMUNITY'), createDailyChallengeQuestion);
+communityRouter.post('/daily-challenge/bulk', requireFeature('COMMUNITY'), bulkCreateDailyChallengeQuestions);
+communityRouter.delete('/daily-challenge/:id', requireFeature('COMMUNITY'), removeDailyChallengeQuestion);
+communityRouter.post('/daily-challenge/:id/attempt', requireFeature('COMMUNITY'), submitDailyChallengeAttempt);
 communityRouter.get('/media/:category/:instituteId/:filename', streamCommunityMedia);
 
 // 4. /api/users (Permanent Circular User DP)

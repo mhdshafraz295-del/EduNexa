@@ -5,6 +5,12 @@ import bcrypt from 'bcryptjs';
 import prisma from '../config/prisma.js';
 import { TEMP_RECEIPT_DIR } from '../middleware/upload.middleware.js';
 import { EXPIRED_RECEIPT_MARKER, TEMP_RECEIPT_TTL_MS } from '../services/tempReceiptCleanup.service.js';
+import {
+  assertPlanLimitInTx,
+  checkPlanLimit,
+  isPlanLimitError,
+  sendPlanLimitError,
+} from '../services/entitlement.service.js';
 
 function parseCsvLine(line) {
   const cols = [];
@@ -261,45 +267,53 @@ export const createStudent = async (req, res) => {
 
     const passwordHash = await bcrypt.hash(password || 'Student123!', 10);
 
-    const user = await prisma.user.create({
-      data: {
-        username: normalizedEmail.split('@')[0] + Math.floor(Math.random() * 1000),
-        email: normalizedEmail,
-        passwordHash,
-        role: 'STUDENT',
-        instituteId: req.instituteId,
-        isActive: true,
-      },
-    });
+    const student = await prisma.$transaction(async (tx) => {
+      if (req.user?.role !== 'SUPER_ADMIN') {
+        await assertPlanLimitInTx(tx, req.instituteId, 'students', 1);
+      }
 
-    const student = await prisma.student.create({
-      data: {
-        userId: user.id,
-        instituteId: req.instituteId,
-        name: studentName,
-        firstName: firstName || studentName.split(' ')[0],
-        lastName: lastName || studentName.split(' ').slice(1).join(' ') || '',
-        studentId: admNum,
-        admissionNumber: admNum,
-        rollNo: rollNo || admNum,
-        classId: parsedClassId,
-        phone: phone || null,
-        gender: gender || null,
-        address: address || null,
-        approvalStatus: 'ACTIVE',
-        subjectsConfigured: isSubjectSelectionProvided,
-      },
-    });
-
-    if (isSubjectSelectionProvided && numericSubjectIds.length > 0) {
-      await prisma.studentSubject.createMany({
-        data: numericSubjectIds.map((sid) => ({
+      const user = await tx.user.create({
+        data: {
+          username: normalizedEmail.split('@')[0] + Math.floor(Math.random() * 1000),
+          email: normalizedEmail,
+          passwordHash,
+          role: 'STUDENT',
           instituteId: req.instituteId,
-          studentId: student.id,
-          subjectId: sid,
-        })),
+          isActive: true,
+        },
       });
-    }
+
+      const created = await tx.student.create({
+        data: {
+          userId: user.id,
+          instituteId: req.instituteId,
+          name: studentName,
+          firstName: firstName || studentName.split(' ')[0],
+          lastName: lastName || studentName.split(' ').slice(1).join(' ') || '',
+          studentId: admNum,
+          admissionNumber: admNum,
+          rollNo: rollNo || admNum,
+          classId: parsedClassId,
+          phone: phone || null,
+          gender: gender || null,
+          address: address || null,
+          approvalStatus: 'ACTIVE',
+          subjectsConfigured: isSubjectSelectionProvided,
+        },
+      });
+
+      if (isSubjectSelectionProvided && numericSubjectIds.length > 0) {
+        await tx.studentSubject.createMany({
+          data: numericSubjectIds.map((sid) => ({
+            instituteId: req.instituteId,
+            studentId: created.id,
+            subjectId: sid,
+          })),
+        });
+      }
+
+      return created;
+    });
 
     const createdStudent = await prisma.student.findUnique({
       where: { id: student.id },
@@ -316,6 +330,9 @@ export const createStudent = async (req, res) => {
       data: createdStudent,
     });
   } catch (error) {
+    if (isPlanLimitError(error)) {
+      return sendPlanLimitError(res, error);
+    }
     return res.status(500).json({ success: false, message: error.message });
   }
 };
@@ -501,6 +518,10 @@ export const approvePendingStudent = async (req, res) => {
     });
 
     const updated = await prisma.$transaction(async (tx) => {
+      if (req.user?.role !== 'SUPER_ADMIN' && existing.approvalStatus !== 'ACTIVE') {
+        await assertPlanLimitInTx(tx, instituteId, 'students', 1);
+      }
+
       await tx.user.update({
         where: { id: existing.userId },
         data: { isActive: true },
@@ -556,6 +577,9 @@ export const approvePendingStudent = async (req, res) => {
       data: updated,
     });
   } catch (error) {
+    if (isPlanLimitError(error)) {
+      return sendPlanLimitError(res, error);
+    }
     return res.status(500).json({ success: false, message: error.message });
   }
 };
@@ -814,6 +838,10 @@ export const previewStudentImportCsv = async (req, res) => {
     const validatedRows = await validateStudentImportRows(rawRows, instituteId);
     const validCount = validatedRows.filter((r) => r.isValid).length;
     const errorCount = validatedRows.length - validCount;
+    const limitCheck =
+      req.user?.role === 'SUPER_ADMIN'
+        ? { allowed: true, isUnlimited: true }
+        : await checkPlanLimit(instituteId, 'students', Math.max(1, validCount));
 
     return res.status(200).json({
       success: true,
@@ -821,6 +849,7 @@ export const previewStudentImportCsv = async (req, res) => {
         totalRows: validatedRows.length,
         validCount,
         errorCount,
+        limitCheck,
         rows: validatedRows,
       },
     });
@@ -870,6 +899,10 @@ export const confirmStudentImportCsv = async (req, res) => {
     );
 
     const imported = await prisma.$transaction(async (tx) => {
+      if (req.user?.role !== 'SUPER_ADMIN') {
+        await assertPlanLimitInTx(tx, instituteId, 'students', prepared.length);
+      }
+
       const createdStudents = [];
       for (const item of prepared) {
         const user = await tx.user.create({
@@ -927,6 +960,9 @@ export const confirmStudentImportCsv = async (req, res) => {
       },
     });
   } catch (error) {
+    if (isPlanLimitError(error)) {
+      return sendPlanLimitError(res, error);
+    }
     return res.status(500).json({ success: false, message: error.message });
   }
 };
@@ -1136,7 +1172,7 @@ export const restoreStudent = async (req, res) => {
 
     const existing = await prisma.student.findFirst({
       where: { id, instituteId },
-      select: { id: true, name: true, userId: true },
+      select: { id: true, name: true, userId: true, approvalStatus: true },
     });
 
     if (!existing) {
@@ -1147,6 +1183,10 @@ export const restoreStudent = async (req, res) => {
     }
 
     await prisma.$transaction(async (tx) => {
+      if (req.user?.role !== 'SUPER_ADMIN' && existing.approvalStatus !== 'ACTIVE') {
+        await assertPlanLimitInTx(tx, instituteId, 'students', 1);
+      }
+
       await tx.user.update({
         where: { id: existing.userId },
         data: { isActive: true },
@@ -1162,6 +1202,9 @@ export const restoreStudent = async (req, res) => {
       message: `${existing.name || 'Student'} restored to Active Directory.`,
     });
   } catch (error) {
+    if (isPlanLimitError(error)) {
+      return sendPlanLimitError(res, error);
+    }
     return res.status(500).json({ success: false, message: error.message });
   }
 };

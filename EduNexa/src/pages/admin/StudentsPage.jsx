@@ -39,6 +39,7 @@ import {
   MoreVertical,
   AlertTriangle,
 } from 'lucide-react';
+import PlanUsageBanner from '../../components/subscription/PlanUsageBanner';
 
 function getReceiptExpiryInfo(student) {
   if (!student?.registrationReceiptPath) {
@@ -789,6 +790,7 @@ export default function StudentsPage() {
 
   return (
     <div className="space-y-6 w-full max-w-full overflow-x-hidden">
+      <PlanUsageBanner resource="students" />
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>

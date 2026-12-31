@@ -11,6 +11,10 @@ router.use(authenticate, requireSuperAdmin);
 // Cross-tenant subscriptions & payment reviews
 router.get('/', subAdminController.getSubscriptions);
 router.get('/pending', subAdminController.getPendingPayments);
+router.get('/upgrade-requests', subAdminController.getUpgradeRequests);
+router.post('/upgrade-requests/:id/approve', subAdminController.approveUpgradeRequest);
+router.post('/upgrade-requests/:id/reject', subAdminController.rejectUpgradeRequest);
+router.patch('/institutes/:instituteId/plan', subAdminController.setInstitutePlan);
 router.get('/:id', subAdminController.getSubscriptionById);
 router.post('/payments/:id/approve', subAdminController.approvePayment);
 router.post('/payments/:id/reject', subAdminController.rejectPayment);

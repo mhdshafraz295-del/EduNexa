@@ -34,8 +34,11 @@ export default function PlanModal({ isOpen, onClose, onSaved, planToEdit }) {
  isActive: true,
  isPopular: false,
  displayOrder: 0,
+ tier: 'PAID',
+ isLifetime: false,
  // Limits (null means unlimited)
  studentLimit: 500,
+ parentLimit: 500,
  teacherLimit: 30,
  adminLimit: 5,
  classLimit: 30,
@@ -44,6 +47,7 @@ export default function PlanModal({ isOpen, onClose, onSaved, planToEdit }) {
  branchLimit: 1,
  // Unlimited toggles
  unlimitedStudents: false,
+ unlimitedParents: false,
  unlimitedTeachers: false,
  unlimitedAdmins: false,
  unlimitedClasses: false,
@@ -93,7 +97,10 @@ export default function PlanModal({ isOpen, onClose, onSaved, planToEdit }) {
  isActive: planToEdit.isActive !== undefined ? planToEdit.isActive : true,
  isPopular: planToEdit.isPopular || false,
  displayOrder: planToEdit.displayOrder || 0,
+ tier: planToEdit.tier || 'PAID',
+ isLifetime: Boolean(planToEdit.isLifetime),
  studentLimit: planToEdit.studentLimit,
+ parentLimit: planToEdit.parentLimit,
  teacherLimit: planToEdit.teacherLimit,
  adminLimit: planToEdit.adminLimit,
  classLimit: planToEdit.classLimit,
@@ -101,6 +108,7 @@ export default function PlanModal({ isOpen, onClose, onSaved, planToEdit }) {
  storageLimitGb: planToEdit.storageLimitGb,
  branchLimit: planToEdit.branchLimit,
  unlimitedStudents: planToEdit.studentLimit === null,
+ unlimitedParents: planToEdit.parentLimit === null,
  unlimitedTeachers: planToEdit.teacherLimit === null,
  unlimitedAdmins: planToEdit.adminLimit === null,
  unlimitedClasses: planToEdit.classLimit === null,
@@ -189,7 +197,10 @@ export default function PlanModal({ isOpen, onClose, onSaved, planToEdit }) {
  isActive: formData.isActive,
  isPopular: formData.isPopular,
  displayOrder: parseInt(formData.displayOrder, 10) || 0,
+ tier: formData.tier || 'PAID',
+ isLifetime: Boolean(formData.isLifetime),
  studentLimit: formData.unlimitedStudents ? null : parseInt(formData.studentLimit, 10) || 0,
+ parentLimit: formData.unlimitedParents ? null : parseInt(formData.parentLimit, 10) || 0,
  teacherLimit: formData.unlimitedTeachers ? null : parseInt(formData.teacherLimit, 10) || 0,
  adminLimit: formData.unlimitedAdmins ? null : parseInt(formData.adminLimit, 10) || 0,
  classLimit: formData.unlimitedClasses ? null : parseInt(formData.classLimit, 10) || 0,
@@ -458,6 +469,34 @@ export default function PlanModal({ isOpen, onClose, onSaved, planToEdit }) {
  min="1"
  value={formData.studentLimit || ''}
  onChange={(e) => setFormData({ ...formData, studentLimit: e.target.value })}
+ placeholder="e.g. 500"
+ className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-bold focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
+ />
+ )}
+ </div>
+
+ {/* Parents */}
+ <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+ <div className="flex items-center justify-between">
+ <label className="text-xs font-bold text-slate-800">Maximum Linked Parents</label>
+ <label className="flex items-center gap-1.5 text-xs font-semibold cursor-pointer">
+ <input
+ type="checkbox"
+ checked={formData.unlimitedParents}
+ onChange={(e) =>
+ setFormData({ ...formData, unlimitedParents: e.target.checked })
+ }
+ className="rounded text-slate-900 focus:ring-[#FFD978]"
+ />
+ <span>Unlimited</span>
+ </label>
+ </div>
+ {!formData.unlimitedParents && (
+ <input
+ type="number"
+ min="1"
+ value={formData.parentLimit || ''}
+ onChange={(e) => setFormData({ ...formData, parentLimit: e.target.value })}
  placeholder="e.g. 500"
  className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-bold focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
  />

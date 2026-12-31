@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { apiRequest } from '../../services/api';
+import { useSubscription } from '../../context/SubscriptionContext';
+import PlanUsageBanner from '../../components/subscription/PlanUsageBanner';
 import {
   Users,
   Plus,
@@ -19,8 +21,10 @@ import {
 } from 'lucide-react';
 
 export default function ParentsPage() {
+  const { refreshSubscription } = useSubscription();
   const [parents, setParents] = useState([]);
   const [students, setStudents] = useState([]);
+  const [statusTab, setStatusTab] = useState('active'); // 'active' | 'archived'
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
 
@@ -52,10 +56,10 @@ export default function ParentsPage() {
   const [linkLoading, setLinkLoading] = useState(false);
   const [linkError, setLinkError] = useState('');
 
-  const fetchParents = async () => {
+  const fetchParents = async (tab = statusTab) => {
     try {
       setLoading(true);
-      const res = await apiRequest(`/parents?search=${encodeURIComponent(search)}`);
+      const res = await apiRequest(`/parents?status=${tab}&search=${encodeURIComponent(search)}`);
       if (res.success) setParents(res.data || []);
     } catch (err) {
       console.error('Fetch parents error:', err);
@@ -74,9 +78,9 @@ export default function ParentsPage() {
   };
 
   useEffect(() => {
-    fetchParents();
+    fetchParents(statusTab);
     fetchStudents();
-  }, []);
+  }, [statusTab]);
 
   const handleSearch = (e) => {
     e.preventDefault();
@@ -110,7 +114,8 @@ export default function ParentsPage() {
           studentId: '',
           relationship: 'Parent',
         });
-        fetchParents();
+        fetchParents(statusTab);
+        refreshSubscription();
       }
     } catch (err) {
       setFormError(err.message || 'Failed to register parent account.');
@@ -217,6 +222,29 @@ export default function ParentsPage() {
         >
           <UserPlus className="w-4 h-4 text-[#FFD978]" />
           <span>Register Parent</span>
+        </button>
+      </div>
+
+      <PlanUsageBanner resource="parents" />
+
+      <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl w-fit">
+        <button
+          type="button"
+          onClick={() => setStatusTab('active')}
+          className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+            statusTab === 'active' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-900'
+          }`}
+        >
+          Active Parents
+        </button>
+        <button
+          type="button"
+          onClick={() => setStatusTab('archived')}
+          className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+            statusTab === 'archived' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-900'
+          }`}
+        >
+          Archived
         </button>
       </div>
 

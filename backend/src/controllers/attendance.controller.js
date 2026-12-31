@@ -306,11 +306,15 @@ export const getStudentsForMarking = async (req, res) => {
       }
     }
 
-    // 1. Fetch Enrolled Active Students
+    // 1. Fetch Enrolled Active Students (exclude ARCHIVED / deactivated accounts)
     const enrollmentsWhere = {
       instituteId,
       classId: parsedClassId,
       status: 'ACTIVE',
+      student: {
+        approvalStatus: 'ACTIVE',
+        user: { isActive: true },
+      },
     };
     if (parsedYearId) {
       enrollmentsWhere.academicYearId = parsedYearId;

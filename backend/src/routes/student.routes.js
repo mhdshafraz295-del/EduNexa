@@ -48,7 +48,7 @@ router.get('/:id/registration-receipt', requireRoles('ADMIN', 'SUPER_ADMIN'), ge
 router.patch('/:id/approve', requireRoles('ADMIN', 'SUPER_ADMIN'), checkLimit('students'), approvePendingStudent);
 router.patch('/:id/reject', requireRoles('ADMIN', 'SUPER_ADMIN'), rejectPendingStudent);
 router.patch('/:id/archive', requireRoles('ADMIN', 'SUPER_ADMIN'), archiveStudent);
-router.patch('/:id/restore', requireRoles('ADMIN', 'SUPER_ADMIN'), restoreStudent);
+router.patch('/:id/restore', requireRoles('ADMIN', 'SUPER_ADMIN'), checkLimit('students'), restoreStudent);
 router.patch('/:id/reset-password', requireRoles('ADMIN', 'SUPER_ADMIN'), resetStudentPassword);
 router.put('/:id/subjects', requireRoles('ADMIN', 'SUPER_ADMIN'), syncStudentSubjects);
 

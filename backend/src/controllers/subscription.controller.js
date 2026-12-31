@@ -210,6 +210,7 @@ export const selectPlan = async (req, res, next) => {
 
     const limitsSnapshot = {
       students: plan.studentLimit,
+      parents: plan.parentLimit,
       teachers: plan.teacherLimit,
       admins: plan.adminLimit,
       classes: plan.classLimit,
@@ -421,6 +422,104 @@ export const getReceiptFile = async (req, res, next) => {
     }
 
     resource.stream.pipe(res);
+  } catch (error) {
+    next(error);
+  }
+};
+
+// POST /api/subscription/upgrade-request - 1-click upgrade request from Institute Admin (strictly tenant-scoped)
+export const submitUpgradeRequest = async (req, res, next) => {
+  try {
+    const instituteId = req.user.instituteId;
+    if (!instituteId) {
+      return res.status(400).json({ success: false, message: 'No institute context found.' });
+    }
+
+    const targetPlanId = req.body?.targetPlanId ? parseInt(req.body.targetPlanId, 10) : null;
+    const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 1000) : null;
+
+    if (targetPlanId && !isNaN(targetPlanId)) {
+      const plan = await prisma.subscriptionPlan.findFirst({
+        where: { id: targetPlanId, isActive: true },
+        select: { id: true },
+      });
+      if (!plan) {
+        return res.status(404).json({ success: false, message: 'Selected target plan was not found.' });
+      }
+    }
+
+    const existingPending = await prisma.upgradeRequest.findFirst({
+      where: { instituteId, status: 'PENDING' },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (existingPending) {
+      return res.status(409).json({
+        success: false,
+        message: 'An upgrade request is already pending Super Admin review.',
+        data: existingPending,
+      });
+    }
+
+    const institute = await prisma.institute.findUnique({
+      where: { id: instituteId },
+      select: { id: true, name: true, planTier: true },
+    });
+
+    const created = await prisma.$transaction(async (tx) => {
+      const reqRecord = await tx.upgradeRequest.create({
+        data: {
+          instituteId,
+          requestedById: req.user.id,
+          targetPlanId: targetPlanId && !isNaN(targetPlanId) ? targetPlanId : null,
+          currentTier: institute?.planTier || 'FREE',
+          note,
+          status: 'PENDING',
+        },
+        include: {
+          targetPlan: { select: { id: true, name: true, price: true, currency: true } },
+        },
+      });
+
+      await tx.notification.create({
+        data: {
+          instituteId,
+          userId: req.user.id,
+          title: 'New Plan Upgrade Request',
+          message: `${institute?.name || 'An institute'} requested a plan upgrade${reqRecord.targetPlan ? ` to ${reqRecord.targetPlan.name}` : ''}.`,
+        },
+      });
+
+      return reqRecord;
+    });
+
+    res.status(201).json({
+      success: true,
+      message: 'Upgrade request submitted! Our team will review and activate your plan shortly.',
+      data: created,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// GET /api/subscription/upgrade-requests - List current institute's upgrade requests
+export const getMyUpgradeRequests = async (req, res, next) => {
+  try {
+    const instituteId = req.user.instituteId;
+    if (!instituteId) {
+      return res.status(400).json({ success: false, message: 'No institute context found.' });
+    }
+
+    const requests = await prisma.upgradeRequest.findMany({
+      where: { instituteId },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        targetPlan: { select: { id: true, name: true, price: true, currency: true } },
+      },
+    });
+
+    res.json({ success: true, data: requests });
   } catch (error) {
     next(error);
   }

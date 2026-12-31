@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { useAuth } from './AuthContext';
 import { apiRequest } from '../services/api';
+import PlanUpgradeModal from '../components/subscription/PlanUpgradeModal';
 
 const SubscriptionContext = createContext(null);
 
@@ -8,12 +9,23 @@ export function SubscriptionProvider({ children }) {
   const { user } = useAuth();
   const [entitlement, setEntitlement] = useState(null);
   const [usageStats, setUsageStats] = useState(null);
+  const [smsCredits, setSmsCredits] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [upgradeModalPayload, setUpgradeModalPayload] = useState(null);
+
+  const openUpgradeModal = useCallback((payload = {}) => {
+    setUpgradeModalPayload(payload);
+  }, []);
+
+  const closeUpgradeModal = useCallback(() => {
+    setUpgradeModalPayload(null);
+  }, []);
 
   const fetchSubscriptionData = useCallback(async () => {
     if (!user) {
       setEntitlement(null);
       setUsageStats(null);
+      setSmsCredits(0);
       setLoading(false);
       return;
     }
@@ -22,7 +34,12 @@ export function SubscriptionProvider({ children }) {
       setEntitlement({
         isValid: true,
         status: 'ACTIVE',
+        planTier: 'PAID',
         isSuperAdmin: true,
+        isFreePlan: false,
+        isTrialActive: false,
+        isTrialEndingSoon: false,
+        trialDaysRemaining: 0,
         planName: 'Platform Super Admin',
         features: {},
         limits: {},
@@ -30,6 +47,7 @@ export function SubscriptionProvider({ children }) {
         isExpiringSoon: false,
       });
       setUsageStats(null);
+      setSmsCredits(0);
       setLoading(false);
       return;
     }
@@ -41,8 +59,16 @@ export function SubscriptionProvider({ children }) {
         apiRequest('/subscription/usage'),
       ]);
 
-      if (entRes.success) setEntitlement(entRes.data);
-      if (useRes.success) setUsageStats(useRes.data?.usage || null);
+      if (entRes.success) {
+        setEntitlement(entRes.data);
+        setSmsCredits(entRes.data?.smsCredits ?? 0);
+      }
+      if (useRes.success) {
+        setUsageStats(useRes.data?.usage || null);
+        if (typeof useRes.data?.smsCredits === 'number') {
+          setSmsCredits(useRes.data.smsCredits);
+        }
+      }
     } catch (err) {
       console.error('Error fetching subscription entitlement:', err);
     } finally {
@@ -54,7 +80,19 @@ export function SubscriptionProvider({ children }) {
     fetchSubscriptionData();
   }, [fetchSubscriptionData]);
 
-  // Helper: checks whether a feature code exists and is enabled in the current active subscription
+  // Listen for global 403 PLAN_LIMIT_REACHED / FEATURE_NOT_INCLUDED events from apiRequest
+  useEffect(() => {
+    const handlePlanLimitEvent = (event) => {
+      if (!user || user.role === 'SUPER_ADMIN') return;
+      if (event?.detail) {
+        setUpgradeModalPayload(event.detail);
+      }
+    };
+    window.addEventListener('edunexa:plan-limit', handlePlanLimitEvent);
+    return () => window.removeEventListener('edunexa:plan-limit', handlePlanLimitEvent);
+  }, [user]);
+
+  // Helper: checks whether a feature code exists and is enabled in the current effective plan/trial
   const hasFeature = useCallback(
     (featureCode) => {
       if (!user) return false;
@@ -66,12 +104,10 @@ export function SubscriptionProvider({ children }) {
 
       if (!features) return false;
 
-      // Handle Map/Object structure: { TIMETABLE: true }
       if (typeof features === 'object' && !Array.isArray(features)) {
         return Boolean(features[code] || features[featureCode]);
       }
 
-      // Handle Array structure: ["TIMETABLE"] or [{ code: "TIMETABLE" }]
       if (Array.isArray(features)) {
         return features.some((f) => {
           if (typeof f === 'string') return f.toUpperCase() === code;
@@ -85,7 +121,6 @@ export function SubscriptionProvider({ children }) {
     [user, entitlement]
   );
 
-  // Helper: gets snapshot limit value for a resource (e.g. students, teachers, storageGb)
   const getLimit = useCallback(
     (limitKey) => {
       if (!entitlement || !entitlement.limits) return null;
@@ -94,7 +129,6 @@ export function SubscriptionProvider({ children }) {
     [entitlement]
   );
 
-  // Helper: gets real-time usage for a metric
   const getUsage = useCallback(
     (limitKey) => {
       if (!usageStats || !usageStats[limitKey]) return null;
@@ -105,6 +139,7 @@ export function SubscriptionProvider({ children }) {
 
   const isSubscriptionActive = useCallback(() => {
     if (user?.role === 'SUPER_ADMIN') return true;
+    // Lifetime Free Plan & 7-Day Trial always keep entitlement.isValid === true
     return Boolean(entitlement?.isValid);
   }, [user, entitlement]);
 
@@ -115,12 +150,18 @@ export function SubscriptionProvider({ children }) {
 
   const daysRemaining = useCallback(() => {
     if (user?.role === 'SUPER_ADMIN') return 9999;
-    return entitlement?.remainingDays || 0;
+    return entitlement?.remainingDays ?? null;
   }, [user, entitlement]);
 
   const value = {
     entitlement,
     usageStats,
+    smsCredits,
+    planTier: entitlement?.planTier || 'FREE',
+    isFreePlan: Boolean(entitlement?.isFreePlan),
+    isTrialActive: Boolean(entitlement?.isTrialActive),
+    isTrialEndingSoon: Boolean(entitlement?.isTrialEndingSoon),
+    trialDaysRemaining: entitlement?.trialDaysRemaining ?? 0,
     loading,
     hasFeature,
     getLimit,
@@ -128,12 +169,20 @@ export function SubscriptionProvider({ children }) {
     isSubscriptionActive,
     isExpiringSoon,
     daysRemaining,
+    openUpgradeModal,
+    closeUpgradeModal,
     refreshSubscription: fetchSubscriptionData,
   };
 
   return (
     <SubscriptionContext.Provider value={value}>
       {children}
+      <PlanUpgradeModal
+        isOpen={Boolean(upgradeModalPayload)}
+        payload={upgradeModalPayload}
+        onClose={closeUpgradeModal}
+        onRequestSuccess={fetchSubscriptionData}
+      />
     </SubscriptionContext.Provider>
   );
 }
