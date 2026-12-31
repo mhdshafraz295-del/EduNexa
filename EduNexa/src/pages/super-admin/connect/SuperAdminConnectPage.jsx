@@ -32,10 +32,12 @@ export default function SuperAdminConnectPage() {
     pendingBoostRequests: 0,
   });
   const [tab, setTab] = useState('PENDING'); // 'PENDING' | 'APPROVED' | 'REJECTED' | 'STUDENTS' | 'BOOSTS'
+  const [boostFilter, setBoostFilter] = useState('PENDING'); // 'PENDING' | 'APPROVED' | 'REJECTED' | 'ALL'
   const [teachers, setTeachers] = useState([]);
   const [students, setStudents] = useState([]);
   const [boostRequests, setBoostRequests] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState('');
   const [actionId, setActionId] = useState(null);
   const [posterPreview, setPosterPreview] = useState(null);
 
@@ -48,14 +50,15 @@ export default function SuperAdminConnectPage() {
     }
   }, []);
 
-  const fetchTabData = useCallback(async (activeTab = tab) => {
+  const fetchTabData = useCallback(async (activeTab = tab, activeBoostFilter = boostFilter) => {
     try {
       setLoading(true);
+      setErrorMsg('');
       if (activeTab === 'STUDENTS') {
         const res = await apiRequest('/connect/super-admin/students');
         if (res.success) setStudents(res.data || []);
       } else if (activeTab === 'BOOSTS') {
-        const res = await apiRequest('/connect/super-admin/featured-requests?status=ALL');
+        const res = await apiRequest(`/connect/super-admin/featured-requests?status=${activeBoostFilter}`);
         if (res.success) setBoostRequests(res.data || []);
       } else {
         const res = await apiRequest(`/connect/super-admin/teachers?status=${activeTab}`);
@@ -63,10 +66,11 @@ export default function SuperAdminConnectPage() {
       }
     } catch (err) {
       console.error('Failed to load Connect data:', err);
+      setErrorMsg(err.message || 'Failed to load EduNexa Connect records. Please check backend & database sync.');
     } finally {
       setLoading(false);
     }
-  }, [tab]);
+  }, [tab, boostFilter]);
 
   const handleReviewBoost = async (reqItem, nextStatus) => {
     try {
@@ -76,7 +80,7 @@ export default function SuperAdminConnectPage() {
         body: JSON.stringify({ status: nextStatus }),
       });
       if (res.success) {
-        await Promise.all([fetchStats(), fetchTabData('BOOSTS')]);
+        await Promise.all([fetchStats(), fetchTabData('BOOSTS', boostFilter)]);
       }
     } catch (err) {
       alert(err.message || 'Failed to review boost request.');
@@ -90,8 +94,8 @@ export default function SuperAdminConnectPage() {
   }, [fetchStats]);
 
   useEffect(() => {
-    fetchTabData(tab);
-  }, [tab, fetchTabData]);
+    fetchTabData(tab, boostFilter);
+  }, [tab, boostFilter, fetchTabData]);
 
   const handleUpdateStatus = async (teacher, nextStatus) => {
     try {
@@ -231,8 +235,43 @@ export default function SuperAdminConnectPage() {
         ))}
       </div>
 
+      {/* Visible API Error Banner */}
+      {errorMsg && (
+        <div className="rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 text-xs font-bold text-rose-800 flex items-center justify-between gap-3">
+          <span>{errorMsg}</span>
+          <button
+            type="button"
+            onClick={() => fetchTabData(tab, boostFilter)}
+            className="px-2.5 py-1 rounded-lg bg-white border border-rose-200 text-rose-700 hover:bg-rose-100 shrink-0"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       {/* Table / Queue Container */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+        {tab === 'BOOSTS' && (
+          <div className="px-5 py-3 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between gap-2 flex-wrap">
+            <span className="text-xs font-bold text-slate-600">Filter Boost Requests:</span>
+            <div className="flex items-center gap-1.5">
+              {['PENDING', 'APPROVED', 'REJECTED', 'ALL'].map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setBoostFilter(st)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
+                    boostFilter === st
+                      ? 'bg-slate-900 text-white border-slate-900'
+                      : 'bg-white text-slate-600 border-slate-200 hover:text-slate-900'
+                  }`}
+                >
+                  {st}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {loading ? (
           <div className="py-14 flex justify-center">
             <div className="w-7 h-7 border-4 border-slate-900 border-t-[#FFD978] rounded-full animate-spin" />

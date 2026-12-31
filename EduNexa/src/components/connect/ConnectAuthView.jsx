@@ -51,18 +51,31 @@ export default function ConnectAuthView({
   const [tIsOnline, setTIsOnline] = useState(true);
   const [tIsPhysical, setTIsPhysical] = useState(true);
 
-  const readFileAsDataUrl = (file, setter) => {
+  const readFileAsDataUrl = (file, setter, maxDim = 900) => {
     if (!file || !file.type.startsWith('image/')) return;
-    if (file.size > 2.5 * 1024 * 1024) {
-      setError('Image must be smaller than 2.5 MB.');
-      return;
-    }
     const reader = new FileReader();
     reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setter(reader.result);
+      const img = new Image();
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          if (width >= height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+        setter(canvas.toDataURL('image/jpeg', 0.8));
         setError('');
-      }
+      };
+      img.onerror = () => setError('Invalid image file.');
+      img.src = reader.result;
     };
     reader.readAsDataURL(file);
   };

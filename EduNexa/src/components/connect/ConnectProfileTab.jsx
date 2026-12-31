@@ -16,6 +16,37 @@ import {
 
 const MEDIUM_OPTIONS = ['Tamil', 'Sinhala', 'English'];
 
+function compressImageFile(file, maxDim = 400, quality = 0.8) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Failed to read image file.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Invalid image file.'));
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          if (width >= height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export default function ConnectProfileTab({
   currentUser,
   ownPosts,
@@ -39,6 +70,7 @@ export default function ConnectProfileTab({
   const [bio, setBio] = useState(currentUser?.bio || '');
   const [saving, setSaving] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
+  const [dpStatus, setDpStatus] = useState(''); // '' | 'Saving...' | 'DP updated' | error msg
 
   // Featured Boost state (Approved Teachers)
   const [boostInfo, setBoostInfo] = useState(null);
@@ -134,31 +166,35 @@ export default function ConnectProfileTab({
 
   const isTeacher = currentUser.role === 'TEACHER';
 
-  const handlePhotoChange = (e) => {
+  const handlePhotoChange = async (e) => {
     const file = e.target.files?.[0];
     if (!file || !file.type.startsWith('image/')) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') setAvatarUrl(reader.result);
-    };
-    reader.readAsDataURL(file);
+    try {
+      setDpStatus('Saving...');
+      const compressedBase64 = await compressImageFile(file, 400, 0.8);
+      setAvatarUrl(compressedBase64);
+      await onSaveProfile?.({ avatarUrl: compressedBase64 });
+      setDpStatus('DP updated');
+      setTimeout(() => setDpStatus(''), 2500);
+    } catch (err) {
+      setDpStatus(err.message || 'Failed to save DP.');
+    } finally {
+      e.target.value = '';
+    }
   };
 
-  const handleSlipChange = (e) => {
+  const handleSlipChange = async (e) => {
     const file = e.target.files?.[0];
     if (!file || !file.type.startsWith('image/')) return;
-    if (file.size > 2.5 * 1024 * 1024) {
-      setBoostFeedback('Slip image must be under 2.5 MB.');
-      return;
+    try {
+      const compressed = await compressImageFile(file, 1000, 0.8);
+      setSlipUrl(compressed);
+      setBoostFeedback('');
+    } catch (err) {
+      setBoostFeedback(err.message || 'Invalid slip image.');
+    } finally {
+      e.target.value = '';
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setSlipUrl(reader.result);
-        setBoostFeedback('');
-      }
-    };
-    reader.readAsDataURL(file);
   };
 
   const handleSubmitBoost = async (e) => {
@@ -199,7 +235,7 @@ export default function ConnectProfileTab({
       setSaving(true);
       await onSaveProfile?.({
         name: name.trim(),
-        avatarUrl,
+        ...(avatarUrl && !avatarUrl.startsWith('blob:') ? { avatarUrl } : {}),
         district,
         medium,
         phone: phone.trim(),
@@ -268,6 +304,9 @@ export default function ConnectProfileTab({
             <p className="text-xs text-[#64748B] truncate mt-0.5">
               {currentUser.district} • {currentUser.medium} Medium
             </p>
+            {dpStatus && (
+              <p className="text-[11px] font-semibold text-[#0F172A] mt-0.5">{dpStatus}</p>
+            )}
           </div>
         </div>
 

@@ -270,7 +270,12 @@ export const updateConnectProfile = async (req, res) => {
     if (phone !== undefined) data.phone = String(phone || '').trim() || null;
     if (district !== undefined) data.district = String(district || 'Colombo').trim();
     if (medium !== undefined) data.medium = String(medium || 'English').trim();
-    if (avatarUrl !== undefined) data.avatarUrl = avatarUrl ? String(avatarUrl) : null;
+    // Only update avatarUrl when explicitly removed (null) or given a valid non-empty string (never wipe on '')
+    if (avatarUrl === null) {
+      data.avatarUrl = null;
+    } else if (typeof avatarUrl === 'string' && avatarUrl.trim().length > 0 && !avatarUrl.startsWith('blob:')) {
+      data.avatarUrl = avatarUrl.trim();
+    }
 
     if (user.role === 'TEACHER') {
       if (subjects !== undefined) data.subjects = String(subjects || '').trim() || null;
@@ -283,7 +288,11 @@ export const updateConnectProfile = async (req, res) => {
       if (typeof isOnline === 'boolean') data.isOnline = isOnline;
       if (typeof isPhysical === 'boolean') data.isPhysical = isPhysical;
       if (availabilityStatus !== undefined) data.availabilityStatus = String(availabilityStatus);
-      if (posterUrl !== undefined) data.posterUrl = posterUrl ? String(posterUrl) : null;
+      if (posterUrl === null) {
+        data.posterUrl = null;
+      } else if (typeof posterUrl === 'string' && posterUrl.trim().length > 0 && !posterUrl.startsWith('blob:')) {
+        data.posterUrl = posterUrl.trim();
+      }
     }
 
     const updated = await prisma.connectUser.update({
