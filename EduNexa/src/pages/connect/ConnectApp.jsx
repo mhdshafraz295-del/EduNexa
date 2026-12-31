@@ -57,6 +57,7 @@ export default function ConnectApp() {
 
   // Live API Data
   const [feedFilter, setFeedFilter] = useState('all'); // 'all' | 'following'
+  const [feedSubject, setFeedSubject] = useState('All');
   const [posts, setPosts] = useState([]);
   const [loadingPosts, setLoadingPosts] = useState(false);
 
@@ -178,14 +179,16 @@ export default function ConnectApp() {
   const fetchPosts = useCallback(async () => {
     try {
       setLoadingPosts(true);
-      const res = await connectRequest(`/posts?filter=${encodeURIComponent(feedFilter)}`);
+      const params = new URLSearchParams({ filter: feedFilter });
+      if (feedSubject && feedSubject !== 'All') params.set('subject', feedSubject);
+      const res = await connectRequest(`/posts?${params.toString()}`);
       if (res.success) setPosts(res.data || []);
     } catch {
       setPosts([]);
     } finally {
       setLoadingPosts(false);
     }
-  }, [feedFilter, currentUser?.id]);
+  }, [feedFilter, feedSubject, currentUser?.id]);
 
   // Fetch Approved Teachers (Search)
   const fetchTeachers = useCallback(async () => {
@@ -286,15 +289,21 @@ export default function ConnectApp() {
     fn();
   };
 
-  const handleCreatePost = async (content, subjectTag) => {
+  const handleCreatePost = async (content, subjectTag, imageUrl = '') => {
     const res = await connectRequest('/posts', {
       method: 'POST',
-      body: JSON.stringify({ content, subjectTag }),
+      body: JSON.stringify({ content, subjectTag, imageUrl: imageUrl || null }),
     });
     if (res.success && res.data) {
       setPosts((prev) => [res.data, ...prev]);
       fetchMe();
     }
+  };
+
+  const handlePostCommentsCountChange = (postId, commentsCount) => {
+    setPosts((prev) =>
+      prev.map((p) => (p.id === postId ? { ...p, commentsCount } : p))
+    );
   };
 
   const handleDeletePost = async (postId) => {
@@ -504,12 +513,15 @@ export default function ConnectApp() {
               currentUser={currentUser}
               feedFilter={feedFilter}
               onChangeFeedFilter={setFeedFilter}
+              feedSubject={feedSubject}
+              onChangeFeedSubject={setFeedSubject}
               posts={posts}
               loading={loadingPosts}
               onCreatePost={handleCreatePost}
               onDeletePost={handleDeletePost}
               onToggleLike={handleToggleLike}
               onToggleFollow={handleToggleFollow}
+              onPostCommentsCountChange={handlePostCommentsCountChange}
               onOpenAuth={setAuthModalMode}
             />
           )}

@@ -20,6 +20,9 @@ import {
   createPost,
   deletePost,
   togglePostLike,
+  listPostComments,
+  createPostComment,
+  deletePostComment,
   listBookings,
   createBooking,
   updateBooking,
@@ -53,11 +56,14 @@ router.patch('/admin/teachers/:id/status', requireConnectAdminKey, updateTeacher
 router.get('/teachers', connectAuthOptional, listApprovedTeachers);
 router.post('/teachers/:id/follow', connectAuthRequired, toggleFollowTeacher);
 
-// Posts & Likes
+// Posts, Likes & Comments
 router.get('/posts', connectAuthOptional, listPosts);
 router.post('/posts', connectAuthRequired, createPost);
 router.delete('/posts/:id', connectAuthRequired, deletePost);
 router.post('/posts/:id/like', connectAuthRequired, togglePostLike);
+router.get('/posts/:id/comments', connectAuthOptional, listPostComments);
+router.post('/posts/:id/comments', connectAuthRequired, createPostComment);
+router.delete('/comments/:commentId', connectAuthRequired, deletePostComment);
 
 // Bookings
 router.get('/bookings', connectAuthRequired, listBookings);

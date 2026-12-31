@@ -2952,8 +2952,9 @@ model ConnectUser {
 
   followers        ConnectFollow[]   @relation("ConnectFollowing")
   following        ConnectFollow[]   @relation("ConnectFollowers")
-  posts            ConnectPost[]     @relation("ConnectPostAuthor")
-  postLikes        ConnectPostLike[] @relation("ConnectPostLiker")
+  posts            ConnectPost[]            @relation("ConnectPostAuthor")
+  postLikes        ConnectPostLike[]        @relation("ConnectPostLiker")
+  postComments     ConnectPostComment[]     @relation("ConnectPostCommentAuthor")
   studentBookings  ConnectBooking[]  @relation("ConnectStudentBookings")
   teacherBookings  ConnectBooking[]  @relation("ConnectTeacherBookings")
   sentMessages     ConnectMessage[]         @relation("ConnectSentMessages")
@@ -2980,17 +2981,33 @@ model ConnectFollow {
 }
 
 model ConnectPost {
-  id         Int               @id @default(autoincrement())
+  id         Int                  @id @default(autoincrement())
   authorId   Int
-  author     ConnectUser       @relation("ConnectPostAuthor", fields: [authorId], references: [id], onDelete: Cascade)
-  content    String            @db.Text
+  author     ConnectUser          @relation("ConnectPostAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  content    String               @db.Text
+  imageUrl   String?              @db.LongText
   subjectTag String?
-  createdAt  DateTime          @default(now())
+  createdAt  DateTime             @default(now())
 
   likes      ConnectPostLike[]
+  comments   ConnectPostComment[]
 
   @@index([authorId, createdAt])
   @@map("connect_post")
+}
+
+model ConnectPostComment {
+  id        Int         @id @default(autoincrement())
+  postId    Int
+  post      ConnectPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  authorId  Int
+  author    ConnectUser @relation("ConnectPostCommentAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  content   String      @db.Text
+  createdAt DateTime    @default(now())
+
+  @@index([postId, createdAt])
+  @@index([authorId])
+  @@map("connect_post_comment")
 }
 
 model ConnectPostLike {

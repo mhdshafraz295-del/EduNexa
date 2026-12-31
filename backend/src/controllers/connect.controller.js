@@ -488,6 +488,7 @@ export const toggleFollowTeacher = async (req, res) => {
 export const listPosts = async (req, res) => {
   try {
     const filter = String(req.query.filter || 'all').toLowerCase();
+    const subjectFilter = String(req.query.subject || '').trim();
     const authorIdParam = req.query.authorId ? parseInt(req.query.authorId, 10) : null;
 
     let followingSet = new Set();
@@ -512,6 +513,13 @@ export const listPosts = async (req, res) => {
       where.authorId = { in: Array.from(followingSet) };
     }
 
+    if (subjectFilter && subjectFilter.toLowerCase() !== 'all') {
+      where.OR = [
+        { subjectTag: { contains: subjectFilter } },
+        { author: { subjects: { contains: subjectFilter } } },
+      ];
+    }
+
     const posts = await prisma.connectPost.findMany({
       where,
       orderBy: { createdAt: 'desc' },
@@ -529,7 +537,7 @@ export const listPosts = async (req, res) => {
             status: true,
           },
         },
-        _count: { select: { likes: true } },
+        _count: { select: { likes: true, comments: true } },
       },
     });
 
@@ -548,9 +556,11 @@ export const listPosts = async (req, res) => {
     const data = posts.map((p) => ({
       id: p.id,
       content: p.content,
+      imageUrl: p.imageUrl || '',
       subjectTag: p.subjectTag || '',
       createdAt: p.createdAt,
       likesCount: p._count.likes,
+      commentsCount: p._count.comments,
       isLiked: likedPostIds.has(p.id),
       isFollowingAuthor: followingSet.has(p.authorId),
       isOwnPost: Boolean(req.connectUser && req.connectUser.id === p.authorId),
@@ -575,6 +585,7 @@ export const createPost = async (req, res) => {
 
     const content = String(req.body?.content || '').trim();
     const subjectTag = String(req.body?.subjectTag || user.subjects || '').trim().slice(0, 80);
+    const imageUrl = req.body?.imageUrl ? String(req.body.imageUrl).trim() : '';
 
     if (!content) {
       return res.status(400).json({ success: false, message: 'Post content is required.' });
@@ -584,6 +595,7 @@ export const createPost = async (req, res) => {
       data: {
         authorId: user.id,
         content: content.slice(0, 2000),
+        imageUrl: imageUrl || null,
         subjectTag: subjectTag || null,
       },
       include: {
@@ -607,9 +619,11 @@ export const createPost = async (req, res) => {
       data: {
         id: post.id,
         content: post.content,
+        imageUrl: post.imageUrl || '',
         subjectTag: post.subjectTag || '',
         createdAt: post.createdAt,
         likesCount: 0,
+        commentsCount: 0,
         isLiked: false,
         isFollowingAuthor: false,
         isOwnPost: true,
@@ -671,6 +685,134 @@ export const togglePostLike = async (req, res) => {
 
     const likesCount = await prisma.connectPostLike.count({ where: { postId } });
     return res.json({ success: true, data: { postId, isLiked, likesCount } });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const listPostComments = async (req, res) => {
+  try {
+    const postId = parseInt(req.params.id, 10);
+    if (isNaN(postId)) {
+      return res.status(400).json({ success: false, message: 'Invalid post ID.' });
+    }
+
+    const comments = await prisma.connectPostComment.findMany({
+      where: { postId },
+      orderBy: { createdAt: 'asc' },
+      take: 100,
+      include: {
+        author: {
+          select: {
+            id: true,
+            name: true,
+            avatarUrl: true,
+            role: true,
+            status: true,
+          },
+        },
+      },
+    });
+
+    return res.json({
+      success: true,
+      data: comments.map((c) => ({
+        id: c.id,
+        postId: c.postId,
+        content: c.content,
+        createdAt: c.createdAt,
+        isOwnComment: Boolean(req.connectUser && req.connectUser.id === c.authorId),
+        author: c.author,
+      })),
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const createPostComment = async (req, res) => {
+  try {
+    const user = req.connectUser;
+    if (user.role === 'TEACHER' && user.status !== 'APPROVED') {
+      return res.status(403).json({
+        success: false,
+        message: 'Only students and approved teachers can reply to posts.',
+      });
+    }
+
+    const postId = parseInt(req.params.id, 10);
+    const content = String(req.body?.content || '').trim();
+    if (isNaN(postId) || !content) {
+      return res.status(400).json({ success: false, message: 'Valid post ID and reply content are required.' });
+    }
+
+    const post = await prisma.connectPost.findUnique({ where: { id: postId }, select: { id: true } });
+    if (!post) {
+      return res.status(404).json({ success: false, message: 'Post not found.' });
+    }
+
+    const created = await prisma.connectPostComment.create({
+      data: {
+        postId,
+        authorId: user.id,
+        content: content.slice(0, 1000),
+      },
+      include: {
+        author: {
+          select: {
+            id: true,
+            name: true,
+            avatarUrl: true,
+            role: true,
+            status: true,
+          },
+        },
+      },
+    });
+
+    const commentsCount = await prisma.connectPostComment.count({ where: { postId } });
+
+    return res.status(201).json({
+      success: true,
+      data: {
+        comment: {
+          id: created.id,
+          postId: created.postId,
+          content: created.content,
+          createdAt: created.createdAt,
+          isOwnComment: true,
+          author: created.author,
+        },
+        commentsCount,
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const deletePostComment = async (req, res) => {
+  try {
+    const commentId = parseInt(req.params.commentId, 10);
+    if (isNaN(commentId)) {
+      return res.status(400).json({ success: false, message: 'Invalid comment ID.' });
+    }
+
+    const existing = await prisma.connectPostComment.findUnique({ where: { id: commentId } });
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Comment not found.' });
+    }
+    if (existing.authorId !== req.connectUser.id) {
+      return res.status(403).json({ success: false, message: 'You can only delete your own comments.' });
+    }
+
+    await prisma.connectPostComment.delete({ where: { id: commentId } });
+    const commentsCount = await prisma.connectPostComment.count({ where: { postId: existing.postId } });
+
+    return res.json({
+      success: true,
+      data: { postId: existing.postId, commentId, commentsCount },
+    });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
