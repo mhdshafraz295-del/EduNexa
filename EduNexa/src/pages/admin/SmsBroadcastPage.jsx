@@ -19,7 +19,44 @@ import {
   UserPlus,
   Smartphone,
   X,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
+
+const MESSAGE_PRESETS = [
+  {
+    id: 'no-class',
+    label: 'No Class Today',
+    body: 'Hi, there is no class today. We will inform you about the next class soon.',
+  },
+  {
+    id: 'fee-reminder',
+    label: 'Fee Reminder',
+    body: 'Hi, friendly reminder that your monthly class fee is due. Please settle it soon. Thank you!',
+  },
+  {
+    id: 'class-update',
+    label: 'Class Update / Link',
+    body: "Hi, please check your EduNexa portal for today's class link and updates.",
+  },
+  {
+    id: 'custom',
+    label: 'Custom Message',
+    body: '',
+  },
+];
+
+function extractSmsBodyPreview(rawMessage) {
+  let txt = String(rawMessage || '').trim();
+  if (!txt) return '—';
+  // Strip leading GSM-7 header (`INSTITUTE NAME\n---\n`)
+  txt = txt.replace(/^[^\n]+\n---\n/, '');
+  // Strip legacy bracket header (`[INSTITUTE NAME]\n`)
+  txt = txt.replace(/^\[[^\]]+\]\n/, '');
+  // Strip trailing footer (`\n\nSent by ...`)
+  txt = txt.replace(/\n\nSent by [^\n]+$/i, '');
+  return txt.trim() || String(rawMessage || '').trim();
+}
 
 const VARIABLE_CHIPS = [
   { token: '{name}', label: 'Student Name' },
@@ -92,6 +129,8 @@ export default function SmsBroadcastPage() {
   const [messageBody, setMessageBody] = useState('');
   const [selectedTemplateId, setSelectedTemplateId] = useState('');
   const [showSaveTemplate, setShowSaveTemplate] = useState(false);
+  const [showAdvancedVars, setShowAdvancedVars] = useState(false);
+  const [activePresetId, setActivePresetId] = useState('');
   const [newTemplateTitle, setNewTemplateTitle] = useState('');
   const [savingTemplate, setSavingTemplate] = useState(false);
 
@@ -263,17 +302,36 @@ export default function SmsBroadcastPage() {
   const insertVariable = (token) => {
     const el = textareaRef.current;
     if (!el) {
-      setMessageBody((prev) => `${prev}${prev && !prev.endsWith(' ') ? ' ' : ''}${token}`);
+      setMessageBody((prev) => {
+        const needsLead = prev.length > 0 && !/\s$/.test(prev);
+        return `${prev}${needsLead ? ' ' : ''}${token} `;
+      });
       return;
     }
     const start = el.selectionStart ?? messageBody.length;
     const end = el.selectionEnd ?? messageBody.length;
-    const next = messageBody.slice(0, start) + token + messageBody.slice(end);
+    const before = messageBody.slice(0, start);
+    const after = messageBody.slice(end);
+    const needsLead = before.length > 0 && !/\s$/.test(before);
+    const needsTrail = after.length === 0 || !/^\s/.test(after);
+    const inserted = `${needsLead ? ' ' : ''}${token}${needsTrail ? ' ' : ''}`;
+    const next = before + inserted + after;
     setMessageBody(next);
+    setActivePresetId('');
     setTimeout(() => {
       el.focus();
-      el.setSelectionRange(start + token.length, start + token.length);
+      const cursor = before.length + inserted.length;
+      el.setSelectionRange(cursor, cursor);
     }, 0);
+  };
+
+  const handleApplyPreset = (preset) => {
+    setActivePresetId(preset.id);
+    setSelectedTemplateId('');
+    setMessageBody(preset.body);
+    if (preset.id === 'custom') {
+      setTimeout(() => textareaRef.current?.focus(), 0);
+    }
   };
 
   const handleSelectTemplate = (tplId) => {
@@ -901,94 +959,134 @@ export default function SmsBroadcastPage() {
               </div>
             )}
 
+            {/* 4 One-Click Plain Text Presets */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {MESSAGE_PRESETS.map((preset) => {
+                const isActive = activePresetId === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => handleApplyPreset(preset)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                      isActive
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+
             <textarea
               ref={textareaRef}
               rows={5}
               value={messageBody}
-              onChange={(e) => setMessageBody(e.target.value)}
-              placeholder="Hi {name}, classes resume on {date}. Please bring your tutes."
+              onChange={(e) => {
+                setMessageBody(e.target.value);
+                if (activePresetId) setActivePresetId('');
+              }}
+              placeholder="Type your SMS normally like a WhatsApp message..."
               className="w-full px-3.5 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-slate-900 focus:bg-white"
             />
 
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-medium text-slate-500 mr-1">Tap to personalize:</span>
-              {VARIABLE_CHIPS.map((chip) => (
-                <button
-                  key={chip.token}
-                  type="button"
-                  onClick={() => insertVariable(chip.token)}
-                  className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-900 hover:text-white text-[11px] font-semibold text-slate-700 transition-colors cursor-pointer"
-                >
-                  + {chip.label}
-                </button>
-              ))}
-            </div>
+            {/* Collapsible Advanced Personalization Toggle */}
+            <div className="border-t border-slate-100 pt-3">
+              <button
+                type="button"
+                onClick={() => setShowAdvancedVars((v) => !v)}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
+              >
+                {showAdvancedVars ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                Customize with student details (Advanced)
+              </button>
 
-            {(messageBody.includes('{date}') ||
-              messageBody.includes('{nextDate}') ||
-              messageBody.includes('{link}') ||
-              messageBody.includes('{course}') ||
-              messageBody.includes('{password}')) && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200">
-                {messageBody.includes('{date}') && (
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">Date</label>
-                    <input
-                      type="date"
-                      value={varDate}
-                      onChange={(e) => setVarDate(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs"
-                    />
+              {showAdvancedVars && (
+                <div className="mt-3 space-y-3">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] font-medium text-slate-500 mr-1">Tap to personalize:</span>
+                    {VARIABLE_CHIPS.map((chip) => (
+                      <button
+                        key={chip.token}
+                        type="button"
+                        onClick={() => insertVariable(chip.token)}
+                        className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-900 hover:text-white text-[11px] font-semibold text-slate-700 transition-colors cursor-pointer"
+                      >
+                        + {chip.label}
+                      </button>
+                    ))}
                   </div>
-                )}
-                {messageBody.includes('{nextDate}') && (
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">Next Date</label>
-                    <input
-                      type="text"
-                      value={varNextDate}
-                      onChange={(e) => setVarNextDate(e.target.value)}
-                      placeholder="e.g. Monday 10 AM"
-                      className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs"
-                    />
-                  </div>
-                )}
-                {messageBody.includes('{course}') && (
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">Course Name</label>
-                    <input
-                      type="text"
-                      value={varCourse}
-                      onChange={(e) => setVarCourse(e.target.value)}
-                      placeholder="e.g. A/L Physics"
-                      className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs"
-                    />
-                  </div>
-                )}
-                {messageBody.includes('{link}') && (
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">Portal Link</label>
-                    <input
-                      type="text"
-                      value={varLink}
-                      onChange={(e) => setVarLink(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs"
-                    />
-                  </div>
-                )}
-                {messageBody.includes('{password}') && (
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">Default Password</label>
-                    <input
-                      type="text"
-                      value={varPassword}
-                      onChange={(e) => setVarPassword(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs"
-                    />
-                  </div>
-                )}
-              </div>
-            )}
+
+                  {(messageBody.includes('{date}') ||
+                    messageBody.includes('{nextDate}') ||
+                    messageBody.includes('{link}') ||
+                    messageBody.includes('{course}') ||
+                    messageBody.includes('{password}')) && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                      {messageBody.includes('{date}') && (
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">Date</label>
+                          <input
+                            type="date"
+                            value={varDate}
+                            onChange={(e) => setVarDate(e.target.value)}
+                            className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs"
+                          />
+                        </div>
+                      )}
+                      {messageBody.includes('{nextDate}') && (
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">Next Date</label>
+                          <input
+                            type="text"
+                            value={varNextDate}
+                            onChange={(e) => setVarNextDate(e.target.value)}
+                            placeholder="e.g. Monday 10 AM"
+                            className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs"
+                          />
+                        </div>
+                      )}
+                      {messageBody.includes('{course}') && (
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">Course Name</label>
+                          <input
+                            type="text"
+                            value={varCourse}
+                            onChange={(e) => setVarCourse(e.target.value)}
+                            placeholder="e.g. A/L Physics"
+                            className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs"
+                          />
+                        </div>
+                      )}
+                      {messageBody.includes('{link}') && (
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">Portal Link</label>
+                          <input
+                            type="text"
+                            value={varLink}
+                            onChange={(e) => setVarLink(e.target.value)}
+                            className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs"
+                          />
+                        </div>
+                      )}
+                      {messageBody.includes('{password}') && (
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">Default Password</label>
+                          <input
+                            type="text"
+                            value={varPassword}
+                            onChange={(e) => setVarPassword(e.target.value)}
+                            className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
@@ -1108,9 +1206,9 @@ export default function SmsBroadcastPage() {
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        <div className="max-h-[420px] overflow-y-auto overflow-x-auto">
           <table className="w-full text-left border-collapse">
-            <thead>
+            <thead className="sticky top-0 z-10 bg-slate-50">
               <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase">
                 <th className="py-2.5 px-4">Recipient</th>
                 <th className="py-2.5 px-4">Type</th>
@@ -1144,8 +1242,10 @@ export default function SmsBroadcastPage() {
                         {log.triggerType}
                       </span>
                     </td>
-                    <td className="py-2.5 px-4 max-w-md">
-                      <div className="text-slate-700 line-clamp-2 whitespace-pre-wrap">{log.message}</div>
+                    <td className="py-2.5 px-4 max-w-md" title={log.message}>
+                      <div className="text-slate-700 line-clamp-2 whitespace-pre-wrap">
+                        {extractSmsBodyPreview(log.message)}
+                      </div>
                       {log.errorMessage && (
                         <div className="text-[11px] text-red-600 mt-0.5">{log.errorMessage}</div>
                       )}
