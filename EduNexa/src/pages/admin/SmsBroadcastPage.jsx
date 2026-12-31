@@ -96,6 +96,53 @@ function calcSmsMetrics(formattedText) {
   return { len, unicode, singleLimit, segments };
 }
 
+function normalizeSriLankaPhoneClient(raw) {
+  if (!raw) return '';
+  const digits = String(raw).replace(/[^\d]/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('94') && digits.length === 11 && digits[2] === '7') return digits;
+  if (digits.startsWith('0094') && digits.length === 13 && digits[4] === '7') return digits.slice(2);
+  if (digits.startsWith('07') && digits.length === 10) return `94${digits.slice(1)}`;
+  if (digits.startsWith('7') && digits.length === 9) return `94${digits}`;
+  return '';
+}
+
+function parseManualPhoneList(rawText) {
+  const chunks = String(rawText || '').split(/[\n\r,;\t]+/);
+  const tokens = [];
+  for (const chunk of chunks) {
+    const trimmed = chunk.trim();
+    if (!trimmed) continue;
+    // If whole chunk is one formatted number like "+94 77 123 4567" or "(077) 123-4567", keep it together
+    if (normalizeSriLankaPhoneClient(trimmed)) {
+      tokens.push(trimmed);
+    } else {
+      for (const sub of trimmed.split(/\s+/)) {
+        if (sub.trim()) tokens.push(sub.trim());
+      }
+    }
+  }
+
+  const seen = new Set();
+  const validNumbers = [];
+  let duplicateCount = 0;
+  let invalidCount = 0;
+
+  for (const token of tokens) {
+    const normalized = normalizeSriLankaPhoneClient(token);
+    if (!normalized) {
+      invalidCount += 1;
+    } else if (seen.has(normalized)) {
+      duplicateCount += 1;
+    } else {
+      seen.add(normalized);
+      validNumbers.push(normalized);
+    }
+  }
+
+  return { validNumbers, duplicateCount, invalidCount };
+}
+
 // 100% pure GSM-7 ASCII formatting (safe on Dialog, Mobitel, Hutch, Airtel)
 function formatGsmPreview(instituteName, body) {
   const cleanName = String(instituteName || 'EduNexa').trim() || 'EduNexa';
@@ -239,14 +286,12 @@ export default function SmsBroadcastPage() {
     loadLogs(logsPage, logsStatus);
   }, [logsPage, logsStatus, loadLogs]);
 
+  const manualParsed = useMemo(() => parseManualPhoneList(manualPhones), [manualPhones]);
+
   // Live recipient count
   useEffect(() => {
     if (audienceType === 'MANUAL') {
-      const parsed = manualPhones
-        .split(/[\n,;]+/)
-        .map((s) => s.trim())
-        .filter(Boolean);
-      setAudienceCount(parsed.length);
+      setAudienceCount(manualParsed.validNumbers.length);
       return;
     }
 
@@ -269,7 +314,7 @@ export default function SmsBroadcastPage() {
     return () => {
       cancelled = true;
     };
-  }, [audienceType, selectedClassId, selectedSubjectId, manualPhones]);
+  }, [audienceType, selectedClassId, selectedSubjectId, manualParsed.validNumbers.length]);
 
   const instituteName = meta.instituteName || institute?.name || 'EduNexa';
 
@@ -383,13 +428,7 @@ export default function SmsBroadcastPage() {
     setSendingBulk(true);
     setSendResult(null);
     try {
-      const manualList =
-        audienceType === 'MANUAL'
-          ? manualPhones
-              .split(/[\n,;]+/)
-              .map((s) => s.trim())
-              .filter(Boolean)
-          : undefined;
+      const manualList = audienceType === 'MANUAL' ? manualParsed.validNumbers : undefined;
 
       const res = await apiRequest('/sms/bulk', {
         method: 'POST',
@@ -885,13 +924,53 @@ export default function SmsBroadcastPage() {
             )}
 
             {audienceType === 'MANUAL' && (
-              <textarea
-                rows={3}
-                value={manualPhones}
-                onChange={(e) => setManualPhones(e.target.value)}
-                placeholder={'Paste numbers separated by commas or new lines:\n0771234567\n0712345678'}
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono focus:outline-none focus:border-slate-900"
-              />
+              <div className="space-y-2">
+                <textarea
+                  rows={4}
+                  value={manualPhones}
+                  onChange={(e) => setManualPhones(e.target.value)}
+                  placeholder="0771234567, 0712345678 or one per line"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono focus:outline-none focus:border-slate-900 focus:bg-white"
+                />
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
+                        manualParsed.validNumbers.length > 0
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : 'bg-slate-50 text-slate-500 border-slate-200'
+                      }`}
+                    >
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          manualParsed.validNumbers.length > 0 ? 'bg-emerald-500' : 'bg-slate-400'
+                        }`}
+                      />
+                      {manualParsed.validNumbers.length} valid unique{' '}
+                      {manualParsed.validNumbers.length === 1 ? 'number' : 'numbers'} ready
+                    </span>
+                    {manualParsed.duplicateCount > 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-semibold">
+                        {manualParsed.duplicateCount} duplicate{manualParsed.duplicateCount === 1 ? '' : 's'} removed
+                      </span>
+                    )}
+                    {manualParsed.invalidCount > 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-semibold">
+                        {manualParsed.invalidCount} invalid skipped
+                      </span>
+                    )}
+                  </div>
+                  {manualPhones.trim().length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setManualPhones('')}
+                      className="text-[11px] font-semibold text-slate-500 hover:text-rose-600 px-2 py-0.5 rounded-md hover:bg-rose-50 cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+              </div>
             )}
           </div>
 

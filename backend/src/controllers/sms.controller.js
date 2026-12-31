@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import prisma from '../config/prisma.js';
 import {
   formatInstituteSms,
+  normalizeSriLankaPhone,
   renderSmsVariables,
   sendAndLogInstituteSms,
 } from '../services/notify.service.js';
@@ -41,13 +42,35 @@ async function resolveRecipients({ instituteId, audience, courseId, batchId, man
   const mode = String(audience || 'ALL_ACTIVE').toUpperCase();
 
   if (mode === 'MANUAL') {
-    const list = Array.isArray(manualNumbers)
-      ? manualNumbers
-      : String(manualNumbers || '')
-          .split(/[\n,;]+/)
-          .map((s) => s.trim())
-          .filter(Boolean);
-    return list.map((phone) => ({
+    const rawItems = Array.isArray(manualNumbers)
+      ? manualNumbers.flatMap((item) => String(item || '').split(/[\n\r,;\t]+/))
+      : String(manualNumbers || '').split(/[\n\r,;\t]+/);
+
+    // Also split space-separated phone lists while preserving formatted single numbers like "+94 77 123 4567"
+    const expandedTokens = [];
+    for (const chunk of rawItems) {
+      const trimmed = chunk.trim();
+      if (!trimmed) continue;
+      if (normalizeSriLankaPhone(trimmed)) {
+        expandedTokens.push(trimmed);
+      } else {
+        for (const sub of trimmed.split(/\s+/)) {
+          if (sub.trim()) expandedTokens.push(sub.trim());
+        }
+      }
+    }
+
+    const seen = new Set();
+    const validPhones = [];
+    for (const token of expandedTokens) {
+      const normalized = normalizeSriLankaPhone(token);
+      if (normalized && !seen.has(normalized)) {
+        seen.add(normalized);
+        validPhones.push(normalized);
+      }
+    }
+
+    return validPhones.map((phone) => ({
       phone,
       name: 'Student',
       email: '',
