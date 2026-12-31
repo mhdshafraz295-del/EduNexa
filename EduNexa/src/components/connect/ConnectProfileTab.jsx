@@ -97,6 +97,7 @@ export default function ConnectProfileTab({
   const [phone, setPhone] = useState(currentUser?.phone || '');
   const [subjects, setSubjects] = useState(currentUser?.subjects || '');
   const [qualification, setQualification] = useState(currentUser?.qualification || '');
+  const [experience, setExperience] = useState(currentUser?.experience || '');
   const [hourlyRate, setHourlyRate] = useState(currentUser?.hourlyRate ?? '');
   const [bio, setBio] = useState(currentUser?.bio || '');
   const [whatsappGroupUrl, setWhatsappGroupUrl] = useState(currentUser?.whatsappGroupUrl || '');
@@ -118,6 +119,11 @@ export default function ConnectProfileTab({
   const [savedToast, setSavedToast] = useState(false);
   const [dpStatus, setDpStatus] = useState('');
   const [posterUploading, setPosterUploading] = useState(false);
+  const [posters, setPosters] = useState(() =>
+    Array.isArray(currentUser?.posters) ? currentUser.posters : []
+  );
+  const [replacingPosterId, setReplacingPosterId] = useState(null);
+  const [deletingPosterId, setDeletingPosterId] = useState(null);
 
   // Featured Boost state (Approved Teachers)
   const [boostInfo, setBoostInfo] = useState(null);
@@ -153,9 +159,15 @@ export default function ConnectProfileTab({
           if (res.success) setScheduleSlots(res.data || []);
         })
         .catch(() => {});
+      connectRequest('/my-posters')
+        .then((res) => {
+          if (res.success && Array.isArray(res.data)) setPosters(res.data);
+        })
+        .catch(() => {});
     } else {
       setBoostInfo(null);
       setScheduleSlots([]);
+      setPosters([]);
       setSubTab('edit');
     }
   }, [currentUser?.id, currentUser?.role, currentUser?.status]);
@@ -169,6 +181,7 @@ export default function ConnectProfileTab({
       setPhone(currentUser.phone || '');
       setSubjects(currentUser.subjects || '');
       setQualification(currentUser.qualification || '');
+      setExperience(currentUser.experience || '');
       setHourlyRate(currentUser.hourlyRate ?? '');
       setBio(currentUser.bio || '');
       setWhatsappGroupUrl(currentUser.whatsappGroupUrl || '');
@@ -421,6 +434,7 @@ export default function ConnectProfileTab({
         ...(isTeacher
           ? {
               qualification: qualification.trim(),
+              experience: experience.trim().slice(0, 40),
               hourlyRate: hourlyRate === '' ? '' : Number(hourlyRate),
               whatsappGroupUrl: whatsappGroupUrl.trim(),
               studentAppUrl: studentAppUrl.trim(),
@@ -450,6 +464,7 @@ export default function ConnectProfileTab({
       setPhone(currentUser.phone || '');
       setSubjects(currentUser.subjects || '');
       setQualification(currentUser.qualification || '');
+      setExperience(currentUser.experience || '');
       setHourlyRate(currentUser.hourlyRate ?? '');
       setBio(currentUser.bio || '');
       setWhatsappGroupUrl(currentUser.whatsappGroupUrl || '');
@@ -790,6 +805,16 @@ export default function ConnectProfileTab({
                         {currentUser.qualification || 'Not added'}
                       </p>
                     </div>
+                    {currentUser.experience && (
+                      <div className="p-2.5 rounded-xl bg-[#F8FAFC] border border-slate-100">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
+                          Experience
+                        </p>
+                        <p className="text-xs font-bold text-[#0F172A] mt-0.5 truncate">
+                          {currentUser.experience}
+                        </p>
+                      </div>
+                    )}
                     <div className="p-2.5 rounded-xl bg-[#F8FAFC] border border-slate-100">
                       <p className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
                         Hourly Fee
@@ -1046,16 +1071,27 @@ export default function ConnectProfileTab({
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <label className="block text-xs font-semibold text-[#0F172A]">Hourly Fee (LKR)</label>
+                      <label className="block text-xs font-semibold text-[#0F172A]">Teaching Experience</label>
                       <input
-                        type="number"
-                        min="0"
-                        value={hourlyRate}
-                        onChange={(e) => setHourlyRate(e.target.value)}
-                        placeholder="1500"
+                        type="text"
+                        maxLength={40}
+                        value={experience}
+                        onChange={(e) => setExperience(e.target.value)}
+                        placeholder="e.g. 5+ Years"
                         className="w-full px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
                       />
                     </div>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold text-[#0F172A]">Hourly Fee (LKR)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={hourlyRate}
+                      onChange={(e) => setHourlyRate(e.target.value)}
+                      placeholder="1500"
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
+                    />
                   </div>
 
                   {/* Class Mode */}
@@ -1638,50 +1674,141 @@ export default function ConnectProfileTab({
         </div>
       )}
 
-      {/* SUB-TAB 2: CLASS POSTER (Approved Teachers) */}
+      {/* SUB-TAB 2: CLASS POSTERS (Approved Teachers — Max 3, 7-Day Auto-Expiry) */}
       {isApprovedTeacher && subTab === 'poster' && (
-        <div className="rounded-2xl bg-white border border-slate-200 p-4 space-y-3">
+        <div className="rounded-2xl bg-white border border-slate-200 p-4 space-y-3.5">
           <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[#64748B]">Class Poster</h3>
-            <span className="text-[10px] font-medium text-[#64748B]">Shown on your public profile</span>
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#0F172A]">
+              Class Posters ({posters.length}/3)
+            </h3>
+            <span className="text-[10px] font-medium text-[#64748B]">7-day auto-expiry</span>
           </div>
 
-          {currentUser.posterUrl ? (
-            <img
-              src={currentUser.posterUrl}
-              alt="Teacher Class Poster"
-              className="w-full max-h-72 object-contain rounded-xl border border-slate-200 bg-[#F8FAFC]"
-            />
-          ) : (
-            <div className="rounded-xl border border-dashed border-slate-300 bg-[#F8FAFC] p-6 text-center space-y-1.5">
-              <ImageIcon className="w-6 h-6 mx-auto text-[#64748B]" />
-              <p className="text-xs font-semibold text-[#0F172A]">No class poster uploaded yet</p>
-              <p className="text-[11px] text-[#64748B]">
-                Upload your class timetable or subject flyer so students can view it on your profile.
-              </p>
-            </div>
-          )}
+          <p className="text-[11px] text-[#64748B] leading-relaxed">
+            Posters stay live for 7 days and auto-remove so your profile stays fresh.
+          </p>
 
-          <button
-            type="button"
-            disabled={posterUploading}
-            onClick={() => posterInputRef.current?.click()}
-            className="w-full py-2.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold disabled:opacity-50 inline-flex items-center justify-center gap-2"
-          >
-            <ImagePlus className="w-4 h-4" />
-            <span>
-              {posterUploading
-                ? 'Uploading...'
-                : currentUser.posterUrl
-                ? 'Replace Class Poster'
-                : 'Upload Class Poster'}
-            </span>
-          </button>
+          <div className="flex overflow-x-auto snap-x snap-mandatory gap-3 no-scrollbar pb-1">
+            {posters.map((poster) => {
+              const expiryLabel = (() => {
+                if (!poster.expiresAt) return 'Active';
+                const ms = new Date(poster.expiresAt).getTime() - Date.now();
+                if (ms <= 0) return 'Expiring';
+                const hours = Math.ceil(ms / (1000 * 60 * 60));
+                if (hours < 24) return `${hours}h left`;
+                return `${Math.ceil(hours / 24)}d left`;
+              })();
+              const isBusy = deletingPosterId === poster.id || (posterUploading && replacingPosterId === poster.id);
+
+              return (
+                <div
+                  key={poster.id}
+                  className="relative rounded-xl overflow-hidden shrink-0 w-[82%] sm:w-[240px] snap-center bg-[#F8FAFC] aspect-[4/5]"
+                >
+                  <img
+                    src={poster.imageUrl}
+                    alt="Class poster"
+                    className="w-full h-full object-cover"
+                  />
+                  {/* Remaining time pill */}
+                  <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-[#0F172A]/85 text-white text-[10px] font-semibold backdrop-blur-xs">
+                    {expiryLabel}
+                  </span>
+                  {/* Compact Replace & Delete icon buttons */}
+                  <div className="absolute top-2 right-2 flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={posterUploading || isBusy}
+                      onClick={() => {
+                        setReplacingPosterId(poster.id);
+                        posterInputRef.current?.click();
+                      }}
+                      title="Replace poster"
+                      className="p-1.5 rounded-lg bg-white/95 text-[#0F172A] hover:bg-white shadow-sm disabled:opacity-50 cursor-pointer"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={posterUploading || isBusy}
+                      onClick={async () => {
+                        try {
+                          setDeletingPosterId(poster.id);
+                          const res = await connectRequest(`/my-posters/${poster.id}`, { method: 'DELETE' });
+                          if (res.success) {
+                            setPosters(Array.isArray(res.posters) ? res.posters : []);
+                            showToast?.('Poster removed');
+                          }
+                        } catch (err) {
+                          showToast?.(err.message || 'Could not remove poster', 'error');
+                        } finally {
+                          setDeletingPosterId(null);
+                        }
+                      }}
+                      title="Delete poster"
+                      className="p-1.5 rounded-lg bg-white/95 text-rose-600 hover:bg-white shadow-sm disabled:opacity-50 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+
+            {posters.length < 3 && (
+              <button
+                type="button"
+                disabled={posterUploading}
+                onClick={() => {
+                  setReplacingPosterId(null);
+                  posterInputRef.current?.click();
+                }}
+                className="rounded-xl border-2 border-dashed border-slate-300 bg-[#F8FAFC] hover:bg-slate-100/80 shrink-0 w-[82%] sm:w-[240px] snap-center aspect-[4/5] flex flex-col items-center justify-center gap-2 p-4 text-center transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                <div className="w-10 h-10 rounded-full bg-[#0F172A] text-white flex items-center justify-center">
+                  <Plus className="w-5 h-5" />
+                </div>
+                <span className="text-xs font-bold text-[#0F172A]">
+                  {posterUploading && !replacingPosterId ? 'Uploading...' : '+ Add Poster'}
+                </span>
+                <span className="text-[10px] text-[#64748B]">
+                  Slot {posters.length + 1} of 3
+                </span>
+              </button>
+            )}
+          </div>
+
           <input
             ref={posterInputRef}
             type="file"
             accept="image/*"
-            onChange={handlePosterChange}
+            onChange={async (e) => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+              try {
+                setPosterUploading(true);
+                const compressed = await compressImageFile(file, 900, 0.82);
+                const res = replacingPosterId
+                  ? await connectRequest(`/my-posters/${replacingPosterId}`, {
+                      method: 'PUT',
+                      body: JSON.stringify({ imageUrl: compressed }),
+                    })
+                  : await connectRequest('/my-posters', {
+                      method: 'POST',
+                      body: JSON.stringify({ imageUrl: compressed }),
+                    });
+                if (res.success && Array.isArray(res.posters)) {
+                  setPosters(res.posters);
+                  showToast?.(replacingPosterId ? 'Poster replaced' : 'Poster added');
+                }
+              } catch (err) {
+                showToast?.(err.message || 'Could not upload poster', 'error');
+              } finally {
+                setPosterUploading(false);
+                setReplacingPosterId(null);
+                if (e.target) e.target.value = '';
+              }
+            }}
             className="hidden"
           />
         </div>

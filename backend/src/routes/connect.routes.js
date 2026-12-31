@@ -63,6 +63,10 @@ import {
   listConnectResources,
   createConnectResource,
   deleteConnectResource,
+  listMyPosters,
+  addMyPoster,
+  replaceMyPoster,
+  deleteMyPoster,
 } from '../controllers/connect.controller.js';
 
 const router = Router();
@@ -92,6 +96,12 @@ router.post('/teachers/:id/follow', connectAuthRequired, toggleFollowTeacher);
 router.get('/my-schedule', connectAuthRequired, listMySchedule);
 router.post('/my-schedule', connectAuthRequired, createMyScheduleSlot);
 router.delete('/my-schedule/:slotId', connectAuthRequired, deleteMyScheduleSlot);
+
+// Approved Teacher Class Posters (Max 3, 7-day auto-expiry)
+router.get('/my-posters', connectAuthRequired, listMyPosters);
+router.post('/my-posters', connectAuthRequired, addMyPoster);
+router.put('/my-posters/:posterId', connectAuthRequired, replaceMyPoster);
+router.delete('/my-posters/:posterId', connectAuthRequired, deleteMyPoster);
 
 // Posts, Likes, Reactions & Comments
 router.get('/posts', connectAuthOptional, listPosts);

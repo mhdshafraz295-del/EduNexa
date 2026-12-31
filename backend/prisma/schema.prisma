@@ -2976,6 +2976,7 @@ model ConnectUser {
   medium             String        @default("English")
   subjects           String?
   qualification      String?
+  experience         String?       @db.VarChar(40)
   hourlyRate         Int?
   bio                String?       @db.Text
   isOnline           Boolean       @default(true)
@@ -3013,11 +3014,25 @@ model ConnectUser {
   bookmarks              ConnectBookmark[]           @relation("ConnectUserBookmarks")
   bookmarkedBy           ConnectBookmark[]           @relation("ConnectBookmarkedTeacher")
   resourcesUploaded      ConnectResource[]           @relation("ConnectResourceUploader")
+  posters                ConnectTeacherPoster[]      @relation("ConnectTeacherPosters")
 
   @@index([role, status])
   @@index([role, status, isFeatured])
   @@index([district, medium])
   @@map("connect_user")
+}
+
+model ConnectTeacherPoster {
+  id        Int         @id @default(autoincrement())
+  teacherId Int
+  imageUrl  String      @db.LongText
+  createdAt DateTime    @default(now())
+  expiresAt DateTime
+
+  teacher   ConnectUser @relation("ConnectTeacherPosters", fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@index([teacherId, expiresAt])
+  @@map("connect_teacher_poster")
 }
 
 model ConnectFollow {

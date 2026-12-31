@@ -233,6 +233,7 @@ export default function ConnectTeacherProfileModal({
               </div>
               <p className="text-xs text-slate-300 truncate">
                 {teacher.qualification || teacher.subjects || 'Verified Teacher'}
+                {teacher.experience ? ` • ${teacher.experience}` : ''}
               </p>
               <p className="text-[11px] text-slate-400 flex items-center gap-1 truncate">
                 <MapPin className="w-3 h-3 shrink-0" />
@@ -301,6 +302,12 @@ export default function ConnectTeacherProfileModal({
                   <CheckCircle2 className="w-3.5 h-3.5 text-[#0F172A]" />
                   Verified Teacher
                 </span>
+                {teacher.experience && (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-slate-200 text-[11px] font-semibold text-[#0F172A]">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#F5B700]" />
+                    {teacher.experience}
+                  </span>
+                )}
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-slate-200 text-[11px] font-semibold text-[#0F172A]">
                   <Globe className="w-3.5 h-3.5 text-[#64748B]" />
                   {teacher.medium || 'English'} Medium
@@ -366,27 +373,45 @@ export default function ConnectTeacherProfileModal({
                 )}
               </div>
 
-              {teacher.posterUrl && (
-                <div className="rounded-2xl bg-white border border-slate-200 p-4 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
-                      Class Poster
-                    </h3>
-                    <span className="text-[10px] text-[#64748B]">Tap to zoom</span>
+              {(() => {
+                const activePosters =
+                  Array.isArray(teacher.posters) && teacher.posters.length > 0
+                    ? teacher.posters
+                    : teacher.posterUrl
+                    ? [{ id: 'legacy', imageUrl: teacher.posterUrl }]
+                    : [];
+                if (activePosters.length === 0) return null;
+                return (
+                  <div className="space-y-2 pt-1">
+                    <div className="flex items-center justify-between px-0.5">
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
+                        Class Posters
+                      </h3>
+                      <span className="text-[10px] font-medium text-[#64748B]">
+                        {activePosters.length > 1 ? 'Swipe to view • Tap to zoom' : 'Tap to zoom'}
+                      </span>
+                    </div>
+                    <div className="flex overflow-x-auto snap-x snap-mandatory gap-3 no-scrollbar">
+                      {activePosters.map((poster, idx) => (
+                        <button
+                          key={poster.id || idx}
+                          type="button"
+                          onClick={() => setLightboxSrc(poster.imageUrl)}
+                          className="rounded-xl overflow-hidden shrink-0 w-[82%] sm:w-[260px] snap-center focus:outline-none cursor-pointer"
+                        >
+                          <img
+                            src={poster.imageUrl}
+                            alt={`${teacher.name} class poster ${idx + 1}`}
+                            loading="lazy"
+                            decoding="async"
+                            className="w-full h-64 object-cover block"
+                          />
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setLightboxSrc(teacher.posterUrl)}
-                    className="block w-full focus:outline-none"
-                  >
-                    <img
-                      src={teacher.posterUrl}
-                      alt={`${teacher.name} class poster`}
-                      className="w-full max-h-64 object-contain rounded-xl border border-slate-200 bg-[#F8FAFC]"
-                    />
-                  </button>
-                </div>
-              )}
+                );
+              })()}
             </>
           )}
 

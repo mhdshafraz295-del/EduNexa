@@ -139,6 +139,38 @@ const isTeacherFeaturedActive = (user) => {
   return new Date(user.featuredUntil).getTime() > Date.now();
 };
 
+const POSTER_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_ACTIVE_POSTERS = 3;
+
+async function getActiveTeacherPosters(teacherId, legacyPosterUrl = null) {
+  const now = new Date();
+  // Best-effort cleanup of expired posters
+  prisma.connectTeacherPoster
+    .deleteMany({ where: { teacherId, expiresAt: { lt: now } } })
+    .catch(() => {});
+
+  const rows = await prisma.connectTeacherPoster.findMany({
+    where: { teacherId, expiresAt: { gte: now } },
+    orderBy: { createdAt: 'desc' },
+    take: MAX_ACTIVE_POSTERS,
+    select: { id: true, imageUrl: true, createdAt: true, expiresAt: true },
+  });
+
+  if (rows.length > 0) return rows;
+  if (legacyPosterUrl && String(legacyPosterUrl).trim()) {
+    return [
+      {
+        id: 'legacy',
+        imageUrl: String(legacyPosterUrl).trim(),
+        createdAt: null,
+        expiresAt: null,
+        isLegacy: true,
+      },
+    ];
+  }
+  return [];
+}
+
 const sanitizeConnectUser = (user, extras = {}) => {
   if (!user) return null;
   return {
@@ -154,6 +186,7 @@ const sanitizeConnectUser = (user, extras = {}) => {
     medium: user.medium,
     subjects: user.subjects || '',
     qualification: user.qualification || '',
+    experience: user.experience || '',
     hourlyRate: user.hourlyRate ?? null,
     bio: user.bio || '',
     isOnline: Boolean(user.isOnline),
@@ -239,6 +272,7 @@ export const applyTeacher = async (req, res) => {
       medium,
       subjects,
       qualification,
+      experience,
       hourlyRate,
       bio,
       isOnline,
@@ -366,12 +400,16 @@ export const loginConnect = async (req, res) => {
 export const getConnectMe = async (req, res) => {
   try {
     const user = req.connectUser;
-    const stats = await getConnectUserStats(user.id);
+    const [stats, posters] = await Promise.all([
+      getConnectUserStats(user.id),
+      user.role === 'TEACHER' ? getActiveTeacherPosters(user.id, user.posterUrl) : Promise.resolve([]),
+    ]);
 
     return res.json({
       success: true,
       user: sanitizeConnectUser(user, {
         ...stats,
+        posters,
         whatsappGroupUrl: user.whatsappGroupUrl || '',
         studentAppUrl: user.studentAppUrl || '',
         examLabel: user.examLabel || '',
@@ -393,6 +431,7 @@ export const updateConnectProfile = async (req, res) => {
       medium,
       subjects,
       qualification,
+      experience,
       hourlyRate,
       bio,
       isOnline,
@@ -423,14 +462,16 @@ export const updateConnectProfile = async (req, res) => {
       data.avatarUrl = avatarUrl.trim();
     }
 
+    if (subjects !== undefined) data.subjects = String(subjects || '').trim() || null;
+    if (bio !== undefined) data.bio = String(bio || '').trim() || null;
+
     if (user.role === 'TEACHER') {
-      if (subjects !== undefined) data.subjects = String(subjects || '').trim() || null;
       if (qualification !== undefined) data.qualification = String(qualification || '').trim() || null;
+      if (experience !== undefined) data.experience = String(experience || '').trim().slice(0, 40) || null;
       if (hourlyRate !== undefined) {
         const parsed = String(hourlyRate).trim() === '' ? null : parseInt(hourlyRate, 10);
         data.hourlyRate = parsed !== null && !isNaN(parsed) ? parsed : null;
       }
-      if (bio !== undefined) data.bio = String(bio || '').trim() || null;
       if (typeof isOnline === 'boolean') data.isOnline = isOnline;
       if (typeof isPhysical === 'boolean') data.isPhysical = isPhysical;
       if (availabilityStatus !== undefined) data.availabilityStatus = String(availabilityStatus);
@@ -682,7 +723,7 @@ export const getApprovedTeacherById = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Approved teacher not found.' });
     }
 
-    const [stats, followRow, reviewAgg, schedules, eligibleBooking] = await Promise.all([
+    const [stats, followRow, reviewAgg, schedules, eligibleBooking, posters] = await Promise.all([
       getConnectUserStats(teacher.id),
       req.connectUser
         ? prisma.connectFollow.findUnique({
@@ -716,6 +757,7 @@ export const getApprovedTeacherById = async (req, res) => {
             select: { id: true },
           })
         : Promise.resolve(null),
+      getActiveTeacherPosters(teacher.id, teacher.posterUrl),
     ]);
 
     return res.json({
@@ -728,6 +770,7 @@ export const getApprovedTeacherById = async (req, res) => {
         avgRating: reviewAgg._avg.rating ? Number(reviewAgg._avg.rating.toFixed(1)) : null,
         reviewsCount: reviewAgg._count.id || 0,
         schedules,
+        posters,
         eligibleBookingId: eligibleBooking?.id || null,
       }),
     });
@@ -3188,6 +3231,177 @@ export const deleteConnectResource = async (req, res) => {
 
     await prisma.connectResource.delete({ where: { id } });
     return res.json({ success: true, message: 'Resource deleted.' });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// =========================================================================
+// 11. TEACHER CLASS POSTERS (MAX 3, 7-DAY AUTO-EXPIRY)
+// =========================================================================
+
+export const listMyPosters = async (req, res) => {
+  try {
+    const user = req.connectUser;
+    if (user.role !== 'TEACHER') {
+      return res.status(403).json({ success: false, message: 'Only teachers can manage class posters.' });
+    }
+    const posters = await getActiveTeacherPosters(user.id, user.posterUrl);
+    return res.json({ success: true, data: posters });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const addMyPoster = async (req, res) => {
+  try {
+    const user = req.connectUser;
+    if (user.role !== 'TEACHER' || user.status !== 'APPROVED') {
+      return res.status(403).json({ success: false, message: 'Only approved teachers can upload posters.' });
+    }
+    const imageUrl = String(req.body?.imageUrl || '').trim();
+    if (!imageUrl || imageUrl.startsWith('blob:')) {
+      return res.status(400).json({ success: false, message: 'A valid poster image is required.' });
+    }
+
+    const now = new Date();
+    await prisma.connectTeacherPoster.deleteMany({
+      where: { teacherId: user.id, expiresAt: { lt: now } },
+    });
+
+    const activeCount = await prisma.connectTeacherPoster.count({
+      where: { teacherId: user.id, expiresAt: { gte: now } },
+    });
+    if (activeCount >= MAX_ACTIVE_POSTERS) {
+      return res.status(400).json({
+        success: false,
+        message: 'Maximum 3 active posters allowed. Replace or delete an existing poster first.',
+      });
+    }
+
+    const expiresAt = new Date(Date.now() + POSTER_TTL_MS);
+    const created = await prisma.connectTeacherPoster.create({
+      data: {
+        teacherId: user.id,
+        imageUrl,
+        expiresAt,
+      },
+      select: { id: true, imageUrl: true, createdAt: true, expiresAt: true },
+    });
+
+    await prisma.connectUser.update({
+      where: { id: user.id },
+      data: { posterUrl: imageUrl },
+    });
+
+    const posters = await getActiveTeacherPosters(user.id, imageUrl);
+    return res.status(201).json({ success: true, data: created, posters });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const replaceMyPoster = async (req, res) => {
+  try {
+    const user = req.connectUser;
+    if (user.role !== 'TEACHER' || user.status !== 'APPROVED') {
+      return res.status(403).json({ success: false, message: 'Only approved teachers can update posters.' });
+    }
+    const imageUrl = String(req.body?.imageUrl || '').trim();
+    if (!imageUrl || imageUrl.startsWith('blob:')) {
+      return res.status(400).json({ success: false, message: 'A valid poster image is required.' });
+    }
+
+    const rawId = String(req.params.posterId || '');
+    const expiresAt = new Date(Date.now() + POSTER_TTL_MS);
+
+    if (rawId === 'legacy') {
+      const created = await prisma.connectTeacherPoster.create({
+        data: { teacherId: user.id, imageUrl, expiresAt },
+        select: { id: true, imageUrl: true, createdAt: true, expiresAt: true },
+      });
+      await prisma.connectUser.update({
+        where: { id: user.id },
+        data: { posterUrl: imageUrl },
+      });
+      const posters = await getActiveTeacherPosters(user.id, imageUrl);
+      return res.json({ success: true, data: created, posters });
+    }
+
+    const posterId = parseInt(rawId, 10);
+    if (isNaN(posterId)) {
+      return res.status(400).json({ success: false, message: 'Invalid poster ID.' });
+    }
+
+    const existing = await prisma.connectTeacherPoster.findFirst({
+      where: { id: posterId, teacherId: user.id },
+    });
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Poster not found.' });
+    }
+
+    const updated = await prisma.connectTeacherPoster.update({
+      where: { id: posterId },
+      data: { imageUrl, expiresAt },
+      select: { id: true, imageUrl: true, createdAt: true, expiresAt: true },
+    });
+
+    await prisma.connectUser.update({
+      where: { id: user.id },
+      data: { posterUrl: imageUrl },
+    });
+
+    const posters = await getActiveTeacherPosters(user.id, imageUrl);
+    return res.json({ success: true, data: updated, posters });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const deleteMyPoster = async (req, res) => {
+  try {
+    const user = req.connectUser;
+    if (user.role !== 'TEACHER') {
+      return res.status(403).json({ success: false, message: 'Only teachers can delete posters.' });
+    }
+
+    const rawId = String(req.params.posterId || '');
+    if (rawId === 'legacy') {
+      await prisma.connectUser.update({
+        where: { id: user.id },
+        data: { posterUrl: null },
+      });
+      const posters = await getActiveTeacherPosters(user.id, null);
+      return res.json({ success: true, posters });
+    }
+
+    const posterId = parseInt(rawId, 10);
+    if (isNaN(posterId)) {
+      return res.status(400).json({ success: false, message: 'Invalid poster ID.' });
+    }
+
+    const existing = await prisma.connectTeacherPoster.findFirst({
+      where: { id: posterId, teacherId: user.id },
+    });
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Poster not found.' });
+    }
+
+    await prisma.connectTeacherPoster.delete({ where: { id: posterId } });
+
+    const remaining = await prisma.connectTeacherPoster.findMany({
+      where: { teacherId: user.id, expiresAt: { gte: new Date() } },
+      orderBy: { createdAt: 'desc' },
+      take: MAX_ACTIVE_POSTERS,
+      select: { id: true, imageUrl: true, createdAt: true, expiresAt: true },
+    });
+
+    await prisma.connectUser.update({
+      where: { id: user.id },
+      data: { posterUrl: remaining[0]?.imageUrl || null },
+    });
+
+    return res.json({ success: true, posters: remaining });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
