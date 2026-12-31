@@ -2,79 +2,111 @@ import React, { useState, useRef, useEffect } from 'react';
 import { getInitials } from './connectConstants';
 import { ArrowLeft, Send, MessageSquare } from 'lucide-react';
 
+function formatTime(iso) {
+  if (!iso) return '';
+  return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
 export default function ConnectChatTab({
-  teachers,
-  chatThreads,
-  activeChatTeacherId,
-  onSelectThread,
-  onCloseThread,
+  currentUser,
+  threads,
+  loadingThreads,
+  activePeer,
+  messages,
+  loadingMessages,
+  onSelectPeer,
+  onClosePeer,
   onSendMessage,
+  onOpenAuth,
   onGoToSearch,
 }) {
   const [draft, setDraft] = useState('');
+  const [sending, setSending] = useState(false);
   const endRef = useRef(null);
 
-  const activeThread = activeChatTeacherId
-    ? chatThreads.find((th) => th.teacherId === activeChatTeacherId) || null
-    : null;
-  const activeTeacher = activeChatTeacherId
-    ? teachers.find((t) => t.id === activeChatTeacherId) || null
-    : null;
-
   useEffect(() => {
-    if (activeChatTeacherId) {
+    if (activePeer) {
       endRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
-  }, [activeChatTeacherId, activeThread?.messages?.length]);
+  }, [activePeer?.id, messages.length]);
 
-  const handleSubmit = (e) => {
+  if (!currentUser) {
+    return (
+      <div className="rounded-2xl bg-white border border-slate-200 p-7 text-center space-y-3">
+        <div className="w-10 h-10 mx-auto rounded-full bg-[#F8FAFC] border border-slate-200 flex items-center justify-center text-[#64748B]">
+          <MessageSquare className="w-4 h-4" />
+        </div>
+        <p className="text-sm font-bold text-[#0F172A]">Sign in to view messages</p>
+        <p className="text-xs text-[#64748B] max-w-xs mx-auto">
+          Chat directly with approved teachers across Sri Lanka.
+        </p>
+        <button
+          type="button"
+          onClick={() => onOpenAuth?.('login')}
+          className="px-4 py-2 rounded-xl bg-[#0F172A] text-white text-xs font-semibold"
+        >
+          Sign In
+        </button>
+      </div>
+    );
+  }
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const text = draft.trim();
-    if (!text || !activeChatTeacherId) return;
-    onSendMessage?.(activeChatTeacherId, text);
-    setDraft('');
+    if (!text || !activePeer || sending) return;
+    try {
+      setSending(true);
+      await onSendMessage?.(activePeer.id, text);
+      setDraft('');
+    } finally {
+      setSending(false);
+    }
   };
 
-  if (activeChatTeacherId && activeTeacher) {
-    const messages = activeThread?.messages || [];
+  if (activePeer) {
     return (
-      <div className="rounded-2xl bg-white border border-slate-200 overflow-hidden flex flex-col min-h-[440px] max-h-[calc(100vh-12rem)]">
+      <div className="rounded-2xl bg-white border border-slate-200 overflow-hidden flex flex-col min-h-[420px] max-h-[calc(100vh-11rem)]">
         <div className="px-3.5 py-3 border-b border-slate-200 flex items-center gap-2.5 bg-white">
           <button
             type="button"
-            onClick={onCloseThread}
-            className="p-1.5 rounded-lg text-[#64748B] hover:text-[#0F172A] hover:bg-slate-100 transition-colors"
-            aria-label="Back to messages"
+            onClick={onClosePeer}
+            className="p-1.5 rounded-lg text-[#64748B] hover:text-[#0F172A] hover:bg-slate-100"
+            aria-label="Back to threads"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
-          {activeTeacher.avatarUrl ? (
+          {activePeer.avatarUrl ? (
             <img
-              src={activeTeacher.avatarUrl}
-              alt={activeTeacher.name}
+              src={activePeer.avatarUrl}
+              alt={activePeer.name}
               className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0"
             />
           ) : (
             <div className="w-9 h-9 rounded-full bg-slate-100 border border-slate-200 text-[#0F172A] flex items-center justify-center text-xs font-bold shrink-0">
-              {getInitials(activeTeacher.name)}
+              {getInitials(activePeer.name)}
             </div>
           )}
           <div className="min-w-0">
-            <h3 className="text-xs font-bold text-[#0F172A] truncate">{activeTeacher.name}</h3>
+            <h3 className="text-xs font-bold text-[#0F172A] truncate">{activePeer.name}</h3>
             <p className="text-[11px] text-[#64748B] truncate">
-              {activeTeacher.subjects || 'Teacher'} • {activeTeacher.district}
+              {activePeer.subjects || activePeer.role} • {activePeer.district}
             </p>
           </div>
         </div>
 
         <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5 bg-[#F8FAFC]">
-          {messages.length === 0 ? (
+          {loadingMessages ? (
+            <div className="py-8 flex justify-center">
+              <div className="w-5 h-5 border-2 border-[#0F172A] border-t-transparent rounded-full animate-spin" />
+            </div>
+          ) : messages.length === 0 ? (
             <p className="text-center text-xs text-[#64748B] py-10">
-              Send a message to {activeTeacher.name} to discuss schedules or classes.
+              Send a message to {activePeer.name} to start the conversation.
             </p>
           ) : (
             messages.map((msg) => {
-              const isMe = msg.from === 'me';
+              const isMe = msg.senderId === currentUser.id;
               return (
                 <div key={msg.id} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
                   <div
@@ -84,9 +116,9 @@ export default function ConnectChatTab({
                         : 'bg-white text-[#0F172A] border-slate-200 rounded-bl-md'
                     }`}
                   >
-                    <p>{msg.text}</p>
+                    <p>{msg.body}</p>
                     <p className={`text-[9px] mt-1 text-right ${isMe ? 'text-slate-300' : 'text-[#64748B]'}`}>
-                      {msg.time}
+                      {formatTime(msg.createdAt)}
                     </p>
                   </div>
                 </div>
@@ -106,8 +138,8 @@ export default function ConnectChatTab({
           />
           <button
             type="submit"
-            disabled={!draft.trim()}
-            className="p-2 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white disabled:opacity-40 transition-colors"
+            disabled={!draft.trim() || sending}
+            className="p-2 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white disabled:opacity-40"
             aria-label="Send message"
           >
             <Send className="w-4 h-4" />
@@ -121,64 +153,65 @@ export default function ConnectChatTab({
     <div className="space-y-3">
       <div className="flex items-center justify-between px-0.5">
         <h2 className="text-xs font-bold uppercase tracking-wider text-[#64748B]">Messages</h2>
-        <span className="text-[11px] font-medium text-[#64748B]">{chatThreads.length}</span>
+        <span className="text-[11px] font-medium text-[#64748B]">{threads.length}</span>
       </div>
 
-      {chatThreads.length === 0 ? (
-        <div className="rounded-2xl bg-white border border-slate-200 p-8 text-center space-y-3">
-          <div className="w-11 h-11 mx-auto rounded-full bg-[#F8FAFC] border border-slate-200 flex items-center justify-center text-[#64748B]">
-            <MessageSquare className="w-5 h-5" />
+      {loadingThreads ? (
+        <div className="py-10 flex justify-center">
+          <div className="w-6 h-6 border-2 border-[#0F172A] border-t-transparent rounded-full animate-spin" />
+        </div>
+      ) : threads.length === 0 ? (
+        <div className="rounded-2xl bg-white border border-slate-200 p-7 text-center space-y-2.5">
+          <div className="w-10 h-10 mx-auto rounded-full bg-[#F8FAFC] border border-slate-200 flex items-center justify-center text-[#64748B]">
+            <MessageSquare className="w-4 h-4" />
           </div>
-          <div className="space-y-1">
-            <p className="text-sm font-bold text-[#0F172A]">No messages yet</p>
-            <p className="text-xs text-[#64748B] max-w-xs mx-auto">
-              Message a teacher from Search to start chatting.
-            </p>
-          </div>
+          <p className="text-sm font-bold text-[#0F172A]">No messages yet</p>
+          <p className="text-xs text-[#64748B] max-w-xs mx-auto">
+            Message an approved teacher from Search to start chatting.
+          </p>
           <button
             type="button"
             onClick={onGoToSearch}
-            className="inline-flex items-center px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-[#0F172A] hover:bg-slate-50"
+            className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-[#0F172A] hover:bg-slate-50"
           >
             Go to Search
           </button>
         </div>
       ) : (
         <div className="rounded-2xl bg-white border border-slate-200 divide-y divide-slate-200 overflow-hidden">
-          {chatThreads.map((th) => {
-            const teacher = teachers.find((t) => t.id === th.teacherId);
-            if (!teacher) return null;
-            const lastMsg = th.messages[th.messages.length - 1];
-            return (
-              <button
-                key={th.teacherId}
-                type="button"
-                onClick={() => onSelectThread?.(th.teacherId)}
-                className="w-full text-left px-4 py-3.5 hover:bg-slate-50 transition-colors flex items-center gap-3"
-              >
-                {teacher.avatarUrl ? (
-                  <img
-                    src={teacher.avatarUrl}
-                    alt={teacher.name}
-                    className="w-10 h-10 rounded-full object-cover border border-slate-200 shrink-0"
-                  />
-                ) : (
-                  <div className="w-10 h-10 rounded-full bg-slate-100 border border-slate-200 text-[#0F172A] flex items-center justify-center text-xs font-bold shrink-0">
-                    {getInitials(teacher.name)}
-                  </div>
-                )}
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-bold text-[#0F172A] truncate">{teacher.name}</span>
-                    <span className="text-[10px] text-[#64748B] shrink-0">{lastMsg?.time || ''}</span>
-                  </div>
-                  <p className="text-xs text-[#64748B] truncate mt-0.5">
-                    {lastMsg ? `${lastMsg.from === 'me' ? 'You: ' : ''}${lastMsg.text}` : teacher.subjects}
-                  </p>
+          {threads.map(({ peer, lastMessage }) => (
+            <button
+              key={peer.id}
+              type="button"
+              onClick={() => onSelectPeer?.(peer)}
+              className="w-full text-left px-4 py-3.5 hover:bg-slate-50 transition-colors flex items-center gap-3"
+            >
+              {peer.avatarUrl ? (
+                <img
+                  src={peer.avatarUrl}
+                  alt={peer.name}
+                  className="w-10 h-10 rounded-full object-cover border border-slate-200 shrink-0"
+                />
+              ) : (
+                <div className="w-10 h-10 rounded-full bg-slate-100 border border-slate-200 text-[#0F172A] flex items-center justify-center text-xs font-bold shrink-0">
+                  {getInitials(peer.name)}
                 </div>
-              </button>
-            );
-          })}
+              )}
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-bold text-[#0F172A] truncate">{peer.name}</span>
+                  <span className="text-[10px] text-[#64748B] shrink-0">
+                    {formatTime(lastMessage?.createdAt)}
+                  </span>
+                </div>
+                <p className="text-xs text-[#64748B] truncate mt-0.5">
+                  {lastMessage
+                    ? `${lastMessage.senderId === currentUser.id ? 'You: ' : ''}${lastMessage.body}`
+                    : peer.subjects || peer.role}
+                </p>
+              </div>
+            </button>
+          ))}
         </div>
       )}
     </div>

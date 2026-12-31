@@ -3,50 +3,35 @@ import { useSearchParams } from 'react-router-dom';
 import ConnectSplashScreen from '../../components/connect/ConnectSplashScreen';
 import ConnectOnboarding from '../../components/connect/ConnectOnboarding';
 import ConnectBottomNav from '../../components/connect/ConnectBottomNav';
+import ConnectAuthView from '../../components/connect/ConnectAuthView';
 import ConnectHomeTab from '../../components/connect/ConnectHomeTab';
 import ConnectSearchTab from '../../components/connect/ConnectSearchTab';
 import ConnectChatTab from '../../components/connect/ConnectChatTab';
 import ConnectBookingsTab from '../../components/connect/ConnectBookingsTab';
 import ConnectProfileTab from '../../components/connect/ConnectProfileTab';
+import {
+  connectRequest,
+  getConnectToken,
+  setConnectToken,
+} from '../../components/connect/connectApi';
 import { Download } from 'lucide-react';
 
-// Strictly namespaced connect_* storage keys (zero collision with SaaS app)
 const SPLASH_SESSION_KEY = 'connect_splash_shown';
 const ONBOARDED_STORAGE_KEY = 'connect_onboarded';
-const PROFILE_STORAGE_KEY = 'connect_profile';
-const TEACHERS_STORAGE_KEY = 'connect_teachers';
-const BOOKINGS_STORAGE_KEY = 'connect_bookings';
-const CHAT_THREADS_KEY = 'connect_chat_threads_v2';
-
-function readJsonStorage(key, fallback) {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? JSON.parse(raw) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function writeJsonStorage(key, value) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // ignore storage errors
-  }
-}
 
 /**
  * Isolated root shell for EduNexa Connect (/connect).
  * - Mounted completely outside SaaS AuthProvider, PwaProvider, and SubscriptionProvider.
- * - Zero fake/mock data: starts clean and stores only real user-created profiles, bookings, and chats.
+ * - Wired to isolated /api/connect/* endpoints with zero fake/mock data.
  */
 export default function ConnectApp() {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialDistrict = (searchParams.get('district') || '').trim();
 
   const [selectedDistrict, setSelectedDistrict] = useState(initialDistrict);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedMedium, setSelectedMedium] = useState('All');
   const [activeTab, setActiveTab] = useState(initialDistrict ? 'search' : 'home');
-  const [profileRoleRequest, setProfileRoleRequest] = useState(null);
 
   const [showSplash, setShowSplash] = useState(() => {
     try {
@@ -66,17 +51,31 @@ export default function ConnectApp() {
     }
   });
 
-  // Real-only local state (no fake tutors, no fake bookings, no fake messages)
-  const [profile, setProfile] = useState(() => readJsonStorage(PROFILE_STORAGE_KEY, null));
-  const [teachers, setTeachers] = useState(() => readJsonStorage(TEACHERS_STORAGE_KEY, []));
-  const [bookings, setBookings] = useState(() => readJsonStorage(BOOKINGS_STORAGE_KEY, []));
-  const [chatThreads, setChatThreads] = useState(() => readJsonStorage(CHAT_THREADS_KEY, []));
-  const [activeChatTeacherId, setActiveChatTeacherId] = useState(null);
+  // Auth & Modal state
+  const [currentUser, setCurrentUser] = useState(null);
+  const [authModalMode, setAuthModalMode] = useState(null); // null | 'login' | 'register-student' | 'apply-teacher'
+
+  // Live API Data
+  const [feedFilter, setFeedFilter] = useState('all'); // 'all' | 'following'
+  const [posts, setPosts] = useState([]);
+  const [loadingPosts, setLoadingPosts] = useState(false);
+
+  const [teachers, setTeachers] = useState([]);
+  const [loadingTeachers, setLoadingTeachers] = useState(false);
+
+  const [bookings, setBookings] = useState([]);
+  const [loadingBookings, setLoadingBookings] = useState(false);
+
+  const [threads, setThreads] = useState([]);
+  const [loadingThreads, setLoadingThreads] = useState(false);
+  const [activePeer, setActivePeer] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [loadingMessages, setLoadingMessages] = useState(false);
 
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [isInstalled, setIsInstalled] = useState(false);
 
-  // Sync if ?district= query param changes while mounted
+  // Sync deep-link ?district=
   useEffect(() => {
     const paramDistrict = (searchParams.get('district') || '').trim();
     if (paramDistrict) {
@@ -86,7 +85,7 @@ export default function ConnectApp() {
     }
   }, [searchParams]);
 
-  // Dynamically swap PWA manifest, theme-color, apple-touch-icon, and title ONLY while on /connect
+  // Swap manifest, theme-color, apple-touch-icon, and title ONLY while on /connect
   useEffect(() => {
     const prevTitle = document.title;
     document.title = 'EduNexa Connect';
@@ -125,16 +124,14 @@ export default function ConnectApp() {
       document.title = prevTitle;
       if (createdManifest) manifestLink?.remove();
       else if (prevManifestHref) manifestLink?.setAttribute('href', prevManifestHref);
-
       if (createdTheme) themeMeta?.remove();
       else if (prevThemeColor) themeMeta?.setAttribute('content', prevThemeColor);
-
       if (createdAppleIcon) appleIcon?.remove();
       else if (prevAppleIconHref) appleIcon?.setAttribute('href', prevAppleIconHref);
     };
   }, []);
 
-  // Isolated PWA install prompt handler
+  // Isolated PWA install prompt
   useEffect(() => {
     const standalone =
       window.matchMedia?.('(display-mode: standalone)')?.matches ||
@@ -158,21 +155,255 @@ export default function ConnectApp() {
     };
   }, []);
 
+  // Hydrate Connect session on mount
+  const fetchMe = useCallback(async () => {
+    if (!getConnectToken()) {
+      setCurrentUser(null);
+      return;
+    }
+    try {
+      const res = await connectRequest('/auth/me');
+      if (res.success) setCurrentUser(res.user);
+    } catch {
+      setConnectToken('');
+      setCurrentUser(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchMe();
+  }, [fetchMe]);
+
+  // Fetch Posts (Home)
+  const fetchPosts = useCallback(async () => {
+    try {
+      setLoadingPosts(true);
+      const res = await connectRequest(`/posts?filter=${encodeURIComponent(feedFilter)}`);
+      if (res.success) setPosts(res.data || []);
+    } catch {
+      setPosts([]);
+    } finally {
+      setLoadingPosts(false);
+    }
+  }, [feedFilter, currentUser?.id]);
+
+  // Fetch Approved Teachers (Search)
+  const fetchTeachers = useCallback(async () => {
+    try {
+      setLoadingTeachers(true);
+      const params = new URLSearchParams();
+      if (selectedDistrict) params.set('district', selectedDistrict);
+      if (selectedMedium && selectedMedium !== 'All') params.set('medium', selectedMedium);
+      if (searchQuery.trim()) params.set('q', searchQuery.trim());
+      const qs = params.toString();
+      const res = await connectRequest(`/teachers${qs ? `?${qs}` : ''}`);
+      if (res.success) setTeachers(res.data || []);
+    } catch {
+      setTeachers([]);
+    } finally {
+      setLoadingTeachers(false);
+    }
+  }, [selectedDistrict, selectedMedium, searchQuery, currentUser?.id]);
+
+  // Fetch Bookings
+  const fetchBookings = useCallback(async () => {
+    if (!currentUser) {
+      setBookings([]);
+      return;
+    }
+    try {
+      setLoadingBookings(true);
+      const res = await connectRequest('/bookings');
+      if (res.success) setBookings(res.data || []);
+    } catch {
+      setBookings([]);
+    } finally {
+      setLoadingBookings(false);
+    }
+  }, [currentUser]);
+
+  // Fetch Message Threads
+  const fetchThreads = useCallback(async () => {
+    if (!currentUser) {
+      setThreads([]);
+      return;
+    }
+    try {
+      setLoadingThreads(true);
+      const res = await connectRequest('/messages/threads');
+      if (res.success) setThreads(res.data || []);
+    } catch {
+      setThreads([]);
+    } finally {
+      setLoadingThreads(false);
+    }
+  }, [currentUser]);
+
+  useEffect(() => {
+    if (activeTab === 'home') fetchPosts();
+  }, [activeTab, fetchPosts]);
+
+  useEffect(() => {
+    if (activeTab === 'search') fetchTeachers();
+  }, [activeTab, fetchTeachers]);
+
+  useEffect(() => {
+    if (activeTab === 'bookings') fetchBookings();
+  }, [activeTab, fetchBookings]);
+
+  useEffect(() => {
+    if (activeTab === 'chat') fetchThreads();
+  }, [activeTab, fetchThreads]);
+
+  // Open direct chat with a specific peer
+  const openChatWithPeer = async (peer) => {
+    if (!currentUser) {
+      setAuthModalMode('login');
+      return;
+    }
+    setActivePeer(peer);
+    setActiveTab('chat');
+    try {
+      setLoadingMessages(true);
+      const res = await connectRequest(`/messages/${peer.id}`);
+      if (res.success) {
+        setActivePeer(res.data.peer || peer);
+        setMessages(res.data.messages || []);
+      }
+    } catch {
+      setMessages([]);
+    } finally {
+      setLoadingMessages(false);
+    }
+  };
+
+  // Handlers
+  const requireAuthOr = (fn, mode = 'login') => {
+    if (!currentUser) {
+      setAuthModalMode(mode);
+      return;
+    }
+    fn();
+  };
+
+  const handleCreatePost = async (content, subjectTag) => {
+    const res = await connectRequest('/posts', {
+      method: 'POST',
+      body: JSON.stringify({ content, subjectTag }),
+    });
+    if (res.success && res.data) {
+      setPosts((prev) => [res.data, ...prev]);
+      fetchMe();
+    }
+  };
+
+  const handleDeletePost = async (postId) => {
+    const res = await connectRequest(`/posts/${postId}`, { method: 'DELETE' });
+    if (res.success) {
+      setPosts((prev) => prev.filter((p) => p.id !== postId));
+      fetchMe();
+    }
+  };
+
+  const handleToggleLike = (postId) =>
+    requireAuthOr(async () => {
+      const res = await connectRequest(`/posts/${postId}/like`, { method: 'POST' });
+      if (res.success && res.data) {
+        setPosts((prev) =>
+          prev.map((p) =>
+            p.id === postId
+              ? { ...p, isLiked: res.data.isLiked, likesCount: res.data.likesCount }
+              : p
+          )
+        );
+      }
+    });
+
+  const handleToggleFollow = (teacherId) =>
+    requireAuthOr(async () => {
+      if (!teacherId) return;
+      const res = await connectRequest(`/teachers/${teacherId}/follow`, { method: 'POST' });
+      if (res.success && res.data) {
+        const { isFollowing, followersCount } = res.data;
+        setTeachers((prev) =>
+          prev.map((t) => (t.id === teacherId ? { ...t, isFollowing, followersCount } : t))
+        );
+        setPosts((prev) =>
+          prev.map((p) =>
+            p.author?.id === teacherId ? { ...p, isFollowingAuthor: isFollowing } : p
+          )
+        );
+      }
+    });
+
+  const handleBookTeacher = (teacher) =>
+    requireAuthOr(async () => {
+      const res = await connectRequest('/bookings', {
+        method: 'POST',
+        body: JSON.stringify({
+          teacherId: teacher.id,
+          subject: teacher.subjects || 'General Session',
+          mode: teacher.isOnline ? 'ONLINE' : 'PHYSICAL',
+        }),
+      });
+      if (res.success && res.data) {
+        setBookings((prev) => [res.data, ...prev]);
+        setActiveTab('bookings');
+        fetchMe();
+      }
+    });
+
+  const handleUpdateBookingStatus = async (bookingId, status) => {
+    const res = await connectRequest(`/bookings/${bookingId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+    if (res.success && res.data) {
+      setBookings((prev) => prev.map((b) => (b.id === bookingId ? res.data : b)));
+    }
+  };
+
+  const handleSendMessage = async (receiverId, body) => {
+    const res = await connectRequest('/messages', {
+      method: 'POST',
+      body: JSON.stringify({ receiverId, body }),
+    });
+    if (res.success && res.data) {
+      setMessages((prev) => [...prev, res.data]);
+      fetchThreads();
+    }
+  };
+
+  const handleSaveProfile = async (payload) => {
+    const res = await connectRequest('/profile', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+    if (res.success && res.user) {
+      setCurrentUser(res.user);
+    }
+  };
+
+  const handleLogout = () => {
+    setConnectToken('');
+    setCurrentUser(null);
+    setBookings([]);
+    setThreads([]);
+    setActivePeer(null);
+    setMessages([]);
+  };
+
   const handleSplashComplete = useCallback(() => {
     try {
       sessionStorage.setItem(SPLASH_SESSION_KEY, '1');
-    } catch {
-      // ignore
-    }
+    } catch {}
     setShowSplash(false);
   }, []);
 
   const handleReplaySplash = () => {
     try {
       sessionStorage.removeItem(SPLASH_SESSION_KEY);
-    } catch {
-      // ignore
-    }
+    } catch {}
     setSplashRunId((n) => n + 1);
     setShowSplash(true);
   };
@@ -180,18 +411,14 @@ export default function ConnectApp() {
   const handleOnboardingComplete = useCallback(() => {
     try {
       localStorage.setItem(ONBOARDED_STORAGE_KEY, '1');
-    } catch {
-      // ignore
-    }
+    } catch {}
     setShowOnboarding(false);
   }, []);
 
   const handleReplayOnboarding = () => {
     try {
       localStorage.removeItem(ONBOARDED_STORAGE_KEY);
-    } catch {
-      // ignore
-    }
+    } catch {}
     setShowOnboarding(true);
   };
 
@@ -201,81 +428,6 @@ export default function ConnectApp() {
     if (district) next.set('district', district);
     else next.delete('district');
     setSearchParams(next, { replace: true });
-  };
-
-  const handleSaveProfile = (nextProfile) => {
-    setProfile(nextProfile);
-    writeJsonStorage(PROFILE_STORAGE_KEY, nextProfile);
-
-    if (nextProfile.role === 'teacher') {
-      setTeachers((prev) => {
-        const exists = prev.some((t) => t.id === nextProfile.id);
-        const next = exists
-          ? prev.map((t) => (t.id === nextProfile.id ? nextProfile : t))
-          : [nextProfile, ...prev];
-        writeJsonStorage(TEACHERS_STORAGE_KEY, next);
-        return next;
-      });
-    }
-  };
-
-  const handleMessageTeacher = (teacherId) => {
-    setChatThreads((prev) => {
-      const exists = prev.some((th) => th.teacherId === teacherId);
-      const next = exists ? prev : [{ teacherId, messages: [] }, ...prev];
-      writeJsonStorage(CHAT_THREADS_KEY, next);
-      return next;
-    });
-    setActiveChatTeacherId(teacherId);
-    setActiveTab('chat');
-  };
-
-  const handleSendMessage = (teacherId, text) => {
-    const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    const msg = { id: `m-${Date.now()}`, from: 'me', text, time };
-    setChatThreads((prev) => {
-      const exists = prev.some((th) => th.teacherId === teacherId);
-      const next = exists
-        ? prev.map((th) =>
-            th.teacherId === teacherId ? { ...th, messages: [...th.messages, msg] } : th
-          )
-        : [{ teacherId, messages: [msg] }, ...prev];
-      writeJsonStorage(CHAT_THREADS_KEY, next);
-      return next;
-    });
-  };
-
-  const handleBookTeacher = (teacher) => {
-    const newBooking = {
-      id: `bk-${Date.now()}`,
-      teacherId: teacher.id,
-      teacherName: teacher.name,
-      teacherAvatarUrl: teacher.avatarUrl || '',
-      subject: teacher.subjects || 'General',
-      district: teacher.district || 'Colombo',
-      mode: teacher.mode || 'Online & Physical',
-      dateTimeLabel: 'Pending confirmation',
-      status: 'upcoming',
-    };
-    setBookings((prev) => {
-      const next = [newBooking, ...prev];
-      writeJsonStorage(BOOKINGS_STORAGE_KEY, next);
-      return next;
-    });
-    setActiveTab('bookings');
-  };
-
-  const handleUpdateBookingStatus = (bookingId, nextStatus) => {
-    setBookings((prev) => {
-      const next = prev.map((b) => (b.id === bookingId ? { ...b, status: nextStatus } : b));
-      writeJsonStorage(BOOKINGS_STORAGE_KEY, next);
-      return next;
-    });
-  };
-
-  const handleGoToCreateTeacher = () => {
-    setProfileRoleRequest('teacher');
-    setActiveTab('profile');
   };
 
   const handleInstallConnect = async () => {
@@ -296,11 +448,13 @@ export default function ConnectApp() {
     return <ConnectOnboarding onComplete={handleOnboardingComplete} />;
   }
 
+  const ownPosts = currentUser ? posts.filter((p) => p.author?.id === currentUser.id) : [];
+
   return (
     <div className="min-h-screen w-full bg-[#F8FAFC] flex justify-center text-[#0F172A]">
       <div className="w-full md:max-w-md min-h-screen bg-white md:border-x md:border-slate-200 relative flex flex-col">
-        {/* Minimal Monochrome Top App Bar */}
-        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-4 h-14 flex items-center justify-between gap-2">
+        {/* Locked Sticky Top Bar */}
+        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-2.5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <img
               src="/icons/connect-icon-192.png"
@@ -308,92 +462,142 @@ export default function ConnectApp() {
               className="w-8 h-8 rounded-lg border border-slate-200 shrink-0"
             />
             <div className="min-w-0 leading-tight">
-              <h1 className="text-sm font-bold tracking-tight text-[#0F172A] truncate">
-                EduNexa Connect
-              </h1>
+              <div className="flex items-center gap-1.5">
+                <h1 className="text-sm font-bold tracking-tight text-[#0F172A] truncate">
+                  EduNexa Connect
+                </h1>
+                <span className="w-1.5 h-1.5 rounded-full bg-[#F5B700] shrink-0" />
+              </div>
               <p className="text-[10px] font-medium text-[#64748B] truncate">
                 Teachers &amp; Students • Sri Lanka
               </p>
             </div>
           </div>
 
-          {deferredPrompt && !isInstalled && (
-            <button
-              type="button"
-              onClick={handleInstallConnect}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white font-semibold text-[11px] transition-colors shrink-0"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Install</span>
-            </button>
-          )}
+          <div className="flex items-center gap-1.5 shrink-0">
+            {deferredPrompt && !isInstalled && (
+              <button
+                type="button"
+                onClick={handleInstallConnect}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 text-[#0F172A] font-semibold text-[11px] hover:bg-slate-50"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Install</span>
+              </button>
+            )}
+            {!currentUser && (
+              <button
+                type="button"
+                onClick={() => setAuthModalMode('login')}
+                className="px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white font-semibold text-[11px]"
+              >
+                Sign In
+              </button>
+            )}
+          </div>
         </header>
 
-        {/* Scrollable App Body */}
-        <main className="flex-1 overflow-y-auto px-4 py-4 pb-20 bg-[#F8FAFC]">
+        {/* Smooth Inner Scroll Body */}
+        <main className="flex-1 overflow-y-auto px-4 py-4 pb-24 bg-[#F8FAFC]">
           {activeTab === 'home' && (
             <ConnectHomeTab
-              teachers={teachers}
-              onGoToSearch={() => setActiveTab('search')}
-              onGoToCreateTeacher={handleGoToCreateTeacher}
-              onMessageTeacher={handleMessageTeacher}
-              onBookTeacher={handleBookTeacher}
+              currentUser={currentUser}
+              feedFilter={feedFilter}
+              onChangeFeedFilter={setFeedFilter}
+              posts={posts}
+              loading={loadingPosts}
+              onCreatePost={handleCreatePost}
+              onDeletePost={handleDeletePost}
+              onToggleLike={handleToggleLike}
+              onToggleFollow={handleToggleFollow}
+              onOpenAuth={setAuthModalMode}
             />
           )}
 
           {activeTab === 'search' && (
             <ConnectSearchTab
               teachers={teachers}
+              loading={loadingTeachers}
               selectedDistrict={selectedDistrict}
               onChangeDistrict={handleChangeDistrict}
-              onMessageTeacher={handleMessageTeacher}
+              searchQuery={searchQuery}
+              onChangeSearchQuery={setSearchQuery}
+              selectedMedium={selectedMedium}
+              onChangeMedium={setSelectedMedium}
+              onToggleFollow={handleToggleFollow}
+              onMessageTeacher={openChatWithPeer}
               onBookTeacher={handleBookTeacher}
-              onGoToCreateTeacher={handleGoToCreateTeacher}
             />
           )}
 
           {activeTab === 'chat' && (
             <ConnectChatTab
-              teachers={teachers}
-              chatThreads={chatThreads}
-              activeChatTeacherId={activeChatTeacherId}
-              onSelectThread={setActiveChatTeacherId}
-              onCloseThread={() => setActiveChatTeacherId(null)}
+              currentUser={currentUser}
+              threads={threads}
+              loadingThreads={loadingThreads}
+              activePeer={activePeer}
+              messages={messages}
+              loadingMessages={loadingMessages}
+              onSelectPeer={openChatWithPeer}
+              onClosePeer={() => {
+                setActivePeer(null);
+                fetchThreads();
+              }}
               onSendMessage={handleSendMessage}
+              onOpenAuth={setAuthModalMode}
               onGoToSearch={() => setActiveTab('search')}
             />
           )}
 
           {activeTab === 'bookings' && (
             <ConnectBookingsTab
+              currentUser={currentUser}
               bookings={bookings}
-              onContactTeacher={handleMessageTeacher}
+              loading={loadingBookings}
+              onContactUser={openChatWithPeer}
               onUpdateBookingStatus={handleUpdateBookingStatus}
+              onOpenAuth={setAuthModalMode}
               onGoToSearch={() => setActiveTab('search')}
             />
           )}
 
           {activeTab === 'profile' && (
             <ConnectProfileTab
-              profile={profile}
+              currentUser={currentUser}
+              ownPosts={ownPosts}
               onSaveProfile={handleSaveProfile}
-              initialRoleRequest={profileRoleRequest}
+              onDeletePost={handleDeletePost}
+              onLogout={handleLogout}
+              onOpenAuth={setAuthModalMode}
               onReplayOnboarding={handleReplayOnboarding}
               onReplaySplash={handleReplaySplash}
             />
           )}
         </main>
 
-        {/* Fixed 5-Tab Bottom Navigation */}
+        {/* Sticky 5-Tab Bottom Navigation */}
         <ConnectBottomNav
           activeTab={activeTab}
           onChangeTab={(nextTab) => {
-            if (nextTab !== 'chat') setActiveChatTeacherId(null);
-            if (nextTab !== 'profile') setProfileRoleRequest(null);
+            if (nextTab !== 'chat') setActivePeer(null);
             setActiveTab(nextTab);
           }}
         />
       </div>
+
+      {/* PickMe-Style Connect Auth Modal */}
+      {authModalMode && (
+        <ConnectAuthView
+          initialMode={authModalMode}
+          onClose={() => setAuthModalMode(null)}
+          onAuthSuccess={(user, opts) => {
+            setCurrentUser(user);
+            if (!opts?.keepModalOpen) {
+              setAuthModalMode(null);
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -2899,3 +2899,136 @@ model StoryView {
 
 
 
+
+// =========================================================================
+// EDUNEXA CONNECT — 100% ISOLATED PUBLIC MARKETPLACE MODELS (ZERO SAAS FKs)
+// =========================================================================
+
+enum ConnectRole {
+  STUDENT
+  TEACHER
+}
+
+enum ConnectStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ConnectMode {
+  ONLINE
+  PHYSICAL
+}
+
+enum ConnectBookingStatus {
+  UPCOMING
+  COMPLETED
+  CANCELLED
+}
+
+model ConnectUser {
+  id                 Int           @id @default(autoincrement())
+  name               String
+  email              String        @unique
+  phone              String?
+  passwordHash       String
+  role               ConnectRole   @default(STUDENT)
+  status             ConnectStatus @default(APPROVED)
+  avatarUrl          String?       @db.LongText
+  posterUrl          String?       @db.LongText
+  district           String        @default("Colombo")
+  medium             String        @default("English")
+  subjects           String?
+  qualification      String?
+  hourlyRate         Int?
+  bio                String?       @db.Text
+  isOnline           Boolean       @default(true)
+  isPhysical         Boolean       @default(true)
+  availabilityStatus String        @default("available")
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  followers        ConnectFollow[]   @relation("ConnectFollowing")
+  following        ConnectFollow[]   @relation("ConnectFollowers")
+  posts            ConnectPost[]     @relation("ConnectPostAuthor")
+  postLikes        ConnectPostLike[] @relation("ConnectPostLiker")
+  studentBookings  ConnectBooking[]  @relation("ConnectStudentBookings")
+  teacherBookings  ConnectBooking[]  @relation("ConnectTeacherBookings")
+  sentMessages     ConnectMessage[]  @relation("ConnectSentMessages")
+  receivedMessages ConnectMessage[]  @relation("ConnectReceivedMessages")
+
+  @@index([role, status])
+  @@index([district, medium])
+  @@map("connect_user")
+}
+
+model ConnectFollow {
+  id          Int         @id @default(autoincrement())
+  followerId  Int
+  follower    ConnectUser @relation("ConnectFollowers", fields: [followerId], references: [id], onDelete: Cascade)
+  followingId Int
+  following   ConnectUser @relation("ConnectFollowing", fields: [followingId], references: [id], onDelete: Cascade)
+  createdAt   DateTime    @default(now())
+
+  @@unique([followerId, followingId])
+  @@index([followingId])
+  @@map("connect_follow")
+}
+
+model ConnectPost {
+  id         Int               @id @default(autoincrement())
+  authorId   Int
+  author     ConnectUser       @relation("ConnectPostAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  content    String            @db.Text
+  subjectTag String?
+  createdAt  DateTime          @default(now())
+
+  likes      ConnectPostLike[]
+
+  @@index([authorId, createdAt])
+  @@map("connect_post")
+}
+
+model ConnectPostLike {
+  id        Int         @id @default(autoincrement())
+  postId    Int
+  post      ConnectPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId    Int
+  user      ConnectUser @relation("ConnectPostLiker", fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime    @default(now())
+
+  @@unique([postId, userId])
+  @@index([userId])
+  @@map("connect_post_like")
+}
+
+model ConnectBooking {
+  id          Int                  @id @default(autoincrement())
+  studentId   Int
+  student     ConnectUser          @relation("ConnectStudentBookings", fields: [studentId], references: [id], onDelete: Cascade)
+  teacherId   Int
+  teacher     ConnectUser          @relation("ConnectTeacherBookings", fields: [teacherId], references: [id], onDelete: Cascade)
+  subject     String
+  scheduledAt DateTime
+  mode        ConnectMode          @default(ONLINE)
+  status      ConnectBookingStatus @default(UPCOMING)
+  createdAt   DateTime             @default(now())
+
+  @@index([studentId, status])
+  @@index([teacherId, status])
+  @@map("connect_booking")
+}
+
+model ConnectMessage {
+  id         Int         @id @default(autoincrement())
+  senderId   Int
+  sender     ConnectUser @relation("ConnectSentMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  receiverId Int
+  receiver   ConnectUser @relation("ConnectReceivedMessages", fields: [receiverId], references: [id], onDelete: Cascade)
+  body       String      @db.Text
+  createdAt  DateTime    @default(now())
+
+  @@index([senderId, receiverId, createdAt])
+  @@index([receiverId, senderId, createdAt])
+  @@map("connect_message")
+}

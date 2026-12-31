@@ -1,157 +1,216 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { getInitials } from './connectConstants';
-import { Search, UserPlus, ArrowRight, MapPin, Users } from 'lucide-react';
+import { Heart, Trash2, Clock, FileText } from 'lucide-react';
+
+function formatRelativeTime(iso) {
+  if (!iso) return '';
+  const diffMin = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
+  if (diffMin < 1) return 'Just now';
+  if (diffMin < 60) return `${diffMin}m`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h`;
+  return `${Math.floor(diffHr / 24)}d`;
+}
 
 export default function ConnectHomeTab({
-  teachers,
-  onGoToSearch,
-  onGoToCreateTeacher,
-  onMessageTeacher,
-  onBookTeacher,
+  currentUser,
+  feedFilter,
+  onChangeFeedFilter,
+  posts,
+  loading,
+  onCreatePost,
+  onDeletePost,
+  onToggleLike,
+  onToggleFollow,
+  onOpenAuth,
 }) {
+  const [content, setContent] = useState('');
+  const [subjectTag, setSubjectTag] = useState('');
+  const [posting, setPosting] = useState(false);
+
+  const isApprovedTeacher = currentUser?.role === 'TEACHER' && currentUser?.status === 'APPROVED';
+  const isPendingTeacher = currentUser?.role === 'TEACHER' && currentUser?.status === 'PENDING';
+
+  const handleSubmitPost = async (e) => {
+    e.preventDefault();
+    if (!content.trim() || posting) return;
+    try {
+      setPosting(true);
+      await onCreatePost?.(content.trim(), subjectTag.trim());
+      setContent('');
+      setSubjectTag('');
+    } finally {
+      setPosting(false);
+    }
+  };
+
   return (
-    <div className="space-y-5">
-      {/* Clean Top Search Bar (tap jumps to Search) */}
-      <button
-        type="button"
-        onClick={onGoToSearch}
-        className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-left text-xs font-medium text-[#64748B] hover:border-slate-300 transition-colors"
-      >
-        <Search className="w-4 h-4 text-[#64748B] shrink-0" />
-        <span>Search teachers by subject or district...</span>
-      </button>
-
-      {/* Two Clean Monochrome Role / Action Cards */}
-      <div className="grid grid-cols-1 gap-2.5">
-        <button
-          type="button"
-          onClick={onGoToSearch}
-          className="w-full text-left rounded-2xl bg-white border border-slate-200 hover:border-slate-300 p-4 flex items-center justify-between gap-3 transition-colors"
-        >
-          <div className="space-y-1">
-            <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#F5B700]" />
-              For Students &amp; Parents
-            </span>
-            <h2 className="text-sm font-bold text-[#0F172A]">Find a Teacher</h2>
-            <p className="text-xs text-[#64748B]">
-              Filter by district, subject, and medium to connect directly.
-            </p>
-          </div>
-          <div className="w-9 h-9 rounded-full bg-[#F8FAFC] border border-slate-200 flex items-center justify-center shrink-0 text-[#0F172A]">
-            <ArrowRight className="w-4 h-4" />
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={onGoToCreateTeacher}
-          className="w-full text-left rounded-2xl bg-white border border-slate-200 hover:border-slate-300 p-4 flex items-center justify-between gap-3 transition-colors"
-        >
-          <div className="space-y-1">
-            <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#0F172A]" />
-              For Educators
-            </span>
-            <h2 className="text-sm font-bold text-[#0F172A]">Are you a Teacher?</h2>
-            <p className="text-xs text-[#64748B]">
-              Set up your profile, photo (DP), subjects, district &amp; fees.
-            </p>
-          </div>
-          <div className="w-9 h-9 rounded-full bg-[#0F172A] text-white flex items-center justify-center shrink-0">
-            <UserPlus className="w-4 h-4" />
-          </div>
-        </button>
+    <div className="space-y-4">
+      {/* Clean All Posts | Following Underline Tabs */}
+      <div className="flex items-center border-b border-slate-200">
+        {[
+          { id: 'all', label: 'All Posts' },
+          { id: 'following', label: 'Following' },
+        ].map((tab) => {
+          const active = feedFilter === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => onChangeFeedFilter?.(tab.id)}
+              className={`flex-1 pb-2.5 text-xs font-semibold border-b-2 transition-colors ${
+                active
+                  ? 'border-[#0F172A] text-[#0F172A]'
+                  : 'border-transparent text-[#64748B] hover:text-[#0F172A]'
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
       </div>
 
-      {/* Recommended Teachers (Real Profiles Only) */}
-      <div className="space-y-2.5">
-        <div className="flex items-center justify-between px-0.5">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
-            Recommended Teachers
-          </h3>
-          {teachers.length > 0 && (
+      {/* Pending Teacher Review Banner */}
+      {isPendingTeacher && (
+        <div className="rounded-2xl bg-white border border-slate-200 p-3.5 flex items-center gap-2.5">
+          <Clock className="w-4 h-4 text-[#64748B] shrink-0" />
+          <p className="text-xs font-medium text-[#0F172A]">
+            Your teacher application is under review. You can publish posts once approved.
+          </p>
+        </div>
+      )}
+
+      {/* Approved Teacher Compact Create Post Composer */}
+      {isApprovedTeacher && (
+        <form onSubmit={handleSubmitPost} className="rounded-2xl bg-white border border-slate-200 p-4 space-y-2.5">
+          <textarea
+            rows={2}
+            value={content}
+            onChange={(e) => setContent(e.target.value)}
+            placeholder="Share a class update or note..."
+            className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:bg-white focus:border-[#0F172A] resize-none"
+          />
+          <div className="flex items-center justify-between gap-2">
+            <input
+              type="text"
+              value={subjectTag}
+              onChange={(e) => setSubjectTag(e.target.value)}
+              placeholder="Subject tag (optional)"
+              className="flex-1 px-3 py-1.5 rounded-lg bg-[#F8FAFC] border border-slate-200 text-[11px] font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F172A]"
+            />
+            <button
+              type="submit"
+              disabled={!content.trim() || posting}
+              className="px-4 py-1.5 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold disabled:opacity-40 transition-colors"
+            >
+              {posting ? 'Posting...' : 'Post'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Posts Feed */}
+      {loading ? (
+        <div className="py-10 flex justify-center">
+          <div className="w-6 h-6 border-2 border-[#0F172A] border-t-transparent rounded-full animate-spin" />
+        </div>
+      ) : posts.length === 0 ? (
+        <div className="rounded-2xl bg-white border border-slate-200 p-7 text-center space-y-2.5">
+          <div className="w-10 h-10 mx-auto rounded-full bg-[#F8FAFC] border border-slate-200 flex items-center justify-center text-[#64748B]">
+            <FileText className="w-4 h-4" />
+          </div>
+          <p className="text-sm font-bold text-[#0F172A]">
+            {feedFilter === 'following' ? 'No posts from followed teachers yet' : 'No posts yet'}
+          </p>
+          <p className="text-xs text-[#64748B] max-w-xs mx-auto">
+            {feedFilter === 'following'
+              ? 'Follow approved teachers from Search to see their class updates here.'
+              : 'Updates and notes from approved teachers will appear here.'}
+          </p>
+          {!currentUser && (
             <button
               type="button"
-              onClick={onGoToSearch}
-              className="text-xs font-semibold text-[#0F172A] hover:underline"
+              onClick={() => onOpenAuth?.('register-student')}
+              className="mt-1 inline-flex items-center px-4 py-2 rounded-xl bg-[#0F172A] text-white text-xs font-semibold"
             >
-              View all
+              Sign In / Create Account
             </button>
           )}
         </div>
-
-        {teachers.length === 0 ? (
-          <div className="rounded-2xl bg-white border border-slate-200 p-6 text-center space-y-3">
-            <div className="w-11 h-11 mx-auto rounded-full bg-[#F8FAFC] border border-slate-200 flex items-center justify-center text-[#64748B]">
-              <Users className="w-5 h-5" />
-            </div>
-            <div className="space-y-1">
-              <p className="text-sm font-bold text-[#0F172A]">No teachers listed yet</p>
-              <p className="text-xs text-[#64748B] max-w-xs mx-auto">
-                Be the first to create a teacher profile so students across Sri Lanka can find and
-                message you directly.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={onGoToCreateTeacher}
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold transition-colors"
-            >
-              <UserPlus className="w-3.5 h-3.5" />
-              <span>Create Teacher Profile</span>
-            </button>
-          </div>
-        ) : (
-          <div className="rounded-2xl bg-white border border-slate-200 divide-y divide-slate-200 overflow-hidden">
-            {teachers.slice(0, 5).map((t) => (
-              <div key={t.id} className="p-3.5 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  {t.avatarUrl ? (
+      ) : (
+        <div className="space-y-3">
+          {posts.map((post) => (
+            <article key={post.id} className="rounded-2xl bg-white border border-slate-200 p-4 space-y-3">
+              <div className="flex items-start justify-between gap-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {post.author?.avatarUrl ? (
                     <img
-                      src={t.avatarUrl}
-                      alt={t.name}
-                      className="w-10 h-10 rounded-full object-cover border border-slate-200 shrink-0"
+                      src={post.author.avatarUrl}
+                      alt={post.author.name}
+                      className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0"
                     />
                   ) : (
-                    <div className="w-10 h-10 rounded-full bg-slate-100 border border-slate-200 text-[#0F172A] flex items-center justify-center text-xs font-bold shrink-0">
-                      {getInitials(t.name)}
+                    <div className="w-9 h-9 rounded-full bg-slate-100 border border-slate-200 text-[#0F172A] flex items-center justify-center text-xs font-bold shrink-0">
+                      {getInitials(post.author?.name)}
                     </div>
                   )}
                   <div className="min-w-0">
-                    <h4 className="text-sm font-bold text-[#0F172A] truncate">{t.name}</h4>
-                    <p className="text-xs text-[#64748B] truncate">
-                      {t.subjects || 'General'} • {t.medium}
-                    </p>
-                    <p className="text-[11px] text-[#64748B] inline-flex items-center gap-1 mt-0.5">
-                      <MapPin className="w-3 h-3 shrink-0" />
-                      <span>{t.district}</span>
-                      {t.hourlyFee ? <span>• LKR {Number(t.hourlyFee).toLocaleString()}/hr</span> : null}
+                    <div className="flex items-center gap-1.5">
+                      <h3 className="text-xs font-bold text-[#0F172A] truncate">
+                        {post.author?.name}
+                      </h3>
+                      <span className="text-[10px] text-[#64748B]">• {formatRelativeTime(post.createdAt)}</span>
+                    </div>
+                    <p className="text-[11px] text-[#64748B] truncate">
+                      {post.subjectTag || post.author?.subjects || 'Teacher'} • {post.author?.district}
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
+                {post.isOwnPost ? (
                   <button
                     type="button"
-                    onClick={() => onMessageTeacher?.(t.id)}
-                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-[#0F172A] hover:bg-slate-50 transition-colors"
+                    onClick={() => onDeletePost?.(post.id)}
+                    className="p-1.5 rounded-lg text-[#64748B] hover:text-[#0F172A] hover:bg-slate-100"
+                    aria-label="Delete post"
                   >
-                    Message
+                    <Trash2 className="w-3.5 h-3.5" />
                   </button>
+                ) : (
                   <button
                     type="button"
-                    onClick={() => onBookTeacher?.(t)}
-                    className="px-2.5 py-1.5 rounded-lg bg-[#0F172A] text-white text-xs font-semibold hover:bg-slate-800 transition-colors"
+                    onClick={() => onToggleFollow?.(post.author?.id)}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors shrink-0 ${
+                      post.isFollowingAuthor
+                        ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                        : 'bg-white text-[#0F172A] border-slate-300 hover:bg-slate-50'
+                    }`}
                   >
-                    Book
+                    {post.isFollowingAuthor ? 'Following' : '+ Follow'}
                   </button>
-                </div>
+                )}
               </div>
-            ))}
-          </div>
-        )}
-      </div>
+
+              <p className="text-xs text-[#0F172A] leading-relaxed whitespace-pre-wrap">
+                {post.content}
+              </p>
+
+              <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => onToggleLike?.(post.id)}
+                  className={`inline-flex items-center gap-1.5 text-xs font-semibold transition-colors ${
+                    post.isLiked ? 'text-[#0F172A]' : 'text-[#64748B] hover:text-[#0F172A]'
+                  }`}
+                >
+                  <Heart className={`w-3.5 h-3.5 ${post.isLiked ? 'fill-[#0F172A]' : ''}`} />
+                  <span>{post.likesCount || 0}</span>
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

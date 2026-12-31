@@ -33,6 +33,7 @@ import {
   communityRouter,
   userAvatarRouter,
 } from './routes/community.routes.js';
+import connectRoutes from './routes/connect.routes.js';
 
 import path from 'path';
 
@@ -107,6 +108,8 @@ app.use('/api/groups', groupRouter);
 app.use('/api/stories', storyRouter);
 app.use('/api/community', communityRouter);
 app.use('/api/users', userAvatarRouter);
+// Isolated EduNexa Connect Public Marketplace API (Zero SaaS tenant coupling)
+app.use('/api/connect', connectRoutes);
 
 // Global 404 handler
 app.use((req, res) => {

@@ -1,0 +1,875 @@
+import bcrypt from 'bcryptjs';
+import prisma from '../config/prisma.js';
+import { signConnectToken } from '../middleware/connectAuth.middleware.js';
+
+const sanitizeConnectUser = (user, extras = {}) => {
+  if (!user) return null;
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    phone: user.phone || '',
+    role: user.role,
+    status: user.status,
+    avatarUrl: user.avatarUrl || '',
+    posterUrl: user.posterUrl || '',
+    district: user.district,
+    medium: user.medium,
+    subjects: user.subjects || '',
+    qualification: user.qualification || '',
+    hourlyRate: user.hourlyRate ?? null,
+    bio: user.bio || '',
+    isOnline: Boolean(user.isOnline),
+    isPhysical: Boolean(user.isPhysical),
+    availabilityStatus: user.availabilityStatus || 'available',
+    createdAt: user.createdAt,
+    ...extras,
+  };
+};
+
+// =========================================================================
+// 1. AUTH & PROFILE (/api/connect/auth/*, /api/connect/profile)
+// =========================================================================
+
+export const registerStudent = async (req, res) => {
+  try {
+    const { name, email, phone, password, district, medium } = req.body || {};
+    const cleanName = String(name || '').trim();
+    const rawIdentifier = String(email || phone || '').trim().toLowerCase();
+    const cleanPhone = String(phone || '').trim();
+
+    if (!cleanName || !rawIdentifier || !password || String(password).length < 6) {
+      return res.status(400).json({
+        success: false,
+        message: 'Full name, email or phone, and a password (min 6 chars) are required.',
+      });
+    }
+
+    const normalizedEmail = rawIdentifier.includes('@')
+      ? rawIdentifier
+      : `${rawIdentifier.replace(/[^a-z0-9]/g, '')}@phone.connect.edunexa.lk`;
+
+    const existing = await prisma.connectUser.findUnique({ where: { email: normalizedEmail } });
+    if (existing) {
+      return res.status(409).json({
+        success: false,
+        message: 'An account with this email or phone already exists.',
+      });
+    }
+
+    const passwordHash = await bcrypt.hash(String(password), 10);
+    const created = await prisma.connectUser.create({
+      data: {
+        name: cleanName,
+        email: normalizedEmail,
+        phone: cleanPhone || (rawIdentifier.includes('@') ? null : rawIdentifier),
+        passwordHash,
+        role: 'STUDENT',
+        status: 'APPROVED',
+        district: String(district || 'Colombo').trim(),
+        medium: String(medium || 'English').trim(),
+      },
+    });
+
+    const token = signConnectToken(created);
+    return res.status(201).json({
+      success: true,
+      token,
+      user: sanitizeConnectUser(created, { followersCount: 0, postsCount: 0, bookingsCount: 0 }),
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const applyTeacher = async (req, res) => {
+  try {
+    const {
+      name,
+      email,
+      phone,
+      password,
+      district,
+      medium,
+      subjects,
+      qualification,
+      hourlyRate,
+      bio,
+      isOnline,
+      isPhysical,
+      avatarUrl,
+      posterUrl,
+    } = req.body || {};
+
+    const cleanName = String(name || '').trim();
+    const rawIdentifier = String(email || phone || '').trim().toLowerCase();
+    const cleanSubjects = String(subjects || '').trim();
+
+    if (!cleanName || !rawIdentifier || !password || String(password).length < 6 || !cleanSubjects) {
+      return res.status(400).json({
+        success: false,
+        message: 'Name, email/phone, password (min 6 chars), and subjects are required.',
+      });
+    }
+
+    if (!posterUrl || !String(posterUrl).trim()) {
+      return res.status(400).json({
+        success: false,
+        message: 'A class poster or flyer image is required for teacher verification.',
+      });
+    }
+
+    const normalizedEmail = rawIdentifier.includes('@')
+      ? rawIdentifier
+      : `${rawIdentifier.replace(/[^a-z0-9]/g, '')}@phone.connect.edunexa.lk`;
+
+    const existing = await prisma.connectUser.findUnique({ where: { email: normalizedEmail } });
+    if (existing) {
+      return res.status(409).json({
+        success: false,
+        message: 'An account with this email or phone already exists.',
+      });
+    }
+
+    const passwordHash = await bcrypt.hash(String(password), 10);
+    const parsedRate =
+      hourlyRate !== undefined && hourlyRate !== null && String(hourlyRate).trim() !== ''
+        ? parseInt(hourlyRate, 10)
+        : null;
+
+    const created = await prisma.connectUser.create({
+      data: {
+        name: cleanName,
+        email: normalizedEmail,
+        phone: String(phone || '').trim() || (rawIdentifier.includes('@') ? null : rawIdentifier),
+        passwordHash,
+        role: 'TEACHER',
+        status: 'PENDING',
+        avatarUrl: avatarUrl ? String(avatarUrl) : null,
+        posterUrl: String(posterUrl),
+        district: String(district || 'Colombo').trim(),
+        medium: String(medium || 'English').trim(),
+        subjects: cleanSubjects,
+        qualification: qualification ? String(qualification).trim() : null,
+        hourlyRate: parsedRate !== null && !isNaN(parsedRate) ? parsedRate : null,
+        bio: bio ? String(bio).trim() : null,
+        isOnline: isOnline !== false,
+        isPhysical: isPhysical !== false,
+      },
+    });
+
+    const token = signConnectToken(created);
+    return res.status(201).json({
+      success: true,
+      message: 'Application submitted — pending review.',
+      token,
+      user: sanitizeConnectUser(created, { followersCount: 0, postsCount: 0, bookingsCount: 0 }),
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const loginConnect = async (req, res) => {
+  try {
+    const { identifier, email, password } = req.body || {};
+    const raw = String(identifier || email || '').trim().toLowerCase();
+
+    if (!raw || !password) {
+      return res.status(400).json({ success: false, message: 'Email/phone and password are required.' });
+    }
+
+    const normalizedEmail = raw.includes('@')
+      ? raw
+      : `${raw.replace(/[^a-z0-9]/g, '')}@phone.connect.edunexa.lk`;
+
+    const user = await prisma.connectUser.findFirst({
+      where: {
+        OR: [{ email: normalizedEmail }, { phone: raw }],
+      },
+    });
+
+    if (!user) {
+      return res.status(401).json({ success: false, message: 'Invalid credentials.' });
+    }
+
+    const valid = await bcrypt.compare(String(password), user.passwordHash);
+    if (!valid) {
+      return res.status(401).json({ success: false, message: 'Invalid credentials.' });
+    }
+
+    const [followersCount, postsCount, bookingsCount] = await Promise.all([
+      prisma.connectFollow.count({ where: { followingId: user.id } }),
+      prisma.connectPost.count({ where: { authorId: user.id } }),
+      prisma.connectBooking.count({
+        where: { OR: [{ studentId: user.id }, { teacherId: user.id }] },
+      }),
+    ]);
+
+    const token = signConnectToken(user);
+    return res.json({
+      success: true,
+      token,
+      user: sanitizeConnectUser(user, { followersCount, postsCount, bookingsCount }),
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const getConnectMe = async (req, res) => {
+  try {
+    const user = req.connectUser;
+    const [followersCount, postsCount, bookingsCount] = await Promise.all([
+      prisma.connectFollow.count({ where: { followingId: user.id } }),
+      prisma.connectPost.count({ where: { authorId: user.id } }),
+      prisma.connectBooking.count({
+        where: { OR: [{ studentId: user.id }, { teacherId: user.id }] },
+      }),
+    ]);
+
+    return res.json({
+      success: true,
+      user: sanitizeConnectUser(user, { followersCount, postsCount, bookingsCount }),
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const updateConnectProfile = async (req, res) => {
+  try {
+    const user = req.connectUser;
+    const {
+      name,
+      phone,
+      district,
+      medium,
+      subjects,
+      qualification,
+      hourlyRate,
+      bio,
+      isOnline,
+      isPhysical,
+      availabilityStatus,
+      avatarUrl,
+      posterUrl,
+    } = req.body || {};
+
+    const data = {};
+    if (name !== undefined && String(name).trim()) data.name = String(name).trim();
+    if (phone !== undefined) data.phone = String(phone || '').trim() || null;
+    if (district !== undefined) data.district = String(district || 'Colombo').trim();
+    if (medium !== undefined) data.medium = String(medium || 'English').trim();
+    if (avatarUrl !== undefined) data.avatarUrl = avatarUrl ? String(avatarUrl) : null;
+
+    if (user.role === 'TEACHER') {
+      if (subjects !== undefined) data.subjects = String(subjects || '').trim() || null;
+      if (qualification !== undefined) data.qualification = String(qualification || '').trim() || null;
+      if (hourlyRate !== undefined) {
+        const parsed = String(hourlyRate).trim() === '' ? null : parseInt(hourlyRate, 10);
+        data.hourlyRate = parsed !== null && !isNaN(parsed) ? parsed : null;
+      }
+      if (bio !== undefined) data.bio = String(bio || '').trim() || null;
+      if (typeof isOnline === 'boolean') data.isOnline = isOnline;
+      if (typeof isPhysical === 'boolean') data.isPhysical = isPhysical;
+      if (availabilityStatus !== undefined) data.availabilityStatus = String(availabilityStatus);
+      if (posterUrl !== undefined) data.posterUrl = posterUrl ? String(posterUrl) : null;
+    }
+
+    const updated = await prisma.connectUser.update({
+      where: { id: user.id },
+      data,
+    });
+
+    const [followersCount, postsCount, bookingsCount] = await Promise.all([
+      prisma.connectFollow.count({ where: { followingId: user.id } }),
+      prisma.connectPost.count({ where: { authorId: user.id } }),
+      prisma.connectBooking.count({
+        where: { OR: [{ studentId: user.id }, { teacherId: user.id }] },
+      }),
+    ]);
+
+    return res.json({
+      success: true,
+      user: sanitizeConnectUser(updated, { followersCount, postsCount, bookingsCount }),
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// =========================================================================
+// 2. ADMIN APPROVALS (Protected by x-connect-admin-key)
+// =========================================================================
+
+export const listPendingTeachers = async (req, res) => {
+  try {
+    const status = String(req.query.status || 'PENDING').toUpperCase();
+    const where = { role: 'TEACHER' };
+    if (['PENDING', 'APPROVED', 'REJECTED'].includes(status)) {
+      where.status = status;
+    }
+
+    const teachers = await prisma.connectUser.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return res.json({
+      success: true,
+      data: teachers.map((t) => sanitizeConnectUser(t)),
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const updateTeacherStatus = async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    const nextStatus = String(req.body?.status || '').toUpperCase();
+    if (isNaN(id) || !['APPROVED', 'REJECTED', 'PENDING'].includes(nextStatus)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Valid teacher ID and status (APPROVED, REJECTED, or PENDING) are required.',
+      });
+    }
+
+    const existing = await prisma.connectUser.findFirst({
+      where: { id, role: 'TEACHER' },
+    });
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Teacher application not found.' });
+    }
+
+    const updated = await prisma.connectUser.update({
+      where: { id },
+      data: { status: nextStatus },
+    });
+
+    return res.json({
+      success: true,
+      message: `Teacher ${updated.name} marked as ${nextStatus}.`,
+      data: sanitizeConnectUser(updated),
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// =========================================================================
+// 3. PUBLIC TEACHER DIRECTORY & FOLLOW (/api/connect/teachers)
+// =========================================================================
+
+export const listApprovedTeachers = async (req, res) => {
+  try {
+    const { district, medium, q } = req.query;
+    const where = {
+      role: 'TEACHER',
+      status: 'APPROVED',
+    };
+
+    if (district && String(district).trim()) {
+      where.district = String(district).trim();
+    }
+    if (medium && String(medium).trim() && String(medium).trim() !== 'All') {
+      where.medium = String(medium).trim();
+    }
+    if (q && String(q).trim()) {
+      const search = String(q).trim();
+      where.OR = [
+        { name: { contains: search } },
+        { subjects: { contains: search } },
+        { district: { contains: search } },
+      ];
+    }
+
+    const teachers = await prisma.connectUser.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      include: {
+        _count: { select: { followers: true, posts: true } },
+      },
+      take: 100,
+    });
+
+    let followingSet = new Set();
+    if (req.connectUser) {
+      const follows = await prisma.connectFollow.findMany({
+        where: { followerId: req.connectUser.id },
+        select: { followingId: true },
+      });
+      followingSet = new Set(follows.map((f) => f.followingId));
+    }
+
+    const data = teachers.map((t) =>
+      sanitizeConnectUser(t, {
+        followersCount: t._count.followers,
+        postsCount: t._count.posts,
+        isFollowing: followingSet.has(t.id),
+      })
+    );
+
+    return res.json({ success: true, data });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const toggleFollowTeacher = async (req, res) => {
+  try {
+    const teacherId = parseInt(req.params.id, 10);
+    const followerId = req.connectUser.id;
+
+    if (isNaN(teacherId)) {
+      return res.status(400).json({ success: false, message: 'Invalid teacher ID.' });
+    }
+    if (teacherId === followerId) {
+      return res.status(400).json({ success: false, message: 'You cannot follow yourself.' });
+    }
+
+    const teacher = await prisma.connectUser.findFirst({
+      where: { id: teacherId, role: 'TEACHER', status: 'APPROVED' },
+      select: { id: true },
+    });
+    if (!teacher) {
+      return res.status(404).json({ success: false, message: 'Approved teacher not found.' });
+    }
+
+    const existing = await prisma.connectFollow.findUnique({
+      where: { followerId_followingId: { followerId, followingId: teacherId } },
+    });
+
+    let isFollowing = false;
+    if (existing) {
+      await prisma.connectFollow.delete({ where: { id: existing.id } });
+      isFollowing = false;
+    } else {
+      await prisma.connectFollow.create({
+        data: { followerId, followingId: teacherId },
+      });
+      isFollowing = true;
+    }
+
+    const followersCount = await prisma.connectFollow.count({
+      where: { followingId: teacherId },
+    });
+
+    return res.json({
+      success: true,
+      data: { teacherId, isFollowing, followersCount },
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// =========================================================================
+// 4. POSTS & LIKES (/api/connect/posts)
+// =========================================================================
+
+export const listPosts = async (req, res) => {
+  try {
+    const filter = String(req.query.filter || 'all').toLowerCase();
+    const authorIdParam = req.query.authorId ? parseInt(req.query.authorId, 10) : null;
+
+    let followingSet = new Set();
+    if (req.connectUser) {
+      const follows = await prisma.connectFollow.findMany({
+        where: { followerId: req.connectUser.id },
+        select: { followingId: true },
+      });
+      followingSet = new Set(follows.map((f) => f.followingId));
+    }
+
+    const where = {
+      author: { role: 'TEACHER', status: 'APPROVED' },
+    };
+
+    if (authorIdParam && !isNaN(authorIdParam)) {
+      where.authorId = authorIdParam;
+    } else if (filter === 'following') {
+      if (!req.connectUser || followingSet.size === 0) {
+        return res.json({ success: true, data: [] });
+      }
+      where.authorId = { in: Array.from(followingSet) };
+    }
+
+    const posts = await prisma.connectPost.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      take: 60,
+      include: {
+        author: {
+          select: {
+            id: true,
+            name: true,
+            avatarUrl: true,
+            district: true,
+            medium: true,
+            subjects: true,
+            role: true,
+            status: true,
+          },
+        },
+        _count: { select: { likes: true } },
+      },
+    });
+
+    let likedPostIds = new Set();
+    if (req.connectUser && posts.length > 0) {
+      const likes = await prisma.connectPostLike.findMany({
+        where: {
+          userId: req.connectUser.id,
+          postId: { in: posts.map((p) => p.id) },
+        },
+        select: { postId: true },
+      });
+      likedPostIds = new Set(likes.map((l) => l.postId));
+    }
+
+    const data = posts.map((p) => ({
+      id: p.id,
+      content: p.content,
+      subjectTag: p.subjectTag || '',
+      createdAt: p.createdAt,
+      likesCount: p._count.likes,
+      isLiked: likedPostIds.has(p.id),
+      isFollowingAuthor: followingSet.has(p.authorId),
+      isOwnPost: Boolean(req.connectUser && req.connectUser.id === p.authorId),
+      author: p.author,
+    }));
+
+    return res.json({ success: true, data });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const createPost = async (req, res) => {
+  try {
+    const user = req.connectUser;
+    if (user.role !== 'TEACHER' || user.status !== 'APPROVED') {
+      return res.status(403).json({
+        success: false,
+        message: 'Only approved teachers can publish posts.',
+      });
+    }
+
+    const content = String(req.body?.content || '').trim();
+    const subjectTag = String(req.body?.subjectTag || user.subjects || '').trim().slice(0, 80);
+
+    if (!content) {
+      return res.status(400).json({ success: false, message: 'Post content is required.' });
+    }
+
+    const post = await prisma.connectPost.create({
+      data: {
+        authorId: user.id,
+        content: content.slice(0, 2000),
+        subjectTag: subjectTag || null,
+      },
+      include: {
+        author: {
+          select: {
+            id: true,
+            name: true,
+            avatarUrl: true,
+            district: true,
+            medium: true,
+            subjects: true,
+            role: true,
+            status: true,
+          },
+        },
+      },
+    });
+
+    return res.status(201).json({
+      success: true,
+      data: {
+        id: post.id,
+        content: post.content,
+        subjectTag: post.subjectTag || '',
+        createdAt: post.createdAt,
+        likesCount: 0,
+        isLiked: false,
+        isFollowingAuthor: false,
+        isOwnPost: true,
+        author: post.author,
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const deletePost = async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (isNaN(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid post ID.' });
+    }
+
+    const existing = await prisma.connectPost.findUnique({ where: { id } });
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Post not found.' });
+    }
+    if (existing.authorId !== req.connectUser.id) {
+      return res.status(403).json({ success: false, message: 'You can only delete your own posts.' });
+    }
+
+    await prisma.connectPost.delete({ where: { id } });
+    return res.json({ success: true, message: 'Post deleted.' });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const togglePostLike = async (req, res) => {
+  try {
+    const postId = parseInt(req.params.id, 10);
+    const userId = req.connectUser.id;
+    if (isNaN(postId)) {
+      return res.status(400).json({ success: false, message: 'Invalid post ID.' });
+    }
+
+    const post = await prisma.connectPost.findUnique({ where: { id: postId }, select: { id: true } });
+    if (!post) {
+      return res.status(404).json({ success: false, message: 'Post not found.' });
+    }
+
+    const existing = await prisma.connectPostLike.findUnique({
+      where: { postId_userId: { postId, userId } },
+    });
+
+    let isLiked = false;
+    if (existing) {
+      await prisma.connectPostLike.delete({ where: { id: existing.id } });
+      isLiked = false;
+    } else {
+      await prisma.connectPostLike.create({ data: { postId, userId } });
+      isLiked = true;
+    }
+
+    const likesCount = await prisma.connectPostLike.count({ where: { postId } });
+    return res.json({ success: true, data: { postId, isLiked, likesCount } });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// =========================================================================
+// 5. BOOKINGS (/api/connect/bookings)
+// =========================================================================
+
+export const listBookings = async (req, res) => {
+  try {
+    const userId = req.connectUser.id;
+    const bookings = await prisma.connectBooking.findMany({
+      where: {
+        OR: [{ studentId: userId }, { teacherId: userId }],
+      },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        student: { select: { id: true, name: true, avatarUrl: true, district: true, phone: true } },
+        teacher: { select: { id: true, name: true, avatarUrl: true, district: true, subjects: true } },
+      },
+    });
+
+    return res.json({ success: true, data: bookings });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const createBooking = async (req, res) => {
+  try {
+    const studentId = req.connectUser.id;
+    const teacherId = parseInt(req.body?.teacherId, 10);
+    const subject = String(req.body?.subject || '').trim();
+    const mode = String(req.body?.mode || 'ONLINE').toUpperCase() === 'PHYSICAL' ? 'PHYSICAL' : 'ONLINE';
+    const scheduledAtRaw = req.body?.scheduledAt;
+
+    if (isNaN(teacherId)) {
+      return res.status(400).json({ success: false, message: 'Valid teacherId is required.' });
+    }
+    if (teacherId === studentId) {
+      return res.status(400).json({ success: false, message: 'You cannot book your own class.' });
+    }
+
+    const teacher = await prisma.connectUser.findFirst({
+      where: { id: teacherId, role: 'TEACHER', status: 'APPROVED' },
+    });
+    if (!teacher) {
+      return res.status(404).json({ success: false, message: 'Approved teacher not found.' });
+    }
+
+    const scheduledAt = scheduledAtRaw
+      ? new Date(scheduledAtRaw)
+      : new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+    const created = await prisma.connectBooking.create({
+      data: {
+        studentId,
+        teacherId,
+        subject: subject || teacher.subjects || 'General Session',
+        scheduledAt: isNaN(scheduledAt.getTime()) ? new Date(Date.now() + 86400000) : scheduledAt,
+        mode,
+        status: 'UPCOMING',
+      },
+      include: {
+        student: { select: { id: true, name: true, avatarUrl: true, district: true, phone: true } },
+        teacher: { select: { id: true, name: true, avatarUrl: true, district: true, subjects: true } },
+      },
+    });
+
+    return res.status(201).json({ success: true, data: created });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const updateBooking = async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    const userId = req.connectUser.id;
+    const status = String(req.body?.status || '').toUpperCase();
+
+    if (isNaN(id) || !['UPCOMING', 'COMPLETED', 'CANCELLED'].includes(status)) {
+      return res.status(400).json({ success: false, message: 'Invalid booking ID or status.' });
+    }
+
+    const existing = await prisma.connectBooking.findUnique({ where: { id } });
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Booking not found.' });
+    }
+    if (existing.studentId !== userId && existing.teacherId !== userId) {
+      return res.status(403).json({ success: false, message: 'Access denied.' });
+    }
+
+    const updated = await prisma.connectBooking.update({
+      where: { id },
+      data: { status },
+      include: {
+        student: { select: { id: true, name: true, avatarUrl: true, district: true, phone: true } },
+        teacher: { select: { id: true, name: true, avatarUrl: true, district: true, subjects: true } },
+      },
+    });
+
+    return res.json({ success: true, data: updated });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// =========================================================================
+// 6. MESSAGES (/api/connect/messages/*)
+// =========================================================================
+
+export const listMessageThreads = async (req, res) => {
+  try {
+    const userId = req.connectUser.id;
+    const messages = await prisma.connectMessage.findMany({
+      where: {
+        OR: [{ senderId: userId }, { receiverId: userId }],
+      },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        sender: { select: { id: true, name: true, avatarUrl: true, role: true, subjects: true, district: true } },
+        receiver: { select: { id: true, name: true, avatarUrl: true, role: true, subjects: true, district: true } },
+      },
+      take: 300,
+    });
+
+    const threadMap = new Map();
+    for (const msg of messages) {
+      const peer = msg.senderId === userId ? msg.receiver : msg.sender;
+      if (!peer || threadMap.has(peer.id)) continue;
+      threadMap.set(peer.id, {
+        peer,
+        lastMessage: {
+          id: msg.id,
+          body: msg.body,
+          senderId: msg.senderId,
+          createdAt: msg.createdAt,
+        },
+      });
+    }
+
+    return res.json({ success: true, data: Array.from(threadMap.values()) });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const getMessagesWithUser = async (req, res) => {
+  try {
+    const meId = req.connectUser.id;
+    const peerId = parseInt(req.params.userId, 10);
+    if (isNaN(peerId)) {
+      return res.status(400).json({ success: false, message: 'Invalid user ID.' });
+    }
+
+    const [peer, messages] = await Promise.all([
+      prisma.connectUser.findUnique({
+        where: { id: peerId },
+        select: { id: true, name: true, avatarUrl: true, role: true, subjects: true, district: true },
+      }),
+      prisma.connectMessage.findMany({
+        where: {
+          OR: [
+            { senderId: meId, receiverId: peerId },
+            { senderId: peerId, receiverId: meId },
+          ],
+        },
+        orderBy: { createdAt: 'asc' },
+        take: 200,
+      }),
+    ]);
+
+    if (!peer) {
+      return res.status(404).json({ success: false, message: 'User not found.' });
+    }
+
+    return res.json({ success: true, data: { peer, messages } });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const sendConnectMessage = async (req, res) => {
+  try {
+    const senderId = req.connectUser.id;
+    const receiverId = parseInt(req.body?.receiverId, 10);
+    const body = String(req.body?.body || '').trim();
+
+    if (isNaN(receiverId) || !body) {
+      return res.status(400).json({ success: false, message: 'receiverId and message body are required.' });
+    }
+    if (receiverId === senderId) {
+      return res.status(400).json({ success: false, message: 'Cannot message yourself.' });
+    }
+
+    const receiver = await prisma.connectUser.findUnique({
+      where: { id: receiverId },
+      select: { id: true },
+    });
+    if (!receiver) {
+      return res.status(404).json({ success: false, message: 'Recipient not found.' });
+    }
+
+    const created = await prisma.connectMessage.create({
+      data: {
+        senderId,
+        receiverId,
+        body: body.slice(0, 2000),
+      },
+    });
+
+    return res.status(201).json({ success: true, data: created });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};

@@ -1,37 +1,28 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import { CONNECT_DISTRICTS, CONNECT_MEDIUMS, getInitials } from './connectConstants';
-import { Search, MapPin, X, UserPlus } from 'lucide-react';
+import { Search, MapPin, X, Users } from 'lucide-react';
 
 export default function ConnectSearchTab({
   teachers,
+  loading,
   selectedDistrict,
   onChangeDistrict,
+  searchQuery,
+  onChangeSearchQuery,
+  selectedMedium,
+  onChangeMedium,
+  onToggleFollow,
   onMessageTeacher,
   onBookTeacher,
-  onGoToCreateTeacher,
 }) {
-  const [query, setQuery] = useState('');
-  const [medium, setMedium] = useState('All');
+  const [localInput, setLocalInput] = useState(searchQuery || '');
 
-  const filteredTeachers = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return teachers.filter((t) => {
-      if (selectedDistrict && String(t.district || '').toLowerCase() !== selectedDistrict.toLowerCase()) {
-        return false;
-      }
-      if (medium !== 'All' && t.medium !== medium) {
-        return false;
-      }
-      if (q) {
-        return (
-          String(t.name || '').toLowerCase().includes(q) ||
-          String(t.subjects || '').toLowerCase().includes(q) ||
-          String(t.district || '').toLowerCase().includes(q)
-        );
-      }
-      return true;
-    });
-  }, [teachers, query, selectedDistrict, medium]);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      onChangeSearchQuery?.(localInput);
+    }, 220);
+    return () => clearTimeout(timer);
+  }, [localInput]);
 
   return (
     <div className="space-y-4">
@@ -41,15 +32,15 @@ export default function ConnectSearchTab({
           <Search className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by teacher name or subject..."
+            value={localInput}
+            onChange={(e) => setLocalInput(e.target.value)}
+            placeholder="Search approved teachers by name or subject..."
             className="w-full pl-10 pr-8 py-2.5 rounded-xl bg-white border border-slate-200 text-xs font-medium text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:border-[#0F172A]"
           />
-          {query && (
+          {localInput && (
             <button
               type="button"
-              onClick={() => setQuery('')}
+              onClick={() => setLocalInput('')}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#64748B] hover:text-[#0F172A]"
               aria-label="Clear search"
             >
@@ -88,12 +79,12 @@ export default function ConnectSearchTab({
 
         <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
           {CONNECT_MEDIUMS.map((m) => {
-            const active = medium === m;
+            const active = selectedMedium === m;
             return (
               <button
                 key={m}
                 type="button"
-                onClick={() => setMedium(m)}
+                onClick={() => onChangeMedium?.(m)}
                 className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition-colors ${
                   active
                     ? 'bg-[#0F172A] text-white border-[#0F172A]'
@@ -107,95 +98,107 @@ export default function ConnectSearchTab({
         </div>
       </div>
 
-      {/* Results Header */}
-      <div className="flex items-center justify-between px-0.5 text-[11px] font-semibold text-[#64748B]">
-        <span>
-          {filteredTeachers.length} {filteredTeachers.length === 1 ? 'teacher' : 'teachers'}
-          {selectedDistrict ? ` in ${selectedDistrict}` : ''}
-        </span>
+      {/* Results Count */}
+      <div className="px-0.5 text-[11px] font-semibold text-[#64748B]">
+        {loading
+          ? 'Loading teachers...'
+          : `${teachers.length} approved ${teachers.length === 1 ? 'teacher' : 'teachers'}${
+              selectedDistrict ? ` in ${selectedDistrict}` : ''
+            }`}
       </div>
 
-      {/* Clean List-Style Directory Rows or Minimal Empty State */}
-      {filteredTeachers.length === 0 ? (
-        <div className="rounded-2xl bg-white border border-slate-200 p-7 text-center space-y-3">
-          <div className="w-11 h-11 mx-auto rounded-full bg-[#F8FAFC] border border-slate-200 flex items-center justify-center text-[#64748B]">
-            <Search className="w-5 h-5" />
+      {/* Approved Teachers Directory */}
+      {loading ? (
+        <div className="py-10 flex justify-center">
+          <div className="w-6 h-6 border-2 border-[#0F172A] border-t-transparent rounded-full animate-spin" />
+        </div>
+      ) : teachers.length === 0 ? (
+        <div className="rounded-2xl bg-white border border-slate-200 p-7 text-center space-y-2.5">
+          <div className="w-10 h-10 mx-auto rounded-full bg-[#F8FAFC] border border-slate-200 flex items-center justify-center text-[#64748B]">
+            <Users className="w-4 h-4" />
           </div>
-          <div className="space-y-1">
-            <p className="text-sm font-bold text-[#0F172A]">
-              {selectedDistrict
-                ? `No tutors registered in ${selectedDistrict} yet`
-                : 'No tutors match your search yet'}
-            </p>
-            <p className="text-xs text-[#64748B] max-w-xs mx-auto">
-              Real teacher profiles will appear here once teachers publish their profiles.
-            </p>
-          </div>
-          <div className="flex items-center justify-center gap-2 pt-1">
-            {(selectedDistrict || query || medium !== 'All') && (
-              <button
-                type="button"
-                onClick={() => {
-                  setQuery('');
-                  setMedium('All');
-                  onChangeDistrict?.('');
-                }}
-                className="px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-[#0F172A] hover:bg-slate-50"
-              >
-                Reset Filters
-              </button>
-            )}
+          <p className="text-sm font-bold text-[#0F172A]">
+            {selectedDistrict
+              ? `No tutors registered in ${selectedDistrict} yet`
+              : 'No approved tutors found'}
+          </p>
+          <p className="text-xs text-[#64748B] max-w-xs mx-auto">
+            Approved teacher profiles will appear here automatically.
+          </p>
+          {(selectedDistrict || localInput || selectedMedium !== 'All') && (
             <button
               type="button"
-              onClick={onGoToCreateTeacher}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0F172A] text-white text-xs font-semibold hover:bg-slate-800"
+              onClick={() => {
+                setLocalInput('');
+                onChangeSearchQuery?.('');
+                onChangeMedium?.('All');
+                onChangeDistrict?.('');
+              }}
+              className="mt-1 px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-[#0F172A] hover:bg-slate-50"
             >
-              <UserPlus className="w-3.5 h-3.5" />
-              <span>Create Teacher Profile</span>
+              Reset Filters
             </button>
-          </div>
+          )}
         </div>
       ) : (
         <div className="rounded-2xl bg-white border border-slate-200 divide-y divide-slate-200 overflow-hidden">
-          {filteredTeachers.map((t) => (
-            <div key={t.id} className="p-4 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                {t.avatarUrl ? (
-                  <img
-                    src={t.avatarUrl}
-                    alt={t.name}
-                    className="w-11 h-11 rounded-full object-cover border border-slate-200 shrink-0"
-                  />
-                ) : (
-                  <div className="w-11 h-11 rounded-full bg-slate-100 border border-slate-200 text-[#0F172A] flex items-center justify-center text-xs font-bold shrink-0">
-                    {getInitials(t.name)}
+          {teachers.map((t) => (
+            <div key={t.id} className="p-4 space-y-3">
+              <div className="flex items-start justify-between gap-2.5">
+                <div className="flex items-center gap-3 min-w-0">
+                  {t.avatarUrl ? (
+                    <img
+                      src={t.avatarUrl}
+                      alt={t.name}
+                      className="w-11 h-11 rounded-full object-cover border border-slate-200 shrink-0"
+                    />
+                  ) : (
+                    <div className="w-11 h-11 rounded-full bg-slate-100 border border-slate-200 text-[#0F172A] flex items-center justify-center text-xs font-bold shrink-0">
+                      {getInitials(t.name)}
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-bold text-[#0F172A] truncate">{t.name}</h3>
+                    <p className="text-xs text-[#64748B] truncate">
+                      {t.subjects || 'Teacher'} • {t.district}
+                    </p>
+                    <p className="text-[11px] text-[#64748B] mt-0.5 truncate">
+                      {t.medium}
+                      {t.hourlyRate ? ` • LKR ${Number(t.hourlyRate).toLocaleString()}/hr` : ''}
+                      {` • ${t.followersCount || 0} follower${t.followersCount === 1 ? '' : 's'}`}
+                    </p>
                   </div>
-                )}
-
-                <div className="min-w-0">
-                  <h3 className="text-sm font-bold text-[#0F172A] truncate">{t.name}</h3>
-                  <p className="text-xs text-[#64748B] truncate">
-                    {t.subjects || 'General'} • {t.district}
-                  </p>
-                  <p className="text-[11px] text-[#64748B] mt-0.5 truncate">
-                    {t.medium} • {t.mode || 'Online & Physical'}
-                    {t.hourlyFee ? ` • LKR ${Number(t.hourlyFee).toLocaleString()}/hr` : ''}
-                  </p>
                 </div>
-              </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
-                  onClick={() => onMessageTeacher?.(t.id)}
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-[#0F172A] hover:bg-slate-50 transition-colors"
+                  onClick={() => onToggleFollow?.(t.id)}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors shrink-0 ${
+                    t.isFollowing
+                      ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                      : 'bg-white text-[#0F172A] border-slate-300 hover:bg-slate-50'
+                  }`}
+                >
+                  {t.isFollowing ? 'Following' : '+ Follow'}
+                </button>
+              </div>
+
+              {t.bio && (
+                <p className="text-xs text-[#64748B] leading-relaxed line-clamp-2">{t.bio}</p>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => onMessageTeacher?.(t)}
+                  className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-[#0F172A] hover:bg-slate-50 transition-colors"
                 >
                   Message
                 </button>
                 <button
                   type="button"
                   onClick={() => onBookTeacher?.(t)}
-                  className="px-2.5 py-1.5 rounded-lg bg-[#0F172A] text-white text-xs font-semibold hover:bg-slate-800 transition-colors"
+                  className="px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold transition-colors"
                 >
                   Book
                 </button>
