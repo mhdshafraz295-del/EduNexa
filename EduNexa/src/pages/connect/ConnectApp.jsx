@@ -451,10 +451,10 @@ export default function ConnectApp() {
   const ownPosts = currentUser ? posts.filter((p) => p.author?.id === currentUser.id) : [];
 
   return (
-    <div className="min-h-screen w-full bg-[#F8FAFC] flex justify-center text-[#0F172A]">
-      <div className="w-full md:max-w-md min-h-screen bg-white md:border-x md:border-slate-200 relative flex flex-col">
-        {/* Locked Sticky Top Bar */}
-        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-2.5 flex items-center justify-between gap-2">
+    <div className="h-[100dvh] w-full overflow-hidden bg-slate-50 flex justify-center text-[#0F172A]">
+      <div className="w-full md:max-w-md h-[100dvh] overflow-hidden bg-white md:border-x md:border-slate-200 relative flex flex-col">
+        {/* Permanently Pinned Top Bar */}
+        <header className="shrink-0 z-30 bg-white border-b border-slate-200 px-4 py-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <img
               src="/icons/connect-icon-192.png"
@@ -497,8 +497,8 @@ export default function ConnectApp() {
           </div>
         </header>
 
-        {/* Smooth Inner Scroll Body */}
-        <main className="flex-1 overflow-y-auto px-4 py-4 pb-24 bg-[#F8FAFC]">
+        {/* Only Middle Content Scrolls */}
+        <main className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-3 pb-6 bg-[#F8FAFC]">
           {activeTab === 'home' && (
             <ConnectHomeTab
               currentUser={currentUser}

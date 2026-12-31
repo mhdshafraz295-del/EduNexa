@@ -13,7 +13,7 @@ export default function ConnectBottomNav({ activeTab, onChangeTab }) {
   return (
     <nav
       aria-label="EduNexa Connect navigation"
-      className="sticky bottom-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+      className="shrink-0 z-30 bg-white border-t border-slate-200 px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
     >
       <div className="grid grid-cols-5 gap-1">
         {NAV_TABS.map((tab) => {
