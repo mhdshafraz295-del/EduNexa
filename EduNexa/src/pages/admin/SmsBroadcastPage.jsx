@@ -74,7 +74,7 @@ export default function SmsBroadcastPage() {
     instituteName: institute?.name || 'EduNexa',
     notifyConfigured: true,
     classes: [],
-    subjects: [],
+    courses: [],
     counts: { activeStudents: 0, unwelcomedStudents: 0, unpaidStudents: 0 },
   });
   const [templates, setTemplates] = useState([]);
@@ -143,8 +143,18 @@ export default function SmsBroadcastPage() {
         apiRequest('/sms/meta'),
         apiRequest('/sms/templates'),
       ]);
-      if (metaRes?.success && metaRes.data) setMeta(metaRes.data);
-      if (tplRes?.success) setTemplates(tplRes.data || []);
+      if (metaRes?.success && metaRes.data) {
+        setMeta((prev) => ({
+          ...prev,
+          ...metaRes.data,
+          classes: Array.isArray(metaRes.data.classes) ? metaRes.data.classes : [],
+          courses: Array.isArray(metaRes.data.courses) ? metaRes.data.courses : [],
+          counts: metaRes.data.counts || prev.counts,
+        }));
+      }
+      if (tplRes?.success) {
+        setTemplates(Array.isArray(tplRes.data) ? tplRes.data : []);
+      }
     } catch (err) {
       showToast(err.message || 'Failed to load SMS settings', 'error');
     } finally {
@@ -160,8 +170,18 @@ export default function SmsBroadcastPage() {
         if (status && status !== 'ALL') params.set('status', status);
         const res = await apiRequest(`/sms/logs?${params.toString()}`);
         if (res?.success) {
-          setLogs(res.data || []);
-          setLogsPagination(res.pagination || { total: 0, totalPages: 1 });
+          const rows = Array.isArray(res.data)
+            ? res.data
+            : Array.isArray(res.data?.logs)
+            ? res.data.logs
+            : [];
+          const total = typeof res.data?.total === 'number' ? res.data.total : rows.length;
+          const limit = typeof res.data?.limit === 'number' && res.data.limit > 0 ? res.data.limit : 15;
+          setLogs(rows);
+          setLogsPagination({
+            total,
+            totalPages: Math.max(1, Math.ceil(total / limit)),
+          });
         }
       } catch {
         // non-blocking
@@ -195,9 +215,9 @@ export default function SmsBroadcastPage() {
     const fetchCount = async () => {
       setCountingAudience(true);
       try {
-        const params = new URLSearchParams({ audienceType });
-        if (audienceType === 'BATCH' && selectedClassId) params.set('classId', selectedClassId);
-        if (audienceType === 'COURSE' && selectedSubjectId) params.set('subjectId', selectedSubjectId);
+        const params = new URLSearchParams({ audience: audienceType });
+        if (audienceType === 'BATCH' && selectedClassId) params.set('batchId', selectedClassId);
+        if (audienceType === 'COURSE' && selectedSubjectId) params.set('courseId', selectedSubjectId);
         const res = await apiRequest(`/sms/audience-count?${params.toString()}`);
         if (!cancelled && res?.success) setAudienceCount(res.data?.count ?? 0);
       } catch {
@@ -316,11 +336,14 @@ export default function SmsBroadcastPage() {
       const res = await apiRequest('/sms/bulk', {
         method: 'POST',
         body: JSON.stringify({
-          audienceType,
-          classId: audienceType === 'BATCH' ? selectedClassId : undefined,
-          subjectId: audienceType === 'COURSE' ? selectedSubjectId : undefined,
-          manualPhones: manualList,
+          audience: audienceType,
+          batchId: audienceType === 'BATCH' ? selectedClassId : undefined,
+          courseId: audienceType === 'COURSE' ? selectedSubjectId : undefined,
+          manualNumbers: manualList,
           message: messageBody.trim(),
+          date: varDate,
+          nextDate: varNextDate,
+          link: varLink,
           variables: {
             date: varDate,
             nextDate: varNextDate,
@@ -387,7 +410,7 @@ export default function SmsBroadcastPage() {
     try {
       const res = await apiRequest('/sms/fee-reminders', {
         method: 'POST',
-        body: JSON.stringify({ link: varLink }),
+        body: JSON.stringify({ paymentLink: varLink }),
       });
       if (res?.success) {
         setSendResult(res.data);
@@ -410,7 +433,7 @@ export default function SmsBroadcastPage() {
       const res = await apiRequest('/sms/class-cancelled', {
         method: 'POST',
         body: JSON.stringify({
-          classId: cancelClassId || undefined,
+          batchId: cancelClassId || undefined,
           date: cancelDate,
           nextDate: cancelNextDate || 'next scheduled session',
         }),
@@ -794,11 +817,10 @@ export default function SmsBroadcastPage() {
                 onChange={(e) => setSelectedSubjectId(e.target.value)}
                 className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-slate-900"
               >
-                <option value="">-- Select Subject / Course --</option>
-                {(meta.subjects || []).map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                    {s.code ? ` (${s.code})` : ''}
+                <option value="">-- Select Course --</option>
+                {(Array.isArray(meta.courses) ? meta.courses : []).map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.title || c.name}
                   </option>
                 ))}
               </select>
@@ -1104,7 +1126,7 @@ export default function SmsBroadcastPage() {
                     Loading history...
                   </td>
                 </tr>
-              ) : logs.length === 0 ? (
+              ) : !Array.isArray(logs) || logs.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-8 text-center text-slate-400">
                     No SMS sent yet.

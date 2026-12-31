@@ -220,7 +220,7 @@ async function resolveRecipients({ instituteId, audience, courseId, batchId, man
 export const getSmsMeta = async (req, res) => {
   try {
     const instituteId = req.instituteId;
-    const [instituteName, classes, courses, activeStudents] = await Promise.all([
+    const [instituteName, classes, courses, activeStudents, newStudents, unpaidStudents] = await Promise.all([
       getInstituteName(instituteId),
       prisma.class.findMany({
         where: { instituteId, isActive: true },
@@ -240,16 +240,30 @@ export const getSmsMeta = async (req, res) => {
           user: { isActive: true },
         },
       }),
+      resolveRecipients({ instituteId, audience: 'NEW_STUDENTS' }),
+      resolveRecipients({ instituteId, audience: 'UNPAID_FEES' }),
     ]);
+
+    const notifyConfigured = Boolean(
+      String(process.env.NOTIFY_USER_ID || '').trim() &&
+        String(process.env.NOTIFY_API_KEY || '').trim() &&
+        String(process.env.NOTIFY_SENDER_ID || '').trim()
+    );
 
     return res.json({
       success: true,
       data: {
         instituteName,
+        notifyConfigured,
         portalUrl: `${PORTAL_BASE_URL}/login`,
         classes,
         courses,
         activeStudentsWithPhone: activeStudents,
+        counts: {
+          activeStudents,
+          unwelcomedStudents: newStudents.length,
+          unpaidStudents: unpaidStudents.length,
+        },
       },
     });
   } catch (error) {
@@ -262,9 +276,9 @@ export const getSmsAudienceCount = async (req, res) => {
   try {
     const recipients = await resolveRecipients({
       instituteId: req.instituteId,
-      audience: req.query.audience,
-      courseId: req.query.courseId,
-      batchId: req.query.batchId,
+      audience: req.query.audience || req.query.audienceType,
+      courseId: req.query.courseId || req.query.subjectId,
+      batchId: req.query.batchId || req.query.classId,
     });
     return res.json({ success: true, data: { count: recipients.length } });
   } catch (error) {
@@ -276,18 +290,18 @@ export const getSmsAudienceCount = async (req, res) => {
 export const sendBulkSms = async (req, res) => {
   try {
     const instituteId = req.instituteId;
-    const {
-      audience = 'ALL_ACTIVE',
-      courseId,
-      batchId,
-      manualNumbers,
-      message,
-      triggerType = 'BULK',
-      link = `${PORTAL_BASE_URL}/login`,
-      date = new Date().toLocaleDateString(),
-      nextDate = '',
-      fee = '',
-    } = req.body || {};
+    const body = req.body || {};
+    const vars = body.variables || {};
+    const audience = body.audience || body.audienceType || 'ALL_ACTIVE';
+    const courseId = body.courseId || body.subjectId;
+    const batchId = body.batchId || body.classId;
+    const manualNumbers = body.manualNumbers || body.manualPhones;
+    const message = body.message;
+    const triggerType = body.triggerType || 'BULK';
+    const link = body.link || vars.link || `${PORTAL_BASE_URL}/login`;
+    const date = body.date || vars.date || new Date().toLocaleDateString();
+    const nextDate = body.nextDate || vars.nextDate || '';
+    const fee = body.fee || vars.fee || '';
 
     if (!String(message || '').trim()) {
       return res.status(400).json({ success: false, message: 'Message body is required.' });
@@ -496,7 +510,8 @@ export const sendFeeRemindersSms = async (req, res) => {
 export const sendClassCancelledSms = async (req, res) => {
   try {
     const instituteId = req.instituteId;
-    const { batchId, courseId, date, nextDate, customMessage } = req.body || {};
+    const { batchId: rawBatchId, classId, courseId, date, nextDate, customMessage } = req.body || {};
+    const batchId = rawBatchId || classId;
     const audience = courseId ? 'COURSE' : batchId ? 'BATCH' : 'ALL_ACTIVE';
 
     const [instituteName, recipients] = await Promise.all([
