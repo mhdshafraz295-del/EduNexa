@@ -9,23 +9,9 @@ import prisma from '../config/prisma.js';
 
 const NOTIFY_ENDPOINT = 'https://app.notify.lk/api/v1/send';
 
-export function toUnicodeBold(text) {
-  return String(text || '')
-    .split('')
-    .map((ch) => {
-      const code = ch.charCodeAt(0);
-      if (code >= 65 && code <= 90) return String.fromCodePoint(0x1d400 + (code - 65)); // A-Z
-      if (code >= 97 && code <= 122) return String.fromCodePoint(0x1d41a + (code - 97)); // a-z
-      if (code >= 48 && code <= 57) return String.fromCodePoint(0x1d7ce + (code - 48)); // 0-9
-      return ch;
-    })
-    .join('');
-}
-
 export function formatInstituteSms(instituteName, body) {
   const cleanName = String(instituteName || 'EduNexa').trim() || 'EduNexa';
-  const boldName = toUnicodeBold(cleanName);
-  return `${boldName}\n${String(body || '').trim()}\n\nSent by ${cleanName}`;
+  return `${cleanName.toUpperCase()}\n---\n${String(body || '').trim()}\n\nSent by ${cleanName}`;
 }
 
 export function renderSmsVariables(template, vars = {}) {
