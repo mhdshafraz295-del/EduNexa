@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { CONNECT_DISTRICTS, getInitials } from './connectConstants';
 import { connectRequest } from './connectApi';
 import {
@@ -19,18 +19,7 @@ import {
   Globe,
 } from 'lucide-react';
 
-const HASHTAG_FILTERS = [
-  'All',
-  '#Maths',
-  '#PhysicsAL',
-  '#Chemistry',
-  '#ICT',
-  '#English',
-  '#Commerce',
-  '#Arts',
-];
-
-const COMPOSER_SUBJECTS = [
+const DEFAULT_SUBJECTS = [
   'Maths',
   'PhysicsAL',
   'Chemistry',
@@ -40,7 +29,17 @@ const COMPOSER_SUBJECTS = [
   'Arts',
 ];
 
+const CUSTOM_SUBJECT_VALUE = '__custom__';
+
 const REACTION_EMOJIS = ['👍', '❤️', '💡', '🙏'];
+
+function cleanSubjectLabel(raw) {
+  return String(raw || '')
+    .trim()
+    .replace(/^#+/, '')
+    .replace(/\s+/g, ' ')
+    .slice(0, 60);
+}
 
 function formatRelativeTime(iso) {
   if (!iso) return '';
@@ -190,8 +189,42 @@ export default function ConnectHomeTab({
   onOpenAuth,
   showToast,
 }) {
+  // Build dynamic subject list: user's profile subjects -> defaults -> unique subjects from loaded posts
+  const dynamicSubjects = useMemo(() => {
+    const seen = new Set();
+    const list = [];
+    const addSubject = (raw) => {
+      const cleaned = cleanSubjectLabel(raw);
+      if (!cleaned) return;
+      const key = cleaned.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      list.push(cleaned);
+    };
+
+    if (currentUser?.subjects) {
+      String(currentUser.subjects)
+        .split(',')
+        .forEach(addSubject);
+    }
+    DEFAULT_SUBJECTS.forEach(addSubject);
+    if (Array.isArray(posts)) {
+      posts.forEach((p) => addSubject(p.subjectTag));
+    }
+    if (feedSubject && feedSubject !== 'All') {
+      addSubject(feedSubject);
+    }
+    return list;
+  }, [currentUser?.subjects, posts, feedSubject]);
+
+  const filterPills = useMemo(
+    () => ['All', ...dynamicSubjects.map((s) => `#${s}`)],
+    [dynamicSubjects]
+  );
+
   const [content, setContent] = useState('');
-  const [subjectTag, setSubjectTag] = useState('Maths');
+  const [subjectTag, setSubjectTag] = useState(() => dynamicSubjects[0] || 'Maths');
+  const [customSubject, setCustomSubject] = useState('');
   const [showLinkInput, setShowLinkInput] = useState(false);
   const [linkUrl, setLinkUrl] = useState('');
   const [posting, setPosting] = useState(false);
@@ -199,7 +232,7 @@ export default function ConnectHomeTab({
   // Study Circle creation modal (Approved Teachers)
   const [circleModalOpen, setCircleModalOpen] = useState(false);
   const [circleName, setCircleName] = useState('');
-  const [circleSubject, setCircleSubject] = useState('Maths');
+  const [circleSubject, setCircleSubject] = useState(() => dynamicSubjects[0] || 'Maths');
   const [circleDistrict, setCircleDistrict] = useState(currentUser?.district || 'Colombo');
   const [creatingCircle, setCreatingCircle] = useState(false);
 
@@ -224,12 +257,26 @@ export default function ConnectHomeTab({
       showToast?.('Please enter a valid http:// or https:// link', 'error');
       return;
     }
+    const resolvedSubject =
+      subjectTag === CUSTOM_SUBJECT_VALUE
+        ? cleanSubjectLabel(customSubject)
+        : cleanSubjectLabel(subjectTag);
+
+    if (subjectTag === CUSTOM_SUBJECT_VALUE && !resolvedSubject) {
+      showToast?.('Please enter a custom subject tag', 'error');
+      return;
+    }
+
     try {
       setPosting(true);
-      await onCreatePost?.(content.trim(), subjectTag.trim(), linkUrl.trim());
+      await onCreatePost?.(content.trim(), resolvedSubject, linkUrl.trim());
       setContent('');
       setLinkUrl('');
       setShowLinkInput(false);
+      if (subjectTag === CUSTOM_SUBJECT_VALUE && resolvedSubject) {
+        setSubjectTag(resolvedSubject);
+        setCustomSubject('');
+      }
     } finally {
       setPosting(false);
     }
@@ -424,6 +471,34 @@ export default function ConnectHomeTab({
             </div>
           )}
 
+          {subjectTag === CUSTOM_SUBJECT_VALUE && (
+            <div className="flex items-center gap-1.5">
+              <div className="relative flex-1">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-[#64748B]">
+                  #
+                </span>
+                <input
+                  type="text"
+                  value={customSubject}
+                  onChange={(e) => setCustomSubject(e.target.value)}
+                  placeholder="e.g. PoliticalScience, IslamicCiv..."
+                  className="w-full pl-6 pr-3 py-1.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:bg-white focus:border-[#0F172A]"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setCustomSubject('');
+                  setSubjectTag(dynamicSubjects[0] || 'Maths');
+                }}
+                className="p-1.5 rounded-lg text-[#64748B] hover:text-[#0F172A] hover:bg-slate-100"
+                aria-label="Cancel custom subject"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
           <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
             <div className="flex items-center gap-1.5 min-w-0">
               <button
@@ -444,13 +519,14 @@ export default function ConnectHomeTab({
                 value={subjectTag}
                 onChange={(e) => setSubjectTag(e.target.value)}
                 aria-label="Select subject tag"
-                className="px-2.5 py-1.5 rounded-lg bg-[#F8FAFC] border border-slate-200 text-[11px] font-semibold text-[#0F172A] focus:outline-none focus:border-[#0F172A]"
+                className="max-w-[165px] truncate px-2.5 py-1.5 rounded-lg bg-[#F8FAFC] border border-slate-200 text-[11px] font-semibold text-[#0F172A] focus:outline-none focus:border-[#0F172A]"
               >
-                {COMPOSER_SUBJECTS.map((s) => (
+                {dynamicSubjects.map((s) => (
                   <option key={s} value={s}>
                     #{s}
                   </option>
                 ))}
+                <option value={CUSTOM_SUBJECT_VALUE}>+ Custom Subject</option>
               </select>
             </div>
 
@@ -550,9 +626,9 @@ export default function ConnectHomeTab({
         )}
       </div>
 
-      {/* #Subject Hashtag Filter Pills */}
+      {/* Dynamic #Subject Hashtag Filter Pills */}
       <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-        {HASHTAG_FILTERS.map((tag) => {
+        {filterPills.map((tag) => {
           const clean = tag === 'All' ? 'All' : tag.replace(/^#/, '');
           const active = (feedSubject || 'All') === clean;
           return (
@@ -938,7 +1014,7 @@ export default function ConnectHomeTab({
                     onChange={(e) => setCircleSubject(e.target.value)}
                     className="w-full px-2.5 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
                   >
-                    {COMPOSER_SUBJECTS.map((s) => (
+                    {dynamicSubjects.map((s) => (
                       <option key={s} value={s}>
                         #{s}
                       </option>
