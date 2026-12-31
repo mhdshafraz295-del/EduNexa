@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { connectRequest } from './connectApi';
 import { classifyLink } from './connectMediaHelpers';
 import {
@@ -12,11 +12,14 @@ import {
   Trash2,
   X,
   BookOpen,
+  Copy,
+  Play,
 } from 'lucide-react';
 
 const GRADE_OPTIONS = ['All', 'A/L', 'O/L', 'Grade 11', 'Grade 10', 'Grade 6-9', 'Other'];
 const MEDIUM_OPTIONS = ['All', 'Tamil', 'Sinhala', 'English'];
 const RESOURCE_TYPES = ['Past Paper', 'Short Note', 'Marking Scheme', 'Video'];
+const TYPE_FILTER_CHIPS = ['All', ...RESOURCE_TYPES];
 
 export default function ConnectNotesVaultModal({
   currentUser,
@@ -28,6 +31,7 @@ export default function ConnectNotesVaultModal({
   const [query, setQuery] = useState('');
   const [grade, setGrade] = useState('All');
   const [medium, setMedium] = useState('All');
+  const [selectedType, setSelectedType] = useState('All');
 
   // Share Note Modal (Approved Teachers)
   const [shareOpen, setShareOpen] = useState(false);
@@ -64,6 +68,23 @@ export default function ConnectNotesVaultModal({
     const timer = setTimeout(() => fetchResources(), 180);
     return () => clearTimeout(timer);
   }, [fetchResources]);
+
+  const visibleResources = useMemo(() => {
+    if (selectedType === 'All') return resources;
+    return resources.filter((r) => r.resourceType === selectedType);
+  }, [resources, selectedType]);
+
+  const handleCopyLink = async (rawUrl) => {
+    const info = classifyLink(rawUrl);
+    const target = info?.href || rawUrl;
+    if (!target) return;
+    try {
+      await navigator.clipboard?.writeText(target);
+      showToast?.('Link copied!');
+    } catch {
+      showToast?.('Link copied!');
+    }
+  };
 
   const handleShareSubmit = async (e) => {
     e.preventDefault();
@@ -114,23 +135,27 @@ export default function ConnectNotesVaultModal({
   return (
     <div className="fixed inset-0 z-50 bg-black/50 flex justify-center">
       <div className="w-full md:max-w-md h-[100dvh] bg-[#F8FAFC] md:border-x md:border-slate-200 flex flex-col overflow-hidden">
-        {/* Pinned Header */}
+        {/* Crisp Sticky Header */}
         <div className="shrink-0 bg-white border-b border-slate-200 px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 -ml-1 rounded-lg text-[#64748B] hover:text-[#0F172A] hover:bg-slate-100"
+              className="p-1.5 -ml-1 rounded-lg text-[#64748B] hover:text-[#0F172A] hover:bg-slate-100 shrink-0"
               aria-label="Back"
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <h2 className="text-sm font-bold text-[#0F172A] truncate">Notes &amp; Past Papers</h2>
+                <h2 className="text-sm font-bold text-[#0F172A] tracking-tight truncate">
+                  Notes &amp; Past Papers
+                </h2>
                 <span className="w-1.5 h-1.5 rounded-full bg-[#F5B700] shrink-0" />
               </div>
-              <p className="text-[10px] text-[#64748B]">Free study vault shared by verified teachers</p>
+              <p className="text-[10px] text-[#64748B] truncate">
+                Free study vault shared by verified teachers
+              </p>
             </div>
           </div>
 
@@ -138,30 +163,31 @@ export default function ConnectNotesVaultModal({
             <button
               type="button"
               onClick={() => setShareOpen(true)}
-              className="px-3 py-1.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-[11px] font-semibold inline-flex items-center gap-1 shrink-0"
+              className="px-3 py-1.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1 shrink-0 transition-colors"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Share Note</span>
+              <span>Share</span>
             </button>
           )}
         </div>
 
-        {/* Filter Bar */}
-        <div className="shrink-0 bg-white border-b border-slate-200 px-4 py-2.5 space-y-2">
+        {/* Tight Monochrome Filter Controls */}
+        <div className="shrink-0 bg-white border-b border-slate-200 px-4 py-3 space-y-2.5">
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search past papers, subjects, or notes..."
-              className="w-full pl-9 pr-8 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F172A]"
+              className="w-full h-10 pl-9 pr-8 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:bg-white focus:border-[#0F172A]"
             />
             {query && (
               <button
                 type="button"
                 onClick={() => setQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-[#64748B] hover:text-[#0F172A]"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#64748B] hover:text-[#0F172A]"
+                aria-label="Clear search"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -172,7 +198,8 @@ export default function ConnectNotesVaultModal({
             <select
               value={grade}
               onChange={(e) => setGrade(e.target.value)}
-              className="px-2.5 py-1.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-semibold text-[#0F172A]"
+              aria-label="Filter by grade"
+              className="h-10 px-3 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-semibold text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F172A]"
             >
               {GRADE_OPTIONS.map((g) => (
                 <option key={g} value={g}>
@@ -184,7 +211,8 @@ export default function ConnectNotesVaultModal({
             <select
               value={medium}
               onChange={(e) => setMedium(e.target.value)}
-              className="px-2.5 py-1.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-semibold text-[#0F172A]"
+              aria-label="Filter by medium"
+              className="h-10 px-3 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-semibold text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F172A]"
             >
               {MEDIUM_OPTIONS.map((m) => (
                 <option key={m} value={m}>
@@ -193,50 +221,89 @@ export default function ConnectNotesVaultModal({
               ))}
             </select>
           </div>
+
+          {/* Slim Resource Type Filter Chips */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {TYPE_FILTER_CHIPS.map((typeChip) => {
+              const active = selectedType === typeChip;
+              return (
+                <button
+                  key={typeChip}
+                  type="button"
+                  onClick={() => setSelectedType(typeChip)}
+                  className={`px-3 py-1.5 rounded-full text-[11px] font-semibold whitespace-nowrap border transition-colors ${
+                    active
+                      ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                      : 'bg-[#F8FAFC] text-[#64748B] border-slate-200 hover:border-slate-300 hover:text-[#0F172A]'
+                  }`}
+                >
+                  {typeChip}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Scrollable Resource List */}
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-2.5">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-3">
+          {/* Muted Count Row */}
+          {!loading && (
+            <div className="px-0.5 text-[11px] font-semibold text-[#64748B]">
+              {visibleResources.length}{' '}
+              {visibleResources.length === 1 ? 'resource' : 'resources'} found
+            </div>
+          )}
+
           {loading ? (
             <div className="py-10 flex justify-center">
               <div className="w-5 h-5 border-2 border-[#0F172A] border-t-transparent rounded-full animate-spin" />
             </div>
-          ) : resources.length === 0 ? (
+          ) : visibleResources.length === 0 ? (
             <div className="rounded-2xl bg-white border border-slate-200 p-7 text-center space-y-2">
               <div className="w-10 h-10 mx-auto rounded-full bg-[#F8FAFC] border border-slate-200 flex items-center justify-center text-[#64748B]">
                 <BookOpen className="w-4 h-4" />
               </div>
-              <p className="text-sm font-bold text-[#0F172A]">No study notes yet</p>
-              <p className="text-xs text-[#64748B] max-w-xs mx-auto">
-                {isApprovedTeacher
+              <p className="text-sm font-bold text-[#0F172A]">No study notes found</p>
+              <p className="text-xs text-[#64748B] max-w-xs mx-auto leading-relaxed">
+                {selectedType !== 'All' || query || grade !== 'All' || medium !== 'All'
+                  ? 'Try adjusting your filters or search keyword.'
+                  : isApprovedTeacher
                   ? 'Share a Google Drive PDF, past paper, or marking scheme link for students.'
                   : 'Free past papers and short notes shared by verified teachers will appear here.'}
               </p>
             </div>
           ) : (
-            resources.map((r) => {
+            visibleResources.map((r) => {
               const linkInfo = classifyLink(r.linkUrl);
               const Icon =
-                linkInfo?.type === 'youtube' || r.resourceType === 'Video'
+                linkInfo?.type === 'youtube'
+                  ? Play
+                  : linkInfo?.type === 'live' || r.resourceType === 'Video'
                   ? Video
                   : linkInfo?.type === 'document'
                   ? FileText
                   : Globe;
 
               return (
-                <div
+                <article
                   key={r.id}
-                  className="rounded-2xl bg-white border border-slate-200 p-3.5 space-y-2.5"
+                  className="rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] space-y-3"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-start gap-2.5 min-w-0">
-                      <div className="w-9 h-9 rounded-xl bg-[#F8FAFC] border border-slate-200 flex items-center justify-center text-[#0F172A] shrink-0 mt-0.5">
+                  {/* Top Row: Icon Box + Title & Author + Optional Delete */}
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-3 min-w-0">
+                      <div className="w-11 h-11 rounded-xl bg-[#F8FAFC] border border-slate-200 flex items-center justify-center text-[#0F172A] shrink-0">
                         <Icon className="w-4 h-4" />
                       </div>
-                      <div className="min-w-0">
-                        <h3 className="text-xs font-bold text-[#0F172A] leading-snug">{r.title}</h3>
-                        <p className="text-[11px] text-[#64748B] mt-0.5 truncate">
-                          Shared by {r.uploader?.name || 'Teacher'}
+                      <div className="min-w-0 pt-0.5">
+                        <h3 className="text-xs font-bold text-[#0F172A] leading-snug line-clamp-2">
+                          {r.title}
+                        </h3>
+                        <p className="text-[11px] text-[#64748B] mt-1 inline-flex items-center gap-1.5 max-w-full">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#F5B700] shrink-0" />
+                          <span className="truncate">
+                            Shared by {r.uploader?.name || 'Verified Teacher'}
+                          </span>
                         </p>
                       </div>
                     </div>
@@ -245,17 +312,19 @@ export default function ConnectNotesVaultModal({
                       <button
                         type="button"
                         onClick={() => handleDelete(r.id)}
-                        className="p-1.5 rounded-lg text-[#64748B] hover:text-[#0F172A] hover:bg-slate-100 shrink-0"
+                        className="p-1.5 -mr-1 -mt-1 rounded-lg text-[#64748B] hover:text-[#0F172A] hover:bg-slate-100 shrink-0 transition-colors"
                         aria-label="Delete resource"
+                        title="Delete"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     )}
                   </div>
 
-                  <div className="flex items-center justify-between gap-2 flex-wrap pt-1 border-t border-slate-100">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="px-2 py-0.5 rounded-md bg-[#F8FAFC] border border-slate-200 text-[10px] font-bold text-[#0F172A]">
+                  {/* Divider + Balanced Footer Row */}
+                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                      <span className="px-2 py-0.5 rounded-md bg-slate-900/5 text-[10px] font-bold text-[#0F172A]">
                         {r.resourceType}
                       </span>
                       <span className="px-2 py-0.5 rounded-md bg-[#F8FAFC] border border-slate-200 text-[10px] font-semibold text-[#64748B]">
@@ -267,18 +336,29 @@ export default function ConnectNotesVaultModal({
                     </div>
 
                     {linkInfo && (
-                      <a
-                        href={linkInfo.href}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white text-[11px] font-semibold"
-                      >
-                        <span>Open</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleCopyLink(r.linkUrl)}
+                          className="p-2 rounded-xl border border-slate-200 bg-[#F8FAFC] hover:bg-slate-100 text-[#0F172A] transition-colors"
+                          aria-label="Copy link"
+                          title="Copy link"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                        </button>
+                        <a
+                          href={linkInfo.href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold shrink-0 transition-colors"
+                        >
+                          <span>Open</span>
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      </div>
                     )}
                   </div>
-                </div>
+                </article>
               );
             })
           )}
@@ -315,7 +395,7 @@ export default function ConnectNotesVaultModal({
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="e.g. 2024 A/L Physics Past Paper + Marking"
-                  className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
+                  className="w-full h-10 px-3 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F172A]"
                 />
               </div>
 
@@ -328,7 +408,7 @@ export default function ConnectNotesVaultModal({
                     value={subject}
                     onChange={(e) => setSubject(e.target.value)}
                     placeholder="e.g. Physics"
-                    className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
+                    className="w-full h-10 px-3 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F172A]"
                   />
                 </div>
                 <div className="space-y-1">
@@ -336,7 +416,7 @@ export default function ConnectNotesVaultModal({
                   <select
                     value={resourceType}
                     onChange={(e) => setResourceType(e.target.value)}
-                    className="w-full px-2.5 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
+                    className="w-full h-10 px-2.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
                   >
                     {RESOURCE_TYPES.map((t) => (
                       <option key={t} value={t}>{t}</option>
@@ -351,7 +431,7 @@ export default function ConnectNotesVaultModal({
                   <select
                     value={formGrade}
                     onChange={(e) => setFormGrade(e.target.value)}
-                    className="w-full px-2.5 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
+                    className="w-full h-10 px-2.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
                   >
                     {GRADE_OPTIONS.filter((g) => g !== 'All').map((g) => (
                       <option key={g} value={g}>{g}</option>
@@ -363,7 +443,7 @@ export default function ConnectNotesVaultModal({
                   <select
                     value={formMedium}
                     onChange={(e) => setFormMedium(e.target.value)}
-                    className="w-full px-2.5 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
+                    className="w-full h-10 px-2.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
                   >
                     {MEDIUM_OPTIONS.filter((m) => m !== 'All').map((m) => (
                       <option key={m} value={m}>{m}</option>
@@ -382,7 +462,7 @@ export default function ConnectNotesVaultModal({
                   value={linkUrl}
                   onChange={(e) => setLinkUrl(e.target.value)}
                   placeholder="https://drive.google.com/..."
-                  className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
+                  className="w-full h-10 px-3 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F172A]"
                 />
               </div>
 
