@@ -2945,6 +2945,8 @@ model ConnectUser {
   isOnline           Boolean       @default(true)
   isPhysical         Boolean       @default(true)
   availabilityStatus String        @default("available")
+  isFeatured         Boolean       @default(false)
+  featuredUntil      DateTime?
   createdAt          DateTime      @default(now())
   updatedAt          DateTime      @updatedAt
 
@@ -2958,6 +2960,7 @@ model ConnectUser {
   receivedMessages ConnectMessage[]  @relation("ConnectReceivedMessages")
 
   @@index([role, status])
+  @@index([role, status, isFeatured])
   @@index([district, medium])
   @@map("connect_user")
 }

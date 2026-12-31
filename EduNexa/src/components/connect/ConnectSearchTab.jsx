@@ -158,7 +158,15 @@ export default function ConnectSearchTab({
                     </div>
                   )}
                   <div className="min-w-0">
-                    <h3 className="text-sm font-bold text-[#0F172A] truncate">{t.name}</h3>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <h3 className="text-sm font-bold text-[#0F172A] truncate">{t.name}</h3>
+                      {t.isFeaturedActive && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F8FAFC] border border-slate-200 text-[10px] font-semibold text-[#0F172A] shrink-0">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#F5B700]" />
+                          Featured
+                        </span>
+                      )}
+                    </div>
                     <p className="text-xs text-[#64748B] truncate">
                       {t.subjects || 'Teacher'} • {t.district}
                     </p>

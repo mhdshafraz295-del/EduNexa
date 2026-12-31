@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import { authenticate } from '../middleware/auth.middleware.js';
+import { requireSuperAdmin } from '../middleware/role.middleware.js';
 import {
   connectAuthOptional,
   connectAuthRequired,
@@ -24,6 +26,10 @@ import {
   listMessageThreads,
   getMessagesWithUser,
   sendConnectMessage,
+  getSuperAdminConnectStats,
+  listSuperAdminConnectTeachers,
+  updateSuperAdminTeacherFeatured,
+  listSuperAdminConnectStudents,
 } from '../controllers/connect.controller.js';
 
 const router = Router();
@@ -58,5 +64,12 @@ router.patch('/bookings/:id', connectAuthRequired, updateBooking);
 router.get('/messages/threads', connectAuthRequired, listMessageThreads);
 router.get('/messages/:userId', connectAuthRequired, getMessagesWithUser);
 router.post('/messages', connectAuthRequired, sendConnectMessage);
+
+// Super Admin Governance (Protected by existing SaaS SUPER_ADMIN JWT middleware)
+router.get('/super-admin/stats', authenticate, requireSuperAdmin, getSuperAdminConnectStats);
+router.get('/super-admin/teachers', authenticate, requireSuperAdmin, listSuperAdminConnectTeachers);
+router.patch('/super-admin/teachers/:id/status', authenticate, requireSuperAdmin, updateTeacherStatus);
+router.patch('/super-admin/teachers/:id/featured', authenticate, requireSuperAdmin, updateSuperAdminTeacherFeatured);
+router.get('/super-admin/students', authenticate, requireSuperAdmin, listSuperAdminConnectStudents);
 
 export default router;

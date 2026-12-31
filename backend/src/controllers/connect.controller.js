@@ -2,6 +2,12 @@ import bcrypt from 'bcryptjs';
 import prisma from '../config/prisma.js';
 import { signConnectToken } from '../middleware/connectAuth.middleware.js';
 
+const isTeacherFeaturedActive = (user) => {
+  if (!user?.isFeatured) return false;
+  if (!user.featuredUntil) return true;
+  return new Date(user.featuredUntil).getTime() > Date.now();
+};
+
 const sanitizeConnectUser = (user, extras = {}) => {
   if (!user) return null;
   return {
@@ -22,6 +28,9 @@ const sanitizeConnectUser = (user, extras = {}) => {
     isOnline: Boolean(user.isOnline),
     isPhysical: Boolean(user.isPhysical),
     availabilityStatus: user.availabilityStatus || 'available',
+    isFeatured: Boolean(user.isFeatured),
+    featuredUntil: user.featuredUntil || null,
+    isFeaturedActive: isTeacherFeaturedActive(user),
     createdAt: user.createdAt,
     ...extras,
   };
@@ -403,13 +412,20 @@ export const listApprovedTeachers = async (req, res) => {
       followingSet = new Set(follows.map((f) => f.followingId));
     }
 
-    const data = teachers.map((t) =>
-      sanitizeConnectUser(t, {
-        followersCount: t._count.followers,
-        postsCount: t._count.posts,
-        isFollowing: followingSet.has(t.id),
-      })
-    );
+    const data = teachers
+      .map((t) =>
+        sanitizeConnectUser(t, {
+          followersCount: t._count.followers,
+          postsCount: t._count.posts,
+          isFollowing: followingSet.has(t.id),
+        })
+      )
+      .sort((a, b) => {
+        if (a.isFeaturedActive !== b.isFeaturedActive) {
+          return a.isFeaturedActive ? -1 : 1;
+        }
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      });
 
     return res.json({ success: true, data });
   } catch (error) {
@@ -869,6 +885,135 @@ export const sendConnectMessage = async (req, res) => {
     });
 
     return res.status(201).json({ success: true, data: created });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// =========================================================================
+// 7. SUPER ADMIN GOVERNANCE (/api/connect/super-admin/*)
+// =========================================================================
+
+export const getSuperAdminConnectStats = async (req, res) => {
+  try {
+    const [pendingTeachers, approvedTeachers, rejectedTeachers, totalStudents, totalPosts, totalBookings] =
+      await Promise.all([
+        prisma.connectUser.count({ where: { role: 'TEACHER', status: 'PENDING' } }),
+        prisma.connectUser.count({ where: { role: 'TEACHER', status: 'APPROVED' } }),
+        prisma.connectUser.count({ where: { role: 'TEACHER', status: 'REJECTED' } }),
+        prisma.connectUser.count({ where: { role: 'STUDENT' } }),
+        prisma.connectPost.count(),
+        prisma.connectBooking.count(),
+      ]);
+
+    return res.json({
+      success: true,
+      data: {
+        pendingTeachers,
+        approvedTeachers,
+        rejectedTeachers,
+        totalStudents,
+        totalPosts,
+        totalBookings,
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const listSuperAdminConnectTeachers = async (req, res) => {
+  try {
+    const status = String(req.query.status || 'PENDING').toUpperCase();
+    const where = { role: 'TEACHER' };
+    if (['PENDING', 'APPROVED', 'REJECTED'].includes(status)) {
+      where.status = status;
+    }
+
+    const teachers = await prisma.connectUser.findMany({
+      where,
+      orderBy: [{ isFeatured: 'desc' }, { createdAt: 'desc' }],
+      include: {
+        _count: { select: { followers: true, posts: true, teacherBookings: true } },
+      },
+    });
+
+    return res.json({
+      success: true,
+      data: teachers.map((t) =>
+        sanitizeConnectUser(t, {
+          followersCount: t._count.followers,
+          postsCount: t._count.posts,
+          bookingsCount: t._count.teacherBookings,
+        })
+      ),
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const updateSuperAdminTeacherFeatured = async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (isNaN(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid teacher ID.' });
+    }
+
+    const existing = await prisma.connectUser.findFirst({
+      where: { id, role: 'TEACHER' },
+    });
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Teacher not found.' });
+    }
+
+    const isFeatured = Boolean(req.body?.isFeatured);
+    let featuredUntil = null;
+    if (isFeatured && req.body?.featuredUntil) {
+      const parsed = new Date(req.body.featuredUntil);
+      if (!isNaN(parsed.getTime())) featuredUntil = parsed;
+    }
+
+    const updated = await prisma.connectUser.update({
+      where: { id },
+      data: {
+        isFeatured,
+        featuredUntil: isFeatured ? featuredUntil : null,
+      },
+    });
+
+    return res.json({
+      success: true,
+      message: isFeatured
+        ? `${updated.name} is now Featured on EduNexa Connect.`
+        : `${updated.name} removed from Featured teachers.`,
+      data: sanitizeConnectUser(updated),
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const listSuperAdminConnectStudents = async (req, res) => {
+  try {
+    const students = await prisma.connectUser.findMany({
+      where: { role: 'STUDENT' },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        _count: { select: { following: true, studentBookings: true } },
+      },
+      take: 200,
+    });
+
+    return res.json({
+      success: true,
+      data: students.map((s) =>
+        sanitizeConnectUser(s, {
+          followingCount: s._count.following,
+          bookingsCount: s._count.studentBookings,
+        })
+      ),
+    });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }

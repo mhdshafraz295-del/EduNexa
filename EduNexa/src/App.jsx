@@ -93,6 +93,7 @@ import BankAccountsPage from './pages/super-admin/payment-settings/BankAccountsP
 import SuperAdminAnnouncementsPage from './pages/super-admin/announcements/SuperAdminAnnouncementsPage';
 import ReferralCampaignsPage from './pages/super-admin/referrals/ReferralCampaignsPage';
 import PlatformCmsPage from './pages/super-admin/cms/PlatformCmsPage';
+import SuperAdminConnectPage from './pages/super-admin/connect/SuperAdminConnectPage';
 
 import InstituteDashboard from './pages/admin/InstituteDashboard';
 import SubscriptionPage from './pages/admin/subscription/SubscriptionPage';
@@ -160,6 +161,7 @@ function SaaSAppShell() {
               <Route path="plans" element={<PlansManagementPage />} />
               <Route path="subscriptions" element={<SubscriptionsListPage />} />
               <Route path="payment-settings" element={<BankAccountsPage />} />
+              <Route path="connect" element={<SuperAdminConnectPage />} />
               <Route path="users" element={<PlatformUsers />} />
             </Route>
 
