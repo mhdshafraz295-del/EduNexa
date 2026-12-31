@@ -618,11 +618,29 @@ export default function ConnectTeacherProfileModal({
                               }}
                               className="w-full px-3 py-2.5 rounded-xl bg-[#F8FAFC] hover:bg-slate-100 border border-slate-200 flex items-center justify-between gap-2 text-left transition-colors disabled:opacity-60"
                             >
-                              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F172A]">
-                                <Clock className="w-3.5 h-3.5 text-[#64748B]" />
-                                {slot.startTime} – {slot.endTime}
-                              </span>
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[10px] font-semibold uppercase text-[#0F172A]">
+                              <div className="min-w-0 space-y-1">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  {slot.subject && (
+                                    <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[10px] font-bold text-[#0F172A]">
+                                      {slot.subject}
+                                    </span>
+                                  )}
+                                  {slot.specificDate && (
+                                    <span className="text-[10px] font-semibold text-[#64748B]">
+                                      {new Date(`${slot.specificDate}T00:00:00`).toLocaleDateString([], {
+                                        month: 'short',
+                                        day: 'numeric',
+                                        year: 'numeric',
+                                      })}
+                                    </span>
+                                  )}
+                                </div>
+                                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F172A]">
+                                  <Clock className="w-3.5 h-3.5 text-[#64748B]" />
+                                  {slot.startTime} – {slot.endTime}
+                                </span>
+                              </div>
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[10px] font-semibold uppercase text-[#0F172A] shrink-0">
                                 {slot.mode === 'ONLINE' && (
                                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                                 )}

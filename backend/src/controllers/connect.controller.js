@@ -1126,6 +1126,9 @@ export const createMyScheduleSlot = async (req, res) => {
     const startTime = String(req.body?.startTime || '').trim().slice(0, 16);
     const endTime = String(req.body?.endTime || '').trim().slice(0, 16);
     const mode = String(req.body?.mode || 'ONLINE').toUpperCase() === 'PHYSICAL' ? 'PHYSICAL' : 'ONLINE';
+    const subject = String(req.body?.subject || '').trim().slice(0, 120) || null;
+    const rawDate = String(req.body?.specificDate || '').trim().slice(0, 20);
+    const specificDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : null;
 
     if (!VALID_DAYS.includes(dayOfWeek) || !startTime || !endTime) {
       return res.status(400).json({
@@ -1137,6 +1140,8 @@ export const createMyScheduleSlot = async (req, res) => {
     const slot = await prisma.connectTeacherSchedule.create({
       data: {
         teacherId: user.id,
+        subject,
+        specificDate,
         dayOfWeek,
         startTime,
         endTime,

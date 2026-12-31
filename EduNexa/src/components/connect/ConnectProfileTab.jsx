@@ -109,8 +109,15 @@ export default function ConnectProfileTab({
   const [boostFeedback, setBoostFeedback] = useState('');
 
   // Weekly Schedule state (Approved Teachers)
+  const teacherSubjectOptions = (currentUser?.subjects || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
   const [scheduleSlots, setScheduleSlots] = useState([]);
+  const [slotSubject, setSlotSubject] = useState(() => teacherSubjectOptions[0] || '__custom__');
+  const [customSlotSubject, setCustomSlotSubject] = useState('');
   const [slotDay, setSlotDay] = useState('Monday');
+  const [slotSpecificDate, setSlotSpecificDate] = useState('');
   const [slotStart, setSlotStart] = useState('16:00');
   const [slotEnd, setSlotEnd] = useState('18:00');
   const [slotMode, setSlotMode] = useState('ONLINE');
@@ -302,11 +309,16 @@ export default function ConnectProfileTab({
   const handleAddScheduleSlot = async (e) => {
     e.preventDefault();
     if (!slotStart || !slotEnd || addingSlot) return;
+    const resolvedSubject =
+      slotSubject === '__custom__' ? customSlotSubject.trim() : slotSubject.trim();
+
     try {
       setAddingSlot(true);
       const res = await connectRequest('/my-schedule', {
         method: 'POST',
         body: JSON.stringify({
+          subject: resolvedSubject || null,
+          specificDate: slotSpecificDate || null,
           dayOfWeek: slotDay,
           startTime: slotStart,
           endTime: slotEnd,
@@ -315,6 +327,8 @@ export default function ConnectProfileTab({
       });
       if (res.success && res.data) {
         setScheduleSlots((prev) => [...prev, res.data]);
+        setSlotSpecificDate('');
+        if (slotSubject === '__custom__') setCustomSlotSubject('');
         showToast?.('Schedule slot added');
       }
     } catch (err) {
@@ -780,6 +794,31 @@ export default function ConnectProfileTab({
               </h3>
             </div>
 
+            <div className="space-y-1">
+              <label className="block text-xs font-semibold text-[#0F172A]">Subject</label>
+              <select
+                value={slotSubject}
+                onChange={(e) => setSlotSubject(e.target.value)}
+                className="w-full px-2.5 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
+              >
+                {teacherSubjectOptions.map((subj) => (
+                  <option key={subj} value={subj}>
+                    {subj}
+                  </option>
+                ))}
+                <option value="__custom__">+ Custom Subject</option>
+              </select>
+              {slotSubject === '__custom__' && (
+                <input
+                  type="text"
+                  value={customSlotSubject}
+                  onChange={(e) => setCustomSlotSubject(e.target.value)}
+                  placeholder="e.g. AL Political Science"
+                  className="mt-1.5 w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F172A]"
+                />
+              )}
+            </div>
+
             <div className="grid grid-cols-2 gap-2.5">
               <div className="space-y-1">
                 <label className="block text-xs font-semibold text-[#0F172A]">Day</label>
@@ -804,6 +843,18 @@ export default function ConnectProfileTab({
                   <option value="PHYSICAL">Physical</option>
                 </select>
               </div>
+            </div>
+
+            <div className="space-y-1">
+              <label className="block text-xs font-semibold text-[#0F172A]">
+                Specific Date <span className="font-normal text-[#64748B]">(Optional — leave blank if repeating weekly)</span>
+              </label>
+              <input
+                type="date"
+                value={slotSpecificDate}
+                onChange={(e) => setSlotSpecificDate(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
+              />
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">
@@ -851,8 +902,23 @@ export default function ConnectProfileTab({
               <div className="divide-y divide-slate-100">
                 {scheduleSlots.map((slot) => (
                   <div key={slot.id} className="py-2.5 flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#0F172A]">{slot.dayOfWeek}</p>
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {slot.subject && (
+                          <span className="px-2 py-0.5 rounded-md bg-[#F8FAFC] border border-slate-200 text-[10px] font-bold text-[#0F172A]">
+                            {slot.subject}
+                          </span>
+                        )}
+                        <p className="text-xs font-bold text-[#0F172A]">
+                          {slot.specificDate
+                            ? new Date(`${slot.specificDate}T00:00:00`).toLocaleDateString([], {
+                                weekday: 'short',
+                                month: 'short',
+                                day: 'numeric',
+                              })
+                            : slot.dayOfWeek}
+                        </p>
+                      </div>
                       <p className="text-[11px] text-[#64748B] inline-flex items-center gap-1.5">
                         <Clock className="w-3 h-3" />
                         <span>{slot.startTime} – {slot.endTime}</span>

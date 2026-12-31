@@ -3166,15 +3166,17 @@ model ConnectReview {
 }
 
 model ConnectTeacherSchedule {
-  id        Int         @id @default(autoincrement())
-  teacherId Int
-  teacher   ConnectUser @relation("ConnectTeacherSchedules", fields: [teacherId], references: [id], onDelete: Cascade)
-  dayOfWeek String      @db.VarChar(20)
-  startTime String      @db.VarChar(16)
-  endTime   String      @db.VarChar(16)
-  mode      ConnectMode @default(ONLINE)
-  isActive  Boolean     @default(true)
-  createdAt DateTime    @default(now())
+  id           Int         @id @default(autoincrement())
+  teacherId    Int
+  teacher      ConnectUser @relation("ConnectTeacherSchedules", fields: [teacherId], references: [id], onDelete: Cascade)
+  subject      String?     @db.VarChar(120)
+  specificDate String?     @db.VarChar(20)
+  dayOfWeek    String      @db.VarChar(20)
+  startTime    String      @db.VarChar(16)
+  endTime      String      @db.VarChar(16)
+  mode         ConnectMode @default(ONLINE)
+  isActive     Boolean     @default(true)
+  createdAt    DateTime    @default(now())
 
   @@index([teacherId, isActive])
   @@map("connect_teacher_schedule")

@@ -46,6 +46,13 @@ function getDefaultDateTimeLocal(initialSlot) {
   const pad = (n) => String(n).padStart(2, '0');
   const d = new Date();
 
+  if (initialSlot?.specificDate && /^\d{4}-\d{2}-\d{2}$/.test(initialSlot.specificDate)) {
+    const [hh, mm] = String(initialSlot.startTime || '16:00').split(':');
+    const hour = pad(parseInt(hh, 10) || 16);
+    const min = pad(parseInt(mm, 10) || 0);
+    return `${initialSlot.specificDate}T${hour}:${min}`;
+  }
+
   if (initialSlot?.dayOfWeek && DAY_INDEX[initialSlot.dayOfWeek] !== undefined) {
     const targetDay = DAY_INDEX[initialSlot.dayOfWeek];
     let diff = (targetDay - d.getDay() + 7) % 7;
@@ -72,7 +79,9 @@ export default function ConnectBookingModal({
   onConfirmBooking,
 }) {
   const slipInputRef = useRef(null);
-  const [subject, setSubject] = useState(teacher?.subjects || 'General Session');
+  const [subject, setSubject] = useState(
+    initialSlot?.subject || teacher?.subjects || 'General Session'
+  );
   const [mode, setMode] = useState(
     initialSlot?.mode || (teacher?.isOnline === false ? 'PHYSICAL' : 'ONLINE')
   );
@@ -184,7 +193,8 @@ export default function ConnectBookingModal({
 
           {initialSlot && (
             <div className="rounded-xl bg-[#F8FAFC] border border-slate-200 px-3 py-2 text-[11px] font-semibold text-[#0F172A]">
-              Selected slot: {initialSlot.dayOfWeek} • {initialSlot.startTime}–{initialSlot.endTime} ({initialSlot.mode})
+              Selected slot: {initialSlot.subject ? `${initialSlot.subject} • ` : ''}
+              {initialSlot.specificDate || initialSlot.dayOfWeek} • {initialSlot.startTime}–{initialSlot.endTime} ({initialSlot.mode})
             </div>
           )}
 
