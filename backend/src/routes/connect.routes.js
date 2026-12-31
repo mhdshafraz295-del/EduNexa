@@ -32,6 +32,9 @@ import {
   deletePostComment,
   listBookings,
   createBooking,
+  uploadBookingReceipt,
+  approveBooking,
+  rejectBooking,
   updateBooking,
   listMessageThreads,
   getMessagesWithUser,
@@ -89,9 +92,12 @@ router.get('/circles', connectAuthOptional, listStudyCircles);
 router.post('/circles', connectAuthRequired, createStudyCircle);
 router.post('/circles/:id/toggle-join', connectAuthRequired, toggleJoinStudyCircle);
 
-// Bookings
+// Bookings & Payment Receipt Approval
 router.get('/bookings', connectAuthRequired, listBookings);
 router.post('/bookings', connectAuthRequired, createBooking);
+router.put('/bookings/:id/upload-receipt', connectAuthRequired, uploadBookingReceipt);
+router.put('/bookings/:id/approve', connectAuthRequired, approveBooking);
+router.put('/bookings/:id/reject', connectAuthRequired, rejectBooking);
 router.patch('/bookings/:id', connectAuthRequired, updateBooking);
 
 // Direct Messages

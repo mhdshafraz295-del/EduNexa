@@ -98,8 +98,8 @@ export default function ConnectBookingModal({
     }
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const handleSubmit = async (e, saveOnly = false) => {
+    if (e?.preventDefault) e.preventDefault();
     if (submitting) return;
     try {
       setSubmitting(true);
@@ -109,12 +109,15 @@ export default function ConnectBookingModal({
         subject: subject.trim() || teacher.subjects || 'General Session',
         mode,
         scheduledAt: scheduledAt ? new Date(scheduledAt).toISOString() : undefined,
-        slipUrl: slipUrl || null,
+        slipUrl: saveOnly ? null : slipUrl || null,
+        saveOnly,
       });
       if (ok) {
         setSuccessMsg(
-          slipUrl
-            ? 'Booking request sent! Payment slip uploaded.'
+          saveOnly
+            ? 'Added to Bookings! Upload your receipt anytime to book.'
+            : slipUrl
+            ? 'Receipt uploaded successfully! Waiting for teacher approval.'
             : 'Booking request sent!'
         );
         setTimeout(() => {
@@ -291,17 +294,28 @@ export default function ConnectBookingModal({
             />
           </div>
 
-          <button
-            type="submit"
-            disabled={submitting || Boolean(successMsg)}
-            className="w-full py-2.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold disabled:opacity-50 transition-colors"
-          >
-            {submitting
-              ? 'Sending Request...'
-              : slipUrl
-              ? 'Confirm Booking & Upload Slip'
-              : 'Confirm Booking Request'}
-          </button>
+          <div className="flex flex-col gap-2 pt-1">
+            <button
+              type="submit"
+              disabled={submitting || Boolean(successMsg)}
+              className="w-full py-2.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold disabled:opacity-50 transition-colors"
+            >
+              {submitting
+                ? 'Submitting...'
+                : slipUrl
+                ? 'Confirm Booking & Upload Slip'
+                : 'Confirm Booking Request'}
+            </button>
+
+            <button
+              type="button"
+              disabled={submitting || Boolean(successMsg)}
+              onClick={() => handleSubmit(null, true)}
+              className="w-full py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-[#0F172A] text-xs font-semibold disabled:opacity-50 transition-colors"
+            >
+              Add to Bookings (Save for Later)
+            </button>
+          </div>
         </form>
       </div>
     </div>

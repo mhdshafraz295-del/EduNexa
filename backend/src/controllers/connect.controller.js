@@ -2,6 +2,83 @@ import bcrypt from 'bcryptjs';
 import prisma from '../config/prisma.js';
 import { signConnectToken } from '../middleware/connectAuth.middleware.js';
 
+const sanitizeSafeHttpUrl = (raw) => {
+  if (raw === undefined) return undefined;
+  const trimmed = String(raw || '').trim().slice(0, 500);
+  if (!trimmed) return null;
+  if (/^(javascript|data|vbscript):/i.test(trimmed)) return null;
+  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
+};
+
+const BOOKING_INCLUDE = {
+  student: { select: { id: true, name: true, avatarUrl: true, district: true, phone: true } },
+  teacher: {
+    select: {
+      id: true,
+      name: true,
+      avatarUrl: true,
+      district: true,
+      subjects: true,
+      hourlyRate: true,
+      whatsappGroupUrl: true,
+      studentAppUrl: true,
+    },
+  },
+};
+
+/**
+ * Strictly hides teacher invite links from students until booking is APPROVED (or COMPLETED).
+ */
+const serializeBooking = (booking, viewerId) => {
+  if (!booking) return null;
+  const isUnlocked =
+    booking.status === 'APPROVED' ||
+    booking.status === 'COMPLETED' ||
+    (viewerId && booking.teacherId === viewerId);
+
+  const teacher = booking.teacher
+    ? {
+        id: booking.teacher.id,
+        name: booking.teacher.name,
+        avatarUrl: booking.teacher.avatarUrl || '',
+        district: booking.teacher.district,
+        subjects: booking.teacher.subjects || '',
+        hourlyRate: booking.teacher.hourlyRate ?? null,
+        ...(isUnlocked
+          ? {
+              whatsappGroupUrl: booking.teacher.whatsappGroupUrl || '',
+              studentAppUrl: booking.teacher.studentAppUrl || '',
+            }
+          : {}),
+      }
+    : null;
+
+  return {
+    id: booking.id,
+    studentId: booking.studentId,
+    teacherId: booking.teacherId,
+    subject: booking.subject,
+    scheduledAt: booking.scheduledAt,
+    mode: booking.mode,
+    status: booking.status,
+    slipUrl: booking.slipUrl || '',
+    approvalNote: booking.approvalNote || '',
+    createdAt: booking.createdAt,
+    student: booking.student,
+    teacher,
+    linksUnlocked: Boolean(isUnlocked && (teacher?.whatsappGroupUrl || teacher?.studentAppUrl)),
+  };
+};
+
 const getConnectUserStats = async (userId) => {
   const [followersCount, followingCount, postsCount, repliesCount, bookingsCount] = await Promise.all([
     prisma.connectFollow.count({ where: { followingId: userId } }),
@@ -232,7 +309,11 @@ export const loginConnect = async (req, res) => {
     return res.json({
       success: true,
       token,
-      user: sanitizeConnectUser(user, stats),
+      user: sanitizeConnectUser(user, {
+        ...stats,
+        whatsappGroupUrl: user.whatsappGroupUrl || '',
+        studentAppUrl: user.studentAppUrl || '',
+      }),
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -246,7 +327,11 @@ export const getConnectMe = async (req, res) => {
 
     return res.json({
       success: true,
-      user: sanitizeConnectUser(user, stats),
+      user: sanitizeConnectUser(user, {
+        ...stats,
+        whatsappGroupUrl: user.whatsappGroupUrl || '',
+        studentAppUrl: user.studentAppUrl || '',
+      }),
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -270,6 +355,8 @@ export const updateConnectProfile = async (req, res) => {
       availabilityStatus,
       avatarUrl,
       posterUrl,
+      whatsappGroupUrl,
+      studentAppUrl,
     } = req.body || {};
 
     const data = {};
@@ -300,6 +387,12 @@ export const updateConnectProfile = async (req, res) => {
       } else if (typeof posterUrl === 'string' && posterUrl.trim().length > 0 && !posterUrl.startsWith('blob:')) {
         data.posterUrl = posterUrl.trim();
       }
+      if (whatsappGroupUrl !== undefined) {
+        data.whatsappGroupUrl = sanitizeSafeHttpUrl(whatsappGroupUrl);
+      }
+      if (studentAppUrl !== undefined) {
+        data.studentAppUrl = sanitizeSafeHttpUrl(studentAppUrl);
+      }
     }
 
     const updated = await prisma.connectUser.update({
@@ -311,7 +404,11 @@ export const updateConnectProfile = async (req, res) => {
 
     return res.json({
       success: true,
-      user: sanitizeConnectUser(updated, stats),
+      user: sanitizeConnectUser(updated, {
+        ...stats,
+        whatsappGroupUrl: updated.whatsappGroupUrl || '',
+        studentAppUrl: updated.studentAppUrl || '',
+      }),
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -1195,13 +1292,13 @@ export const listBookings = async (req, res) => {
         OR: [{ studentId: userId }, { teacherId: userId }],
       },
       orderBy: { createdAt: 'desc' },
-      include: {
-        student: { select: { id: true, name: true, avatarUrl: true, district: true, phone: true } },
-        teacher: { select: { id: true, name: true, avatarUrl: true, district: true, subjects: true } },
-      },
+      include: BOOKING_INCLUDE,
     });
 
-    return res.json({ success: true, data: bookings });
+    return res.json({
+      success: true,
+      data: bookings.map((b) => serializeBooking(b, userId)),
+    });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
@@ -1214,6 +1311,7 @@ export const createBooking = async (req, res) => {
     const subject = String(req.body?.subject || '').trim();
     const mode = String(req.body?.mode || 'ONLINE').toUpperCase() === 'PHYSICAL' ? 'PHYSICAL' : 'ONLINE';
     const scheduledAtRaw = req.body?.scheduledAt;
+    const saveOnly = Boolean(req.body?.saveOnly);
 
     if (isNaN(teacherId)) {
       return res.status(400).json({ success: false, message: 'Valid teacherId is required.' });
@@ -1238,6 +1336,8 @@ export const createBooking = async (req, res) => {
         ? rawSlip.trim()
         : null;
 
+    const initialStatus = saveOnly ? 'SAVED' : slipUrl ? 'PENDING_APPROVAL' : 'UPCOMING';
+
     const created = await prisma.connectBooking.create({
       data: {
         studentId,
@@ -1245,16 +1345,117 @@ export const createBooking = async (req, res) => {
         subject: subject || teacher.subjects || 'General Session',
         scheduledAt: isNaN(scheduledAt.getTime()) ? new Date(Date.now() + 86400000) : scheduledAt,
         mode,
-        status: 'UPCOMING',
-        slipUrl,
+        status: initialStatus,
+        slipUrl: saveOnly ? null : slipUrl,
       },
-      include: {
-        student: { select: { id: true, name: true, avatarUrl: true, district: true, phone: true } },
-        teacher: { select: { id: true, name: true, avatarUrl: true, district: true, subjects: true } },
-      },
+      include: BOOKING_INCLUDE,
     });
 
-    return res.status(201).json({ success: true, data: created });
+    return res.status(201).json({ success: true, data: serializeBooking(created, studentId) });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const uploadBookingReceipt = async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    const userId = req.connectUser.id;
+    const rawSlip = req.body?.slipUrl;
+    const slipUrl =
+      typeof rawSlip === 'string' && rawSlip.trim().length > 0 && !rawSlip.startsWith('blob:')
+        ? rawSlip.trim()
+        : null;
+
+    if (isNaN(id) || !slipUrl) {
+      return res.status(400).json({ success: false, message: 'Valid booking ID and payment receipt image are required.' });
+    }
+
+    const existing = await prisma.connectBooking.findUnique({ where: { id } });
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Booking not found.' });
+    }
+    if (existing.studentId !== userId) {
+      return res.status(403).json({ success: false, message: 'Only the student who created this booking can upload a receipt.' });
+    }
+    if (!['SAVED', 'REJECTED', 'UPCOMING'].includes(existing.status)) {
+      return res.status(400).json({ success: false, message: 'Receipt can only be uploaded for saved or rejected bookings.' });
+    }
+
+    const updated = await prisma.connectBooking.update({
+      where: { id },
+      data: {
+        slipUrl,
+        status: 'PENDING_APPROVAL',
+        approvalNote: null,
+      },
+      include: BOOKING_INCLUDE,
+    });
+
+    return res.json({ success: true, data: serializeBooking(updated, userId) });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const approveBooking = async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    const userId = req.connectUser.id;
+    if (isNaN(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid booking ID.' });
+    }
+
+    const existing = await prisma.connectBooking.findUnique({ where: { id } });
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Booking not found.' });
+    }
+    if (existing.teacherId !== userId) {
+      return res.status(403).json({ success: false, message: 'Only the assigned teacher can approve this booking.' });
+    }
+
+    const updated = await prisma.connectBooking.update({
+      where: { id },
+      data: {
+        status: 'APPROVED',
+        approvalNote: null,
+      },
+      include: BOOKING_INCLUDE,
+    });
+
+    return res.json({ success: true, data: serializeBooking(updated, userId) });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const rejectBooking = async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    const userId = req.connectUser.id;
+    const approvalNote = String(req.body?.approvalNote || '').trim().slice(0, 500) || null;
+    if (isNaN(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid booking ID.' });
+    }
+
+    const existing = await prisma.connectBooking.findUnique({ where: { id } });
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Booking not found.' });
+    }
+    if (existing.teacherId !== userId) {
+      return res.status(403).json({ success: false, message: 'Only the assigned teacher can reject this booking.' });
+    }
+
+    const updated = await prisma.connectBooking.update({
+      where: { id },
+      data: {
+        status: 'REJECTED',
+        approvalNote,
+      },
+      include: BOOKING_INCLUDE,
+    });
+
+    return res.json({ success: true, data: serializeBooking(updated, userId) });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
@@ -1266,7 +1467,7 @@ export const updateBooking = async (req, res) => {
     const userId = req.connectUser.id;
     const status = String(req.body?.status || '').toUpperCase();
 
-    if (isNaN(id) || !['UPCOMING', 'COMPLETED', 'CANCELLED'].includes(status)) {
+    if (isNaN(id) || !['SAVED', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED', 'UPCOMING', 'COMPLETED', 'CANCELLED'].includes(status)) {
       return res.status(400).json({ success: false, message: 'Invalid booking ID or status.' });
     }
 
@@ -1277,17 +1478,18 @@ export const updateBooking = async (req, res) => {
     if (existing.studentId !== userId && existing.teacherId !== userId) {
       return res.status(403).json({ success: false, message: 'Access denied.' });
     }
+    // Prevent student from self-approving via PATCH
+    if (status === 'APPROVED' && existing.teacherId !== userId) {
+      return res.status(403).json({ success: false, message: 'Only the teacher can approve a booking.' });
+    }
 
     const updated = await prisma.connectBooking.update({
       where: { id },
       data: { status },
-      include: {
-        student: { select: { id: true, name: true, avatarUrl: true, district: true, phone: true } },
-        teacher: { select: { id: true, name: true, avatarUrl: true, district: true, subjects: true } },
-      },
+      include: BOOKING_INCLUDE,
     });
 
-    return res.json({ success: true, data: updated });
+    return res.json({ success: true, data: serializeBooking(updated, userId) });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }

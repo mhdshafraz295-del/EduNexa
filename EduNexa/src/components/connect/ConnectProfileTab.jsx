@@ -88,6 +88,8 @@ export default function ConnectProfileTab({
   const [qualification, setQualification] = useState(currentUser?.qualification || '');
   const [hourlyRate, setHourlyRate] = useState(currentUser?.hourlyRate ?? '');
   const [bio, setBio] = useState(currentUser?.bio || '');
+  const [whatsappGroupUrl, setWhatsappGroupUrl] = useState(currentUser?.whatsappGroupUrl || '');
+  const [studentAppUrl, setStudentAppUrl] = useState(currentUser?.studentAppUrl || '');
   const [isOnline, setIsOnline] = useState(Boolean(currentUser?.isOnline ?? true));
   const [isPhysical, setIsPhysical] = useState(Boolean(currentUser?.isPhysical ?? true));
   const [availabilityStatus, setAvailabilityStatus] = useState(
@@ -144,6 +146,8 @@ export default function ConnectProfileTab({
       setQualification(currentUser.qualification || '');
       setHourlyRate(currentUser.hourlyRate ?? '');
       setBio(currentUser.bio || '');
+      setWhatsappGroupUrl(currentUser.whatsappGroupUrl || '');
+      setStudentAppUrl(currentUser.studentAppUrl || '');
       setIsOnline(Boolean(currentUser.isOnline ?? true));
       setIsPhysical(Boolean(currentUser.isPhysical ?? true));
       setAvailabilityStatus(currentUser.availabilityStatus || 'available');
@@ -349,6 +353,8 @@ export default function ConnectProfileTab({
               qualification: qualification.trim(),
               hourlyRate: hourlyRate === '' ? '' : Number(hourlyRate),
               bio: bio.trim(),
+              whatsappGroupUrl: whatsappGroupUrl.trim(),
+              studentAppUrl: studentAppUrl.trim(),
               isOnline,
               isPhysical,
               availabilityStatus,
@@ -687,6 +693,42 @@ export default function ConnectProfileTab({
                     placeholder="Share your teaching approach, experience, and exam focus..."
                     className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] resize-none"
                   />
+                </div>
+
+                {/* Private Invite Links (Unlocked Only After Teacher Approval) */}
+                <div className="pt-2 border-t border-slate-100 space-y-2.5">
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                      Student Access Links (Locked Until Approved)
+                    </p>
+                    <p className="text-[10px] text-[#64748B] mt-0.5">
+                      Released automatically to students only after you approve their payment receipt.
+                    </p>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="block text-xs font-semibold text-[#0F172A]">
+                      WhatsApp Group Link <span className="font-normal text-[#64748B]">(Optional)</span>
+                    </label>
+                    <input
+                      type="url"
+                      value={whatsappGroupUrl}
+                      onChange={(e) => setWhatsappGroupUrl(e.target.value)}
+                      placeholder="https://chat.whatsapp.com/..."
+                      className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F172A]"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="block text-xs font-semibold text-[#0F172A]">
+                      EduNexa Student App Link <span className="font-normal text-[#64748B]">(Optional)</span>
+                    </label>
+                    <input
+                      type="url"
+                      value={studentAppUrl}
+                      onChange={(e) => setStudentAppUrl(e.target.value)}
+                      placeholder="https://edunexa.lk/login"
+                      className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F172A]"
+                    />
+                  </div>
                 </div>
               </>
             )}

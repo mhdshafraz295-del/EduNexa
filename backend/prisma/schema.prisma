@@ -2921,6 +2921,10 @@ enum ConnectMode {
 }
 
 enum ConnectBookingStatus {
+  SAVED
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
   UPCOMING
   COMPLETED
   CANCELLED
@@ -2947,6 +2951,8 @@ model ConnectUser {
   availabilityStatus String        @default("available")
   isFeatured         Boolean       @default(false)
   featuredUntil      DateTime?
+  whatsappGroupUrl   String?       @db.VarChar(500)
+  studentAppUrl      String?       @db.VarChar(500)
   createdAt          DateTime      @default(now())
   updatedAt          DateTime      @updatedAt
 
@@ -3040,9 +3046,10 @@ model ConnectBooking {
   subject     String
   scheduledAt DateTime
   mode        ConnectMode          @default(ONLINE)
-  status      ConnectBookingStatus @default(UPCOMING)
-  slipUrl     String?              @db.LongText
-  createdAt   DateTime             @default(now())
+  status       ConnectBookingStatus @default(UPCOMING)
+  slipUrl      String?              @db.LongText
+  approvalNote String?              @db.Text
+  createdAt    DateTime             @default(now())
 
   review      ConnectReview?
 

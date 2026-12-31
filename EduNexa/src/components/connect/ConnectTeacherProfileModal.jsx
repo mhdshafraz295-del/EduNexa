@@ -16,6 +16,7 @@ import {
   Star,
   X,
   Clock,
+  BookmarkPlus,
 } from 'lucide-react';
 
 const DAY_ORDER = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -43,6 +44,7 @@ export default function ConnectTeacherProfileModal({
   onToggleFollow,
   onMessageTeacher,
   onBookTeacher,
+  onSaveBooking,
   showToast,
 }) {
   const [activeTab, setActiveTab] = useState('about'); // 'about' | 'reviews' | 'schedule'
@@ -652,7 +654,7 @@ export default function ConnectTeacherProfileModal({
           </div>
 
           {!isOwnProfile && (
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={() => {
@@ -661,6 +663,7 @@ export default function ConnectTeacherProfileModal({
                 }}
                 className="p-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-[#0F172A] transition-colors"
                 aria-label={`Message ${teacher.name}`}
+                title="Message teacher"
               >
                 <MessageSquare className="w-4 h-4" />
               </button>
@@ -668,9 +671,21 @@ export default function ConnectTeacherProfileModal({
                 type="button"
                 onClick={() => {
                   onClose?.();
+                  onSaveBooking?.(teacher);
+                }}
+                className="p-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-[#0F172A] transition-colors"
+                aria-label="Add to Bookings"
+                title="Add to Bookings"
+              >
+                <BookmarkPlus className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onClose?.();
                   onBookTeacher?.(teacher);
                 }}
-                className="px-4 py-2.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold transition-colors"
+                className="px-3.5 py-2.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold transition-colors"
               >
                 Book Session
               </button>

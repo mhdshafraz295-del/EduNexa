@@ -501,7 +501,7 @@ export default function ConnectApp() {
       setBookingModalTeacher(teacher);
     });
 
-  const handleConfirmBooking = async ({ teacherId, subject, mode, scheduledAt, slipUrl }) => {
+  const handleConfirmBooking = async ({ teacherId, subject, mode, scheduledAt, slipUrl, saveOnly = false }) => {
     try {
       const res = await connectRequest('/bookings', {
         method: 'POST',
@@ -510,7 +510,8 @@ export default function ConnectApp() {
           subject,
           mode,
           scheduledAt,
-          slipUrl: slipUrl || null,
+          slipUrl: saveOnly ? null : slipUrl || null,
+          saveOnly,
         }),
       });
       if (res.success && res.data) {
@@ -518,7 +519,11 @@ export default function ConnectApp() {
         setActiveTab('bookings');
         fetchMe();
         showToast(
-          slipUrl ? 'Booking request sent! Payment slip uploaded' : 'Booking request sent!',
+          saveOnly
+            ? 'Added to Bookings'
+            : slipUrl
+            ? 'Receipt uploaded successfully! Waiting for teacher approval.'
+            : 'Booking request sent!',
           'success'
         );
         return true;
@@ -527,6 +532,68 @@ export default function ConnectApp() {
     } catch (err) {
       showToast(err.message || 'Could not create booking', 'error');
       throw err;
+    }
+  };
+
+  const handleSaveBooking = (teacher) =>
+    requireAuthOr(async () => {
+      if (!teacher?.id) return;
+      try {
+        await handleConfirmBooking({
+          teacherId: teacher.id,
+          subject: teacher.subjects || 'General Session',
+          mode: teacher.isOnline === false ? 'PHYSICAL' : 'ONLINE',
+          saveOnly: true,
+        });
+      } catch {
+        // toast already shown
+      }
+    });
+
+  const handleUploadBookingReceipt = async (bookingId, slipUrl) => {
+    try {
+      const res = await connectRequest(`/bookings/${bookingId}/upload-receipt`, {
+        method: 'PUT',
+        body: JSON.stringify({ slipUrl }),
+      });
+      if (res.success && res.data) {
+        setBookings((prev) => prev.map((b) => (b.id === bookingId ? res.data : b)));
+        showToast('Receipt uploaded successfully! Waiting for teacher approval.');
+        return true;
+      }
+      return false;
+    } catch (err) {
+      showToast(err.message || 'Could not upload receipt', 'error');
+      return false;
+    }
+  };
+
+  const handleApproveBooking = async (bookingId) => {
+    try {
+      const res = await connectRequest(`/bookings/${bookingId}/approve`, {
+        method: 'PUT',
+      });
+      if (res.success && res.data) {
+        setBookings((prev) => prev.map((b) => (b.id === bookingId ? res.data : b)));
+        showToast('Booking approved & invite links released');
+      }
+    } catch (err) {
+      showToast(err.message || 'Could not approve booking', 'error');
+    }
+  };
+
+  const handleRejectBooking = async (bookingId, approvalNote = '') => {
+    try {
+      const res = await connectRequest(`/bookings/${bookingId}/reject`, {
+        method: 'PUT',
+        body: JSON.stringify({ approvalNote }),
+      });
+      if (res.success && res.data) {
+        setBookings((prev) => prev.map((b) => (b.id === bookingId ? res.data : b)));
+        showToast('Booking receipt rejected');
+      }
+    } catch (err) {
+      showToast(err.message || 'Could not reject booking', 'error');
     }
   };
 
@@ -762,6 +829,9 @@ export default function ConnectApp() {
               bookings={bookings}
               loading={loadingBookings}
               onContactUser={openChatWithPeer}
+              onUploadReceipt={handleUploadBookingReceipt}
+              onApproveBooking={handleApproveBooking}
+              onRejectBooking={handleRejectBooking}
               onUpdateBookingStatus={handleUpdateBookingStatus}
               onOpenAuth={setAuthModalMode}
               onGoToSearch={() => setActiveTab('search')}
@@ -826,6 +896,7 @@ export default function ConnectApp() {
           onToggleFollow={handleToggleFollow}
           onMessageTeacher={openChatWithPeer}
           onBookTeacher={handleBookTeacher}
+          onSaveBooking={handleSaveBooking}
           showToast={showToast}
         />
       )}
