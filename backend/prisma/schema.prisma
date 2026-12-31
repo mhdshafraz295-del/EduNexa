@@ -2901,6 +2901,38 @@ model StoryView {
 
 
 // =========================================================================
+// SAAS SMS BROADCAST & DELIVERY LOGS (TENANT-ISOLATED BY instituteId)
+// =========================================================================
+
+model SmsLog {
+  id             Int      @id @default(autoincrement())
+  instituteId    Int?
+  recipientPhone String   @db.VarChar(20)
+  recipientName  String?  @db.VarChar(120)
+  triggerType    String   @db.VarChar(40)
+  message        String   @db.VarChar(500)
+  status         String   @db.VarChar(20)
+  errorMessage   String?  @db.VarChar(255)
+  createdAt      DateTime @default(now())
+
+  @@index([instituteId, createdAt])
+  @@index([instituteId, status])
+  @@index([instituteId, triggerType])
+  @@map("sms_log")
+}
+
+model SmsTemplate {
+  id          Int      @id @default(autoincrement())
+  instituteId Int?
+  title       String   @db.VarChar(100)
+  body        String   @db.VarChar(500)
+  createdAt   DateTime @default(now())
+
+  @@index([instituteId])
+  @@map("sms_template")
+}
+
+// =========================================================================
 // EDUNEXA CONNECT — 100% ISOLATED PUBLIC MARKETPLACE MODELS (ZERO SAAS FKs)
 // =========================================================================
 

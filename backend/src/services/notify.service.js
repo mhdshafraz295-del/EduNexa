@@ -1,11 +1,81 @@
+import prisma from '../config/prisma.js';
+
 /**
- * Shared Notify.lk SMS Service for EduNexa Connect.
+ * Shared Notify.lk SMS Service for EduNexa SaaS & EduNexa Connect.
  * - Reads NOTIFY_USER_ID, NOTIFY_API_KEY, NOTIFY_SENDER_ID from process.env.
  * - Normalizes Sri Lankan mobile numbers to 94XXXXXXXXX format.
  * - Non-throwing: always resolves to a structured result so core flows never fail.
  */
 
 const NOTIFY_ENDPOINT = 'https://app.notify.lk/api/v1/send';
+
+export function formatInstituteSms(instituteName, body) {
+  const cleanName = String(instituteName || '').trim() || 'EduNexa';
+  const cleanBody = String(body || '').trim();
+  return `[${cleanName.toUpperCase()}]\n${cleanBody}\n\nSent by ${cleanName}`;
+}
+
+export function renderSmsVariables(template, vars = {}) {
+  let out = String(template || '');
+  const map = {
+    '{name}': vars.name ?? '',
+    '{email}': vars.email ?? '',
+    '{password}': vars.password ?? '',
+    '{course}': vars.course ?? '',
+    '{link}': vars.link ?? '',
+    '{date}': vars.date ?? '',
+    '{nextDate}': vars.nextDate ?? '',
+    '{fee}': vars.fee ?? '',
+  };
+  for (const [token, val] of Object.entries(map)) {
+    out = out.split(token).join(String(val));
+  }
+  return out.trim();
+}
+
+/**
+ * Non-blocking helper for SaaS auto/manual SMS:
+ * Formats with formatInstituteSms, sends via Notify.lk, and records to sms_log.
+ */
+export async function sendAndLogInstituteSms({
+  instituteId = null,
+  instituteName = 'EduNexa',
+  phone,
+  recipientName = null,
+  triggerType = 'MANUAL',
+  body,
+  alreadyFormatted = false,
+}) {
+  const formatted = alreadyFormatted ? String(body || '').trim() : formatInstituteSms(instituteName, body);
+  const clipped = formatted.slice(0, 500);
+  const result = await sendSms({ to: phone, message: clipped });
+  const status = result.ok ? 'SENT' : result.skipped ? 'SKIPPED' : 'FAILED';
+
+  try {
+    await prisma.smsLog.create({
+      data: {
+        instituteId: instituteId ?? null,
+        recipientPhone: String(result.normalizedPhone || phone || '').slice(0, 20),
+        recipientName: recipientName ? String(recipientName).slice(0, 120) : null,
+        triggerType: String(triggerType || 'MANUAL').slice(0, 40),
+        message: clipped,
+        status,
+        errorMessage: result.ok ? null : String(result.reason || 'Unknown error').slice(0, 255),
+      },
+    });
+  } catch {
+    // never crash core flow on log error
+  }
+
+  return { status, result };
+}
+
+export function triggerInstituteSmsAsync(params) {
+  if (!params?.phone || !params?.body) return;
+  Promise.resolve()
+    .then(() => sendAndLogInstituteSms(params))
+    .catch(() => {});
+}
 
 export function normalizeSriLankaPhone(raw) {
   if (!raw) return '';

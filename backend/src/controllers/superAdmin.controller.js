@@ -6,6 +6,7 @@ import prisma from '../config/prisma.js';
 import { PUBLIC_LOGO_DIR, PROTECTED_SIGNATURE_DIR, PROTECTED_STAMP_DIR } from '../middleware/upload.middleware.js';
 import { recordInstituteReferralOnRegistration, getOrCreateInstituteReferralProfile } from '../services/referral.service.js';
 import { TRIAL_DURATION_DAYS, TRIAL_STARTER_SMS_CREDITS } from '../services/entitlement.service.js';
+import { triggerInstituteSmsAsync } from '../services/notify.service.js';
 
 const safeDeleteFile = (baseDir, filePathOrName) => {
   if (!filePathOrName) return;
@@ -790,6 +791,18 @@ export const updateInstituteStatus = async (req, res) => {
       where: { id },
       data: { isActive },
     });
+
+    if (isActive && updated.phone) {
+      const portalUrl = process.env.FRONTEND_URL || 'https://edunexa.lk/login';
+      triggerInstituteSmsAsync({
+        instituteId: updated.id,
+        instituteName: 'EduNexa',
+        phone: updated.phone,
+        recipientName: updated.name,
+        triggerType: 'INSTITUTE_APPROVED',
+        body: `Congratulations! Your institute "${updated.name}" is now active on EduNexa. Login to your dashboard: ${portalUrl}`,
+      });
+    }
 
     return res.status(200).json({
       success: true,

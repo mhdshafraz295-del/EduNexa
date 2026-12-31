@@ -11,6 +11,7 @@ import {
 } from '../services/invoiceAnalytics.service.js';
 import { streamUnpaidStudentsPdf } from '../services/unpaidReportPdf.service.js';
 import { getStorageResource } from '../services/storage/storageResolver.js';
+import { triggerInstituteSmsAsync } from '../services/notify.service.js';
 
 /**
  * Safely load an institute logo (local file, R2 storage ref, or HTTPS URL) into a PNG/JPEG Buffer
@@ -352,6 +353,31 @@ export const recordPayment = async (req, res) => {
       verifiedById: req.user?.id,
     });
 
+    // Non-blocking auto FEE_PAID receipt SMS
+    Promise.resolve()
+      .then(async () => {
+        const inv = await prisma.invoice.findFirst({
+          where: { id: parseInt(id, 10), instituteId: req.instituteId },
+          include: {
+            student: { select: { name: true, phone: true, parentPhone: true } },
+            institute: { select: { name: true } },
+          },
+        });
+        const recipientPhone = inv?.student?.phone || inv?.student?.parentPhone;
+        if (inv && recipientPhone) {
+          const paidAmt = Number(amount).toLocaleString();
+          triggerInstituteSmsAsync({
+            instituteId: req.instituteId,
+            instituteName: inv.institute?.name || 'EduNexa',
+            phone: recipientPhone,
+            recipientName: inv.student.name,
+            triggerType: 'FEE_PAID',
+            body: `Hi ${inv.student.name}, payment of LKR ${paidAmt} for ${inv.title || inv.invoiceNumber} has been received. Thank you!`,
+          });
+        }
+      })
+      .catch(() => {});
+
     return res.status(201).json({
       success: true,
       message: 'Payment recorded and invoice balance updated successfully.',
@@ -378,6 +404,36 @@ export const verifyTransaction = async (req, res) => {
       remarks,
       verifiedAmount: verifiedAmount ?? amount ?? null,
     });
+
+    // Non-blocking auto FEE_PAID receipt SMS after slip verification
+    Promise.resolve()
+      .then(async () => {
+        const txRecord = await prisma.paymentTransaction.findFirst({
+          where: { id: parseInt(transactionId, 10), instituteId: req.instituteId },
+          include: {
+            invoice: {
+              include: {
+                student: { select: { name: true, phone: true, parentPhone: true } },
+                institute: { select: { name: true } },
+              },
+            },
+          },
+        });
+        const inv = txRecord?.invoice;
+        const recipientPhone = inv?.student?.phone || inv?.student?.parentPhone;
+        if (inv && recipientPhone) {
+          const paidAmt = Number(txRecord.amount || 0).toLocaleString();
+          triggerInstituteSmsAsync({
+            instituteId: req.instituteId,
+            instituteName: inv.institute?.name || 'EduNexa',
+            phone: recipientPhone,
+            recipientName: inv.student.name,
+            triggerType: 'FEE_PAID',
+            body: `Hi ${inv.student.name}, your payment slip of LKR ${paidAmt} for ${inv.title || inv.invoiceNumber} has been verified. Thank you!`,
+          });
+        }
+      })
+      .catch(() => {});
 
     return res.status(200).json({
       success: true,

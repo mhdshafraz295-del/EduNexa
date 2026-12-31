@@ -114,6 +114,7 @@ import MessagesPage from './pages/admin/messages/MessagesPage';
 import CommunityPage from './pages/admin/CommunityPage';
 import StudyMaterialsPage from './pages/admin/StudyMaterialsPage';
 import PollsManagementPage from './pages/admin/polls/PollsManagementPage';
+import SmsBroadcastPage from './pages/admin/SmsBroadcastPage';
 import LiveExamPage from './pages/student/LiveExamPage';
 import AboutEduNexaPage from './pages/common/AboutEduNexaPage';
 
@@ -295,6 +296,7 @@ function SaaSAppShell() {
                 }
               />
               <Route path="community" element={<CommunityPage />} />
+              <Route path="sms" element={<SmsBroadcastPage />} />
               <Route path="settings" element={<InstituteSettingsPage />} />
               <Route path="about" element={<AboutEduNexaPage />} />
             </Route>

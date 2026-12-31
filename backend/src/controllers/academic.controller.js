@@ -1,4 +1,5 @@
 import prisma from '../config/prisma.js';
+import { triggerInstituteSmsAsync } from '../services/notify.service.js';
 
 // ==========================================
 // 1. ACADEMIC YEARS
@@ -344,6 +345,7 @@ export const createClass = async (req, res) => {
       classType,
       capacity,
       description,
+      sendCourseSms,
     } = req.body;
 
     if (!name) return res.status(400).json({ success: false, message: 'Class name is required.' });
@@ -417,6 +419,38 @@ export const createClass = async (req, res) => {
         },
       },
     });
+
+    if (sendCourseSms) {
+      Promise.resolve()
+        .then(async () => {
+          const [inst, students] = await Promise.all([
+            prisma.institute.findUnique({ where: { id: req.instituteId }, select: { name: true } }),
+            prisma.student.findMany({
+              where: {
+                instituteId: req.instituteId,
+                approvalStatus: 'ACTIVE',
+                phone: { not: null },
+              },
+              select: { name: true, phone: true },
+            }),
+          ]);
+          const instName = inst?.name || 'EduNexa';
+          const portalUrl = process.env.FRONTEND_URL || 'https://edunexa.lk/login';
+          const courseLabel = `${newClass.name}${newClass.section ? ` - ${newClass.section}` : ''}`;
+          for (const st of students) {
+            if (!st.phone) continue;
+            triggerInstituteSmsAsync({
+              instituteId: req.instituteId,
+              instituteName: instName,
+              phone: st.phone,
+              recipientName: st.name,
+              triggerType: 'NEW_COURSE',
+              body: `Hi ${st.name}, new class "${courseLabel}" is now open at ${instName}. Check details on your portal: ${portalUrl}`,
+            });
+          }
+        })
+        .catch(() => {});
+    }
 
     return res.status(201).json({ success: true, message: 'Class created successfully.', data: newClass });
   } catch (error) {

@@ -1,4 +1,5 @@
 import prisma from '../config/prisma.js';
+import { triggerInstituteSmsAsync } from '../services/notify.service.js';
 
 // Valid attendance statuses
 const VALID_STATUSES = ['PRESENT', 'ABSENT', 'LATE', 'EXCUSED'];
@@ -670,6 +671,42 @@ export const saveAttendanceSession = async (req, res) => {
 
       return session;
     });
+
+    // Non-blocking auto ABSENT SMS alerts
+    const absentStudentIds = records
+      .filter((r) => String(r.status || '').toUpperCase() === 'ABSENT')
+      .map((r) => parseInt(r.studentId, 10))
+      .filter((id) => !isNaN(id));
+
+    if (absentStudentIds.length > 0) {
+      Promise.resolve()
+        .then(async () => {
+          const [inst, cls, absentStudents] = await Promise.all([
+            prisma.institute.findUnique({ where: { id: instituteId }, select: { name: true } }),
+            prisma.class.findFirst({ where: { id: parsedClassId, instituteId }, select: { name: true } }),
+            prisma.student.findMany({
+              where: { id: { in: absentStudentIds }, instituteId },
+              select: { name: true, phone: true, parentPhone: true },
+            }),
+          ]);
+          const instName = inst?.name || 'EduNexa';
+          const dateLabel = new Date(sessionDate).toISOString().slice(0, 10);
+          const clsLabel = cls?.name ? ` (${cls.name})` : '';
+          for (const st of absentStudents) {
+            const targetPhone = st.parentPhone || st.phone;
+            if (!targetPhone) continue;
+            triggerInstituteSmsAsync({
+              instituteId,
+              instituteName: instName,
+              phone: targetPhone,
+              recipientName: st.name,
+              triggerType: 'ABSENT',
+              body: `Attendance Alert: ${st.name} was marked ABSENT today (${dateLabel})${clsLabel}. Please contact the institute if needed.`,
+            });
+          }
+        })
+        .catch(() => {});
+    }
 
     return res.status(200).json({
       success: true,

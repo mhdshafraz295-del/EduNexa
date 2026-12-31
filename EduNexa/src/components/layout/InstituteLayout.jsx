@@ -27,6 +27,7 @@ import {
   Info,
   BookOpen,
   Vote,
+  Send,
 } from 'lucide-react';
 
 export default function InstituteLayout() {
@@ -140,6 +141,7 @@ export default function InstituteLayout() {
     { label: 'Polls & Voting', path: '/admin/polls', icon: Vote, feature: 'POLLS' },
     { label: 'Gallery Management', path: '/admin/gallery', icon: GalleryIcon, feature: 'GALLERY' },
     { label: 'Messages', path: '/admin/messages', icon: MessageSquare, feature: 'INTERNAL_MESSAGES', badge: unreadMessages },
+    { label: 'SMS Broadcast', path: '/admin/sms', icon: Send },
     { label: 'Community & Stories', path: '/admin/community', icon: Users, badge: unreadCommunity },
     { label: 'Students Directory', path: '/admin/students', icon: Users, feature: 'STUDENT_MANAGEMENT' },
     { label: 'Teachers & Faculty', path: '/admin/teachers', icon: Users, feature: 'TEACHER_MANAGEMENT' },

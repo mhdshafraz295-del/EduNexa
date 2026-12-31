@@ -11,6 +11,7 @@ import {
   isPlanLimitError,
   sendPlanLimitError,
 } from '../services/entitlement.service.js';
+import { triggerInstituteSmsAsync } from '../services/notify.service.js';
 
 function parseCsvLine(line) {
   const cols = [];
@@ -197,6 +198,7 @@ export const createStudent = async (req, res) => {
       gender,
       address,
       subjectIds,
+      sendLoginSms,
     } = req.body;
 
     const studentName = name || `${firstName || ''} ${lastName || ''}`.trim();
@@ -265,7 +267,8 @@ export const createStudent = async (req, res) => {
       }
     }
 
-    const passwordHash = await bcrypt.hash(password || 'Student123!', 10);
+    const rawPassword = password || 'Student123!';
+    const passwordHash = await bcrypt.hash(rawPassword, 10);
 
     const student = await prisma.$transaction(async (tx) => {
       if (req.user?.role !== 'SUPER_ADMIN') {
@@ -324,6 +327,27 @@ export const createStudent = async (req, res) => {
       },
     });
 
+    if (sendLoginSms && createdStudent?.phone) {
+      Promise.resolve()
+        .then(async () => {
+          const inst = await prisma.institute.findUnique({
+            where: { id: req.instituteId },
+            select: { name: true },
+          });
+          const instName = inst?.name || 'EduNexa';
+          const portalUrl = process.env.FRONTEND_URL || 'https://edunexa.lk/login';
+          triggerInstituteSmsAsync({
+            instituteId: req.instituteId,
+            instituteName: instName,
+            phone: createdStudent.phone,
+            recipientName: createdStudent.name,
+            triggerType: 'NEW_STUDENT_WELCOME',
+            body: `Welcome ${createdStudent.name}! Your student portal is ready.\nEmail: ${normalizedEmail}\nPassword: ${rawPassword}\nLogin: ${portalUrl}`,
+          });
+        })
+        .catch(() => {});
+    }
+
     return res.status(201).json({
       success: true,
       message: 'Student registered successfully.',
@@ -362,6 +386,7 @@ export const updateStudent = async (req, res) => {
       gender,
       address,
       subjectIds,
+      sendLoginSms,
     } = req.body;
 
     const parsedClassId = classId !== undefined ? (classId ? parseInt(classId, 10) : null) : existing.classId;

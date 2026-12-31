@@ -198,6 +198,7 @@ export default function StudentsPage() {
     phone: '',
     gender: 'Male',
     address: '',
+    sendLoginSms: false,
   });
   const [registerClassSubjects, setRegisterClassSubjects] = useState([]);
   const [registerSelectedSubjectIds, setRegisterSelectedSubjectIds] = useState([]);
@@ -681,6 +682,7 @@ export default function StudentsPage() {
           phone: '',
           gender: 'Male',
           address: '',
+          sendLoginSms: false,
         });
         setRegisterClassSubjects([]);
         setRegisterSelectedSubjectIds([]);
@@ -2505,6 +2507,18 @@ export default function StudentsPage() {
                   className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 focus:bg-white"
                 />
               </div>
+
+              <label className="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(formData.sendLoginSms)}
+                  onChange={(e) => setFormData({ ...formData, sendLoginSms: e.target.checked })}
+                  className="w-4 h-4 rounded border-slate-300 text-slate-900 focus:ring-slate-900"
+                />
+                <span className="text-xs text-slate-700 font-medium">
+                  Send welcome SMS with login credentials (if phone number provided)
+                </span>
+              </label>
 
               </div>
 

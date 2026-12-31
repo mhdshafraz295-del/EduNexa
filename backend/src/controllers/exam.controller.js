@@ -18,6 +18,7 @@ import {
 } from '../services/result.service.js';
 import { generateOfficialResultPdf } from '../services/resultPdf.service.js';
 import { PROTECTED_WRITTEN_ANSWER_DIR } from '../middleware/upload.middleware.js';
+import { triggerInstituteSmsAsync } from '../services/notify.service.js';
 
 /**
  * Helper: Validates actual file magic bytes on disk (preventing renamed .exe or spoofed files)
@@ -3625,6 +3626,33 @@ export const publishExamResult = async (req, res) => {
       publisherId: req.user.id,
     });
 
+    // Non-blocking auto EXAM_RESULT SMS
+    Promise.resolve()
+      .then(async () => {
+        const [inst, student] = await Promise.all([
+          prisma.institute.findUnique({ where: { id: instituteId }, select: { name: true } }),
+          prisma.student.findFirst({
+            where: { id: studentId, instituteId },
+            select: { name: true, phone: true, parentPhone: true },
+          }),
+        ]);
+        const targetPhone = student?.phone || student?.parentPhone;
+        if (student && targetPhone) {
+          const portalUrl = process.env.FRONTEND_URL || 'https://edunexa.lk/login';
+          const scoreText =
+            published?.marks != null ? ` Score: ${published.marks}${published.grade ? ` (${published.grade})` : ''}.` : '';
+          triggerInstituteSmsAsync({
+            instituteId,
+            instituteName: inst?.name || 'EduNexa',
+            phone: targetPhone,
+            recipientName: student.name,
+            triggerType: 'EXAM_RESULT',
+            body: `Hi ${student.name}, results for "${exam.title}" are published.${scoreText} View full report: ${portalUrl}`,
+          });
+        }
+      })
+      .catch(() => {});
+
     return res.status(200).json({
       success: true,
       message: 'Student result published successfully.',
@@ -3710,6 +3738,34 @@ export const publishAllExamResults = async (req, res) => {
       examId,
       publisherId: req.user.id,
     });
+
+    // Non-blocking auto EXAM_RESULT SMS for published students
+    Promise.resolve()
+      .then(async () => {
+        const [inst, results] = await Promise.all([
+          prisma.institute.findUnique({ where: { id: instituteId }, select: { name: true } }),
+          prisma.result.findMany({
+            where: { examId, instituteId, resultStatus: 'PUBLISHED' },
+            include: { student: { select: { name: true, phone: true, parentPhone: true } } },
+          }),
+        ]);
+        const instName = inst?.name || 'EduNexa';
+        const portalUrl = process.env.FRONTEND_URL || 'https://edunexa.lk/login';
+        for (const r of results) {
+          const targetPhone = r.student?.phone || r.student?.parentPhone;
+          if (!targetPhone) continue;
+          const scoreText = r.marks != null ? ` Score: ${r.marks}${r.grade ? ` (${r.grade})` : ''}.` : '';
+          triggerInstituteSmsAsync({
+            instituteId,
+            instituteName: instName,
+            phone: targetPhone,
+            recipientName: r.student.name,
+            triggerType: 'EXAM_RESULT',
+            body: `Hi ${r.student.name}, results for "${exam.title}" are published.${scoreText} View full report: ${portalUrl}`,
+          });
+        }
+      })
+      .catch(() => {});
 
     return res.status(200).json({
       success: true,
