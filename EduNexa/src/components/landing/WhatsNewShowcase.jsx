@@ -104,13 +104,13 @@ export default function WhatsNewShowcase() {
                 key={item.id}
                 className="group bg-white rounded-2xl border border-slate-200 shadow-xs hover:shadow-md transition-all duration-200 overflow-hidden flex flex-col"
               >
-                <div className="relative w-full h-56 sm:h-64 bg-slate-50 border-b border-slate-200/80 overflow-hidden flex items-center justify-center">
+                <div className="relative w-full h-64 sm:h-72 bg-slate-50 border-b border-slate-200/80 overflow-hidden flex items-center justify-center">
                   <img
                     src={item.image}
                     alt={item.title}
                     loading="lazy"
                     decoding="async"
-                    className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.02]"
+                    className="w-full h-full object-contain p-2 transition-transform duration-300 group-hover:scale-[1.02]"
                   />
                 </div>
 
