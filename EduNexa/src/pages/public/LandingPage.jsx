@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { apiRequest, resolveMediaUrl } from '../../services/api';
 import EduNexaLogo from '../../components/common/EduNexaLogo';
+import ConnectAppShowcase from '../../components/landing/ConnectAppShowcase';
 import {
   Sparkles,
   ArrowRight,
@@ -1071,8 +1072,8 @@ export default function LandingPage({ previewData = null }) {
                 FLAGSHIP_SHOWCASES[activeShowcaseIndex] || FLAGSHIP_SHOWCASES[0];
 
               return (
+                <React.Fragment key="showcase">
                 <section
-                  key="showcase"
                   id="showcase"
                   className="py-16 md:py-24 bg-slate-50 border-y border-slate-200"
                 >
@@ -1279,6 +1280,8 @@ export default function LandingPage({ previewData = null }) {
                     </Reveal>
                   </div>
                 </section>
+                <ConnectAppShowcase />
+                </React.Fragment>
               );
             }
 
