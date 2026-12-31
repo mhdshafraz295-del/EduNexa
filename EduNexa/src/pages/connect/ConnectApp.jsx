@@ -1,24 +1,37 @@
 import React, { useEffect, useState, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import ConnectSplashScreen from '../../components/connect/ConnectSplashScreen';
+import ConnectOnboarding from '../../components/connect/ConnectOnboarding';
+import ConnectBottomNav from '../../components/connect/ConnectBottomNav';
 import {
   MapPin,
-  ShieldCheck,
   Download,
   RotateCcw,
   Sparkles,
-  Users,
-  GraduationCap,
-  CheckCircle2,
+  Home,
+  Search,
+  MessageSquare,
+  CalendarCheck,
+  User,
+  X,
+  RefreshCw,
 } from 'lucide-react';
 
 const SPLASH_SESSION_KEY = 'connect_splash_shown';
+const ONBOARDED_STORAGE_KEY = 'connect_onboarded';
 
 /**
  * Isolated root shell for EduNexa Connect (/connect).
  * - Mounted completely outside SaaS AuthProvider, PwaProvider, and SubscriptionProvider.
- * - Uses only `connect_*` storage keys and `/manifest-connect.json`.
+ * - Uses strictly `connect_*` storage keys and `/manifest-connect.json`.
  */
 export default function ConnectApp() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialDistrict = (searchParams.get('district') || '').trim();
+
+  const [selectedDistrict, setSelectedDistrict] = useState(initialDistrict);
+  const [activeTab, setActiveTab] = useState(initialDistrict ? 'search' : 'home');
+
   const [showSplash, setShowSplash] = useState(() => {
     try {
       return sessionStorage.getItem(SPLASH_SESSION_KEY) !== '1';
@@ -27,15 +40,34 @@ export default function ConnectApp() {
     }
   });
   const [splashRunId, setSplashRunId] = useState(0);
+
+  const [showOnboarding, setShowOnboarding] = useState(() => {
+    if (initialDistrict) return false; // Deep-link straight to Search tab
+    try {
+      return localStorage.getItem(ONBOARDED_STORAGE_KEY) !== '1';
+    } catch {
+      return false;
+    }
+  });
+
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [isInstalled, setIsInstalled] = useState(false);
+
+  // Sync if ?district= query param changes while mounted
+  useEffect(() => {
+    const paramDistrict = (searchParams.get('district') || '').trim();
+    if (paramDistrict) {
+      setSelectedDistrict(paramDistrict);
+      setActiveTab('search');
+      setShowOnboarding(false);
+    }
+  }, [searchParams]);
 
   // Dynamically swap PWA manifest, theme-color, apple-touch-icon, and title ONLY while on /connect
   useEffect(() => {
     const prevTitle = document.title;
     document.title = 'EduNexa Connect';
 
-    // Manifest link
     let manifestLink = document.querySelector('link[rel="manifest"]');
     const createdManifest = !manifestLink;
     const prevManifestHref = manifestLink?.getAttribute('href') || null;
@@ -46,7 +78,6 @@ export default function ConnectApp() {
     }
     manifestLink.setAttribute('href', '/manifest-connect.json');
 
-    // Theme color meta
     let themeMeta = document.querySelector('meta[name="theme-color"]');
     const createdTheme = !themeMeta;
     const prevThemeColor = themeMeta?.getAttribute('content') || null;
@@ -57,7 +88,6 @@ export default function ConnectApp() {
     }
     themeMeta.setAttribute('content', '#F5B700');
 
-    // Apple touch icon
     let appleIcon = document.querySelector('link[rel="apple-touch-icon"]');
     const createdAppleIcon = !appleIcon;
     const prevAppleIconHref = appleIcon?.getAttribute('href') || null;
@@ -131,6 +161,33 @@ export default function ConnectApp() {
     setShowSplash(true);
   };
 
+  const handleOnboardingComplete = useCallback(() => {
+    try {
+      localStorage.setItem(ONBOARDED_STORAGE_KEY, '1');
+    } catch {
+      // ignore
+    }
+    setShowOnboarding(false);
+  }, []);
+
+  const handleReplayOnboarding = () => {
+    try {
+      localStorage.removeItem(ONBOARDED_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+    setShowOnboarding(true);
+  };
+
+  const handleClearDistrict = () => {
+    setSelectedDistrict('');
+    if (searchParams.has('district')) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('district');
+      setSearchParams(next, { replace: true });
+    }
+  };
+
   const handleInstallConnect = async () => {
     if (!deferredPrompt) return;
     deferredPrompt.prompt();
@@ -141,134 +198,227 @@ export default function ConnectApp() {
     }
   };
 
-  return (
-    <div className="min-h-screen bg-white text-[#0B1120] flex flex-col">
-      {showSplash && (
-        <ConnectSplashScreen key={splashRunId} onComplete={handleSplashComplete} />
-      )}
+  // Show Splash first, then First-Time Onboarding before entering the 5-tab App Shell
+  if (showSplash) {
+    return <ConnectSplashScreen key={splashRunId} onComplete={handleSplashComplete} />;
+  }
 
-      {/* Isolated Connect Top Bar */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-xs border-b border-slate-200/80">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
+  if (showOnboarding) {
+    return <ConnectOnboarding onComplete={handleOnboardingComplete} />;
+  }
+
+  return (
+    <div className="min-h-screen w-full bg-[#F8FAFC] flex justify-center text-[#0F172A]">
+      {/* Responsive Mobile-First App Container (edge-to-edge on mobile, centered max-w-md on desktop) */}
+      <div className="w-full md:max-w-md min-h-screen bg-white md:border-x md:border-slate-200 md:shadow-sm relative flex flex-col">
+        {/* Minimal Top App Bar */}
+        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-4 h-14 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
             <img
               src="/icons/connect-icon-192.png"
               alt="EduNexa Connect"
-              className="w-10 h-10 rounded-xl shadow-xs border border-[#F5B700]/40 shrink-0"
+              className="w-8 h-8 rounded-lg border border-[#F5B700]/40 shrink-0"
             />
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <span className="font-black text-base sm:text-lg tracking-tight text-[#0B1120] truncate">
-                  EduNexa <span className="text-[#D99B00]">Connect</span>
-                </span>
-                <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#F5B700]/20 text-[#8A6500]">
-                  Sri Lanka
-                </span>
-              </div>
-              <p className="text-[11px] font-medium text-slate-500 truncate">
-                Verified Tutor &amp; Student Network
+            <div className="min-w-0 leading-tight">
+              <h1 className="text-sm font-black tracking-tight text-[#0F172A] truncate">
+                EduNexa <span className="text-[#D99B00]">Connect</span>
+              </h1>
+              <p className="text-[10px] font-semibold text-slate-400 truncate">
+                All 25 Districts • Sri Lanka
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={handleReplaySplash}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-colors"
-              title="Replay native splash screen"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Replay Splash</span>
-            </button>
-
-            {deferredPrompt && !isInstalled && (
+          <div className="flex items-center gap-1.5 shrink-0">
+            {deferredPrompt && !isInstalled ? (
               <button
                 type="button"
                 onClick={handleInstallConnect}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#0B1120] hover:bg-slate-800 text-[#FFD978] font-bold text-xs shadow-xs transition-colors"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-[#F5B700] font-bold text-[11px] transition-colors"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span>Install App</span>
+                <span>Install</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleReplaySplash}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 font-bold text-[11px] transition-colors"
+                title="Replay splash animation"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>Splash</span>
               </button>
             )}
           </div>
-        </div>
-      </header>
+        </header>
 
-      {/* Main Step 1 Shell */}
-      <main className="flex-1 flex items-center justify-center px-4 sm:px-6 py-10 sm:py-16">
-        <div className="w-full max-w-3xl text-center space-y-8">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#F5B700]/15 border border-[#F5B700]/40 text-[#7A5900] text-xs font-extrabold">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Step 1 Ready • Isolated PWA &amp; Splash Shell</span>
-          </div>
-
-          <div className="space-y-3">
-            <div className="mx-auto w-20 h-20 rounded-2xl p-0.5 bg-gradient-to-br from-[#FFD966] via-[#F5B700] to-[#D99B00] shadow-lg shadow-[#F5B700]/25">
-              <img
-                src="/icons/connect-logo.png"
-                alt="EduNexa Connect Logo"
-                className="w-full h-full rounded-[14px] object-cover"
-              />
-            </div>
-
-            <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-[#0B1120]">
-              Find Verified Tutors &amp; Students Across{' '}
-              <span className="text-[#D99B00]">All 25 Districts</span>
-            </h2>
-            <p className="text-sm sm:text-base text-slate-600 max-w-xl mx-auto leading-relaxed">
-              EduNexa Connect runs as a dedicated, standalone experience—completely isolated from institute
-              SaaS workspaces—with its own installable PWA manifest and native launch flow.
-            </p>
-          </div>
-
-          {/* Step 1 Foundation Status Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 text-left">
-            <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-1.5">
-              <div className="w-9 h-9 rounded-xl bg-[#F5B700]/20 text-[#8A6500] flex items-center justify-center">
-                <MapPin className="w-4 h-4" />
+        {/* Scrollable App Body */}
+        <main className="flex-1 overflow-y-auto px-4 py-5 pb-20 space-y-4">
+          {activeTab === 'home' && (
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-xl bg-[#5B21B6]/10 text-[#5B21B6] flex items-center justify-center">
+                  <Home className="w-5 h-5" />
+                </div>
+                <div>
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#5B21B6]">
+                    Home Feed
+                  </span>
+                  <h2 className="text-base font-black text-[#0F172A]">Welcome to EduNexa Connect</h2>
+                </div>
               </div>
-              <h3 className="text-sm font-extrabold text-[#0B1120]">Islandwide Coverage</h3>
-              <p className="text-xs text-slate-500">
-                Built for district-based tutor &amp; student discovery across Sri Lanka.
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Step 4 will populate the Home feed with Featured Verified Tutors, 15-Minute Free Demo
+                highlights, Exam Countdown, Daily Quiz Streak card, and Subject Quick-Picks.
+              </p>
+              <button
+                type="button"
+                onClick={() => setActiveTab('search')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0F172A] text-white font-bold text-xs"
+              >
+                <Search className="w-3.5 h-3.5 text-[#F5B700]" />
+                <span>Explore Tutors by District</span>
+              </button>
+            </div>
+          )}
+
+          {activeTab === 'search' && (
+            <div className="space-y-3">
+              {selectedDistrict && (
+                <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-[#F5B700]/15 border border-[#F5B700]/40 text-[#7A5900]">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-extrabold">
+                    <MapPin className="w-3.5 h-3.5 shrink-0" />
+                    <span>Selected District: {selectedDistrict}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleClearDistrict}
+                    className="p-1 rounded-md hover:bg-[#F5B700]/25 transition-colors"
+                    aria-label="Clear selected district"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-10 h-10 rounded-xl bg-[#F5B700]/15 text-[#B48200] flex items-center justify-center">
+                    <Search className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#B48200]">
+                      Tutor Discovery
+                    </span>
+                    <h2 className="text-base font-black text-[#0F172A]">
+                      {selectedDistrict ? `Tutors in ${selectedDistrict}` : 'Search Verified Tutors'}
+                    </h2>
+                  </div>
+                </div>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Step 4 will populate live district, subject, medium (Sinhala / Tamil / English),
+                  class mode (Online / Physical), and rating filters with verified tutor cards.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'chat' && (
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-700 flex items-center justify-center">
+                  <MessageSquare className="w-5 h-5" />
+                </div>
+                <div>
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-700">
+                    Connect Messages
+                  </span>
+                  <h2 className="text-base font-black text-[#0F172A]">Direct Tutor Chat</h2>
+                </div>
+              </div>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Step 4 will populate student-to-tutor inquiries, demo slot confirmations, and quick
+                messages — completely isolated from institute SaaS chat.
               </p>
             </div>
+          )}
 
-            <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-1.5">
-              <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
-                <ShieldCheck className="w-4 h-4" />
+          {activeTab === 'bookings' && (
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
+                  <CalendarCheck className="w-5 h-5" />
+                </div>
+                <div>
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">
+                    Sessions &amp; Demos
+                  </span>
+                  <h2 className="text-base font-black text-[#0F172A]">My Bookings</h2>
+                </div>
               </div>
-              <h3 className="text-sm font-extrabold text-[#0B1120]">Zero Tenant Coupling</h3>
-              <p className="text-xs text-slate-500">
-                Runs outside SaaS auth, tenant, and subscription providers with <code className="font-mono text-[11px]">connect_*</code> keys.
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Step 4 will populate upcoming 15-minute free demos, booked online/physical classes,
+                and session history.
               </p>
             </div>
+          )}
 
-            <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-1.5">
-              <div className="w-9 h-9 rounded-xl bg-slate-900 text-[#FFD978] flex items-center justify-center">
-                <CheckCircle2 className="w-4 h-4" />
+          {activeTab === 'profile' && (
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-xl bg-slate-100 text-[#0F172A] flex items-center justify-center">
+                  <User className="w-5 h-5" />
+                </div>
+                <div>
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                    Connect Account
+                  </span>
+                  <h2 className="text-base font-black text-[#0F172A]">Student / Tutor Profile</h2>
+                </div>
               </div>
-              <h3 className="text-sm font-extrabold text-[#0B1120]">Standalone PWA Ready</h3>
-              <p className="text-xs text-slate-500">
-                Dedicated <code className="font-mono text-[11px]">manifest-connect.json</code> with 192px &amp; 512px maskable icons.
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Step 4 will populate Connect sign-in, student/tutor role switcher, saved districts,
+                and verified tutor badge settings.
               </p>
-            </div>
-          </div>
 
-          {/* Preview Role Entry Pills (Step 2 Hook) */}
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
-            <div className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-[#0B1120] text-white font-bold text-sm shadow-sm">
-              <GraduationCap className="w-4 h-4 text-[#FFD978]" />
-              <span>For Students &amp; Parents — Coming in Step 2</span>
+              {/* Step 3 Testing Controls */}
+              <div className="pt-3 border-t border-slate-100 space-y-2">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Preview &amp; Testing
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={handleReplayOnboarding}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700 transition-colors"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5 text-[#5B21B6]" />
+                    <span>Replay Onboarding</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleReplaySplash}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700 transition-colors"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 text-[#D99B00]" />
+                    <span>Replay Splash</span>
+                  </button>
+                </div>
+              </div>
             </div>
-            <div className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-[#F5B700]/20 border border-[#F5B700]/50 text-[#0B1120] font-bold text-sm">
-              <Users className="w-4 h-4 text-[#8A6500]" />
-              <span>For Verified Tutors — Coming in Step 2</span>
-            </div>
+          )}
+
+          {/* Subtle isolation status footer */}
+          <div className="flex items-center justify-center gap-1.5 pt-2 text-[11px] font-medium text-slate-400">
+            <Sparkles className="w-3 h-3 text-[#D99B00]" />
+            <span>Step 3 Shell Ready • Isolated Connect PWA</span>
           </div>
-        </div>
-      </main>
+        </main>
+
+        {/* Fixed 5-Tab Pill Bottom Navigation */}
+        <ConnectBottomNav activeTab={activeTab} onChangeTab={setActiveTab} />
+      </div>
     </div>
   );
 }
