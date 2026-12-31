@@ -3121,16 +3121,20 @@ model ConnectStudyCircleMember {
 }
 
 model ConnectStudyCircleMessage {
-  id        Int                @id @default(autoincrement())
+  id        Int                         @id @default(autoincrement())
   circleId  Int
-  circle    ConnectStudyCircle @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  circle    ConnectStudyCircle          @relation(fields: [circleId], references: [id], onDelete: Cascade)
   senderId  Int
-  sender    ConnectUser        @relation("ConnectCircleMessageSender", fields: [senderId], references: [id], onDelete: Cascade)
-  body      String             @db.Text
-  createdAt DateTime           @default(now())
+  sender    ConnectUser                 @relation("ConnectCircleMessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  body      String                      @db.Text
+  replyToId Int?
+  replyTo   ConnectStudyCircleMessage?  @relation("ConnectCircleMessageReply", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies   ConnectStudyCircleMessage[] @relation("ConnectCircleMessageReply")
+  createdAt DateTime                    @default(now())
 
   @@index([circleId, createdAt])
   @@index([senderId])
+  @@index([replyToId])
   @@map("connect_study_circle_message")
 }
 

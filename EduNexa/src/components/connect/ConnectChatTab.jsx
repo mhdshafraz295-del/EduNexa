@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { getInitials } from './connectConstants';
-import { ArrowLeft, Send, MessageSquare } from 'lucide-react';
+import { ArrowLeft, Send, MessageSquare, Clock } from 'lucide-react';
 
 function formatTime(iso) {
   if (!iso) return '';
@@ -56,10 +56,12 @@ export default function ConnectChatTab({
     e.preventDefault();
     const text = draft.trim();
     if (!text || !activePeer || sending) return;
+    setDraft('');
     try {
       setSending(true);
       await onSendMessage?.(activePeer.id, text);
-      setDraft('');
+    } catch {
+      setDraft(text);
     } finally {
       setSending(false);
     }
@@ -144,20 +146,70 @@ export default function ConnectChatTab({
           ) : (
             messages.map((msg) => {
               const isMe = msg.senderId === currentUser.id;
+              const isPeerTeacher = activePeer?.role === 'TEACHER';
+
+              const peerAvatar = activePeer?.avatarUrl ? (
+                <img
+                  src={activePeer.avatarUrl}
+                  alt={activePeer.name}
+                  className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0"
+                />
+              ) : (
+                <div className="w-8 h-8 rounded-full bg-slate-200 border border-slate-200 text-[#0F172A] flex items-center justify-center text-[10px] font-bold shrink-0">
+                  {getInitials(activePeer?.name)}
+                </div>
+              );
+
+              const myAvatar = currentUser?.avatarUrl ? (
+                <img
+                  src={currentUser.avatarUrl}
+                  alt={currentUser.name}
+                  className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0"
+                />
+              ) : (
+                <div className="w-8 h-8 rounded-full bg-[#0F172A] border border-slate-200 text-white flex items-center justify-center text-[10px] font-bold shrink-0">
+                  {getInitials(currentUser?.name)}
+                </div>
+              );
+
               return (
-                <div key={msg.id} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
+                <div
+                  key={msg.id}
+                  className={`flex items-end gap-2 ${isMe ? 'justify-end' : 'justify-start'}`}
+                >
+                  {!isMe &&
+                    (isPeerTeacher ? (
+                      <button
+                        type="button"
+                        onClick={() => onOpenTeacherProfile?.(activePeer)}
+                        className="shrink-0 rounded-full hover:opacity-85 transition-opacity"
+                        aria-label={`View ${activePeer.name}'s profile`}
+                      >
+                        {peerAvatar}
+                      </button>
+                    ) : (
+                      peerAvatar
+                    ))}
+
                   <div
-                    className={`max-w-[82%] rounded-2xl px-3 py-2 text-xs leading-relaxed border ${
+                    className={`max-w-[76%] rounded-2xl px-3 py-2 text-xs leading-relaxed border ${
                       isMe
                         ? 'bg-[#0F172A] text-white border-[#0F172A] rounded-br-md'
                         : 'bg-white text-[#0F172A] border-slate-200 rounded-bl-md'
-                    }`}
+                    } ${msg.isPending ? 'opacity-80' : ''}`}
                   >
-                    <p>{msg.body}</p>
-                    <p className={`text-[9px] mt-1 text-right ${isMe ? 'text-slate-300' : 'text-[#64748B]'}`}>
-                      {formatTime(msg.createdAt)}
-                    </p>
+                    <p className="whitespace-pre-wrap break-words">{msg.body}</p>
+                    <div
+                      className={`mt-1 flex items-center justify-end gap-1 text-[9px] ${
+                        isMe ? 'text-slate-300' : 'text-[#64748B]'
+                      }`}
+                    >
+                      {msg.isPending && <Clock className="w-2.5 h-2.5" />}
+                      <span>{formatTime(msg.createdAt)}</span>
+                    </div>
                   </div>
+
+                  {isMe && myAvatar}
                 </div>
               );
             })

@@ -1029,6 +1029,7 @@ export default function ConnectHomeTab({
           circle={activeChatCircle}
           currentUser={currentUser}
           onClose={() => setActiveChatCircle(null)}
+          onOpenTeacherProfile={onOpenTeacherProfile}
           showToast={showToast}
         />
       )}

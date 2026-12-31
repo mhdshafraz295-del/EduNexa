@@ -2225,6 +2225,15 @@ export const listStudyCircleMessages = async (req, res) => {
             avatarUrl: true,
             role: true,
             status: true,
+            district: true,
+            subjects: true,
+          },
+        },
+        replyTo: {
+          select: {
+            id: true,
+            body: true,
+            sender: { select: { id: true, name: true } },
           },
         },
       },
@@ -2235,6 +2244,14 @@ export const listStudyCircleMessages = async (req, res) => {
       circleId: m.circleId,
       senderId: m.senderId,
       body: m.body,
+      replyToId: m.replyToId || null,
+      replyTo: m.replyTo
+        ? {
+            id: m.replyTo.id,
+            body: m.replyTo.body,
+            sender: m.replyTo.sender,
+          }
+        : null,
       createdAt: m.createdAt,
       sender: {
         id: m.sender.id,
@@ -2242,6 +2259,8 @@ export const listStudyCircleMessages = async (req, res) => {
         avatarUrl: m.sender.avatarUrl || '',
         role: m.sender.role,
         teacherApprovalStatus: m.sender.status,
+        district: m.sender.district,
+        subjects: m.sender.subjects || '',
       },
     }));
 
@@ -2256,6 +2275,7 @@ export const sendStudyCircleMessage = async (req, res) => {
     const circleId = parseInt(req.params.id, 10);
     const userId = req.connectUser.id;
     const body = String(req.body?.body || '').trim();
+    const rawReplyToId = req.body?.replyToId ? parseInt(req.body.replyToId, 10) : null;
 
     if (isNaN(circleId) || !body) {
       return res.status(400).json({
@@ -2275,11 +2295,21 @@ export const sendStudyCircleMessage = async (req, res) => {
       });
     }
 
+    let validReplyToId = null;
+    if (rawReplyToId && !isNaN(rawReplyToId)) {
+      const targetMsg = await prisma.connectStudyCircleMessage.findFirst({
+        where: { id: rawReplyToId, circleId },
+        select: { id: true },
+      });
+      if (targetMsg) validReplyToId = targetMsg.id;
+    }
+
     const created = await prisma.connectStudyCircleMessage.create({
       data: {
         circleId,
         senderId: userId,
         body: body.slice(0, 2000),
+        replyToId: validReplyToId,
       },
       include: {
         sender: {
@@ -2289,6 +2319,15 @@ export const sendStudyCircleMessage = async (req, res) => {
             avatarUrl: true,
             role: true,
             status: true,
+            district: true,
+            subjects: true,
+          },
+        },
+        replyTo: {
+          select: {
+            id: true,
+            body: true,
+            sender: { select: { id: true, name: true } },
           },
         },
       },
@@ -2301,6 +2340,14 @@ export const sendStudyCircleMessage = async (req, res) => {
         circleId: created.circleId,
         senderId: created.senderId,
         body: created.body,
+        replyToId: created.replyToId || null,
+        replyTo: created.replyTo
+          ? {
+              id: created.replyTo.id,
+              body: created.replyTo.body,
+              sender: created.replyTo.sender,
+            }
+          : null,
         createdAt: created.createdAt,
         sender: {
           id: created.sender.id,
@@ -2308,6 +2355,8 @@ export const sendStudyCircleMessage = async (req, res) => {
           avatarUrl: created.sender.avatarUrl || '',
           role: created.sender.role,
           teacherApprovalStatus: created.sender.status,
+          district: created.sender.district,
+          subjects: created.sender.subjects || '',
         },
       },
     });

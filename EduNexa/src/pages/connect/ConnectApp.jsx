@@ -613,16 +613,29 @@ export default function ConnectApp() {
   };
 
   const handleSendMessage = async (receiverId, body) => {
+    const tempId = `temp-dm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const optimistic = {
+      id: tempId,
+      senderId: currentUser?.id,
+      receiverId,
+      body,
+      createdAt: new Date().toISOString(),
+      isPending: true,
+    };
+    setMessages((prev) => [...prev, optimistic]);
     try {
       const res = await connectRequest('/messages', {
         method: 'POST',
         body: JSON.stringify({ receiverId, body }),
       });
       if (res.success && res.data) {
-        setMessages((prev) => [...prev, res.data]);
+        setMessages((prev) => prev.map((m) => (m.id === tempId ? res.data : m)));
         fetchThreads();
+      } else {
+        throw new Error('Failed to send message');
       }
     } catch (err) {
+      setMessages((prev) => prev.filter((m) => m.id !== tempId));
       showToast(err.message || 'Failed to send message', 'error');
       throw err;
     }
