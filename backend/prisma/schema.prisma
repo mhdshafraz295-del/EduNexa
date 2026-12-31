@@ -2953,6 +2953,8 @@ model ConnectUser {
   featuredUntil      DateTime?
   whatsappGroupUrl   String?       @db.VarChar(500)
   studentAppUrl      String?       @db.VarChar(500)
+  examLabel          String?       @db.VarChar(80)
+  examDate           String?       @db.VarChar(20)
   createdAt          DateTime      @default(now())
   updatedAt          DateTime      @updatedAt
 
@@ -2973,6 +2975,12 @@ model ConnectUser {
   reviewsAuthored        ConnectReview[]            @relation("ConnectStudentReviews")
   teacherSchedules       ConnectTeacherSchedule[]   @relation("ConnectTeacherSchedules")
   circleMessages         ConnectStudyCircleMessage[] @relation("ConnectCircleMessageSender")
+  circlePollsCreated     ConnectCirclePoll[]         @relation("ConnectCirclePollCreator")
+  circlePollVotes        ConnectCirclePollVote[]     @relation("ConnectCirclePollVoter")
+  notifications          ConnectNotification[]       @relation("ConnectUserNotifications")
+  bookmarks              ConnectBookmark[]           @relation("ConnectUserBookmarks")
+  bookmarkedBy           ConnectBookmark[]           @relation("ConnectBookmarkedTeacher")
+  resourcesUploaded      ConnectResource[]           @relation("ConnectResourceUploader")
 
   @@index([role, status])
   @@index([role, status, isFeatured])
@@ -3006,6 +3014,7 @@ model ConnectPost {
   likes      ConnectPostLike[]
   comments   ConnectPostComment[]
   reactions  ConnectPostReaction[]
+  bookmarks  ConnectBookmark[]
 
   @@index([authorId, createdAt])
   @@map("connect_post")
@@ -3060,16 +3069,20 @@ model ConnectBooking {
 }
 
 model ConnectMessage {
-  id         Int         @id @default(autoincrement())
-  senderId   Int
-  sender     ConnectUser @relation("ConnectSentMessages", fields: [senderId], references: [id], onDelete: Cascade)
-  receiverId Int
-  receiver   ConnectUser @relation("ConnectReceivedMessages", fields: [receiverId], references: [id], onDelete: Cascade)
-  body       String      @db.Text
-  createdAt  DateTime    @default(now())
+  id             Int         @id @default(autoincrement())
+  senderId       Int
+  sender         ConnectUser @relation("ConnectSentMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  receiverId     Int
+  receiver       ConnectUser @relation("ConnectReceivedMessages", fields: [receiverId], references: [id], onDelete: Cascade)
+  body           String      @db.Text
+  linkUrl        String?     @db.VarChar(500)
+  imageUrl       String?     @db.LongText
+  imageExpiresAt DateTime?
+  createdAt      DateTime    @default(now())
 
   @@index([senderId, receiverId, createdAt])
   @@index([receiverId, senderId, createdAt])
+  @@index([imageExpiresAt])
   @@map("connect_message")
 }
 
@@ -3101,6 +3114,7 @@ model ConnectStudyCircle {
 
   members   ConnectStudyCircleMember[]
   messages  ConnectStudyCircleMessage[]
+  polls     ConnectCirclePoll[]
 
   @@index([subject, district])
   @@index([creatorId])
@@ -3121,21 +3135,105 @@ model ConnectStudyCircleMember {
 }
 
 model ConnectStudyCircleMessage {
-  id        Int                         @id @default(autoincrement())
-  circleId  Int
-  circle    ConnectStudyCircle          @relation(fields: [circleId], references: [id], onDelete: Cascade)
-  senderId  Int
-  sender    ConnectUser                 @relation("ConnectCircleMessageSender", fields: [senderId], references: [id], onDelete: Cascade)
-  body      String                      @db.Text
-  replyToId Int?
-  replyTo   ConnectStudyCircleMessage?  @relation("ConnectCircleMessageReply", fields: [replyToId], references: [id], onDelete: SetNull)
-  replies   ConnectStudyCircleMessage[] @relation("ConnectCircleMessageReply")
-  createdAt DateTime                    @default(now())
+  id             Int                         @id @default(autoincrement())
+  circleId       Int
+  circle         ConnectStudyCircle          @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  senderId       Int
+  sender         ConnectUser                 @relation("ConnectCircleMessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  body           String                      @db.Text
+  linkUrl        String?                     @db.VarChar(500)
+  imageUrl       String?                     @db.LongText
+  imageExpiresAt DateTime?
+  replyToId      Int?
+  replyTo        ConnectStudyCircleMessage?  @relation("ConnectCircleMessageReply", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies        ConnectStudyCircleMessage[] @relation("ConnectCircleMessageReply")
+  createdAt      DateTime                    @default(now())
 
   @@index([circleId, createdAt])
   @@index([senderId])
   @@index([replyToId])
+  @@index([imageExpiresAt])
   @@map("connect_study_circle_message")
+}
+
+model ConnectCirclePoll {
+  id        Int                     @id @default(autoincrement())
+  circleId  Int
+  circle    ConnectStudyCircle      @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  creatorId Int
+  creator   ConnectUser             @relation("ConnectCirclePollCreator", fields: [creatorId], references: [id], onDelete: Cascade)
+  question  String                  @db.VarChar(280)
+  options   Json
+  createdAt DateTime                @default(now())
+
+  votes     ConnectCirclePollVote[]
+
+  @@index([circleId, createdAt])
+  @@index([creatorId])
+  @@map("connect_circle_poll")
+}
+
+model ConnectCirclePollVote {
+  id          Int               @id @default(autoincrement())
+  pollId      Int
+  poll        ConnectCirclePoll @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  userId      Int
+  user        ConnectUser       @relation("ConnectCirclePollVoter", fields: [userId], references: [id], onDelete: Cascade)
+  optionIndex Int
+  createdAt   DateTime          @default(now())
+
+  @@unique([pollId, userId])
+  @@index([pollId])
+  @@map("connect_circle_poll_vote")
+}
+
+model ConnectNotification {
+  id        Int         @id @default(autoincrement())
+  userId    Int
+  user      ConnectUser @relation("ConnectUserNotifications", fields: [userId], references: [id], onDelete: Cascade)
+  type      String      @db.VarChar(40)
+  title     String      @db.VarChar(160)
+  body      String?     @db.VarChar(280)
+  linkTab   String?     @db.VarChar(40)
+  isRead    Boolean     @default(false)
+  createdAt DateTime    @default(now())
+
+  @@index([userId, isRead])
+  @@index([userId, createdAt])
+  @@map("connect_notification")
+}
+
+model ConnectBookmark {
+  id        Int          @id @default(autoincrement())
+  userId    Int
+  user      ConnectUser  @relation("ConnectUserBookmarks", fields: [userId], references: [id], onDelete: Cascade)
+  postId    Int?
+  post      ConnectPost? @relation(fields: [postId], references: [id], onDelete: Cascade)
+  teacherId Int?
+  teacher   ConnectUser? @relation("ConnectBookmarkedTeacher", fields: [teacherId], references: [id], onDelete: Cascade)
+  createdAt DateTime     @default(now())
+
+  @@index([userId])
+  @@index([postId])
+  @@index([teacherId])
+  @@map("connect_bookmark")
+}
+
+model ConnectResource {
+  id           Int         @id @default(autoincrement())
+  uploaderId   Int
+  uploader     ConnectUser @relation("ConnectResourceUploader", fields: [uploaderId], references: [id], onDelete: Cascade)
+  title        String      @db.VarChar(160)
+  subject      String      @db.VarChar(100)
+  grade        String      @db.VarChar(40)
+  medium       String      @db.VarChar(30)
+  resourceType String      @db.VarChar(40)
+  linkUrl      String      @db.VarChar(500)
+  createdAt    DateTime    @default(now())
+
+  @@index([subject, grade, medium])
+  @@index([uploaderId])
+  @@map("connect_resource")
 }
 
 model ConnectPostReaction {

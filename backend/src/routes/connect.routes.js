@@ -52,7 +52,17 @@ import {
   toggleJoinStudyCircle,
   listStudyCircleMessages,
   sendStudyCircleMessage,
+  listStudyCirclePolls,
+  createStudyCirclePoll,
+  voteStudyCirclePoll,
   getConnectPublicStats,
+  listConnectNotifications,
+  markAllConnectNotificationsRead,
+  listConnectBookmarks,
+  toggleConnectBookmark,
+  listConnectResources,
+  createConnectResource,
+  deleteConnectResource,
 } from '../controllers/connect.controller.js';
 
 const router = Router();
@@ -93,12 +103,24 @@ router.get('/posts/:id/comments', connectAuthOptional, listPostComments);
 router.post('/posts/:id/comments', connectAuthRequired, createPostComment);
 router.delete('/comments/:commentId', connectAuthRequired, deletePostComment);
 
-// Study Circles & Circle Group Chat
+// Study Circles, Circle Group Chat & Polls
 router.get('/circles', connectAuthOptional, listStudyCircles);
 router.post('/circles', connectAuthRequired, createStudyCircle);
 router.post('/circles/:id/toggle-join', connectAuthRequired, toggleJoinStudyCircle);
 router.get('/circles/:id/messages', connectAuthRequired, listStudyCircleMessages);
 router.post('/circles/:id/messages', connectAuthRequired, sendStudyCircleMessage);
+router.get('/circles/:id/polls', connectAuthRequired, listStudyCirclePolls);
+router.post('/circles/:id/polls', connectAuthRequired, createStudyCirclePoll);
+router.post('/circles/:id/polls/:pollId/vote', connectAuthRequired, voteStudyCirclePoll);
+
+// Notifications, Bookmarks & Free Past Papers / Notes Vault
+router.get('/notifications', connectAuthRequired, listConnectNotifications);
+router.put('/notifications/read-all', connectAuthRequired, markAllConnectNotificationsRead);
+router.get('/bookmarks', connectAuthRequired, listConnectBookmarks);
+router.post('/bookmarks/toggle', connectAuthRequired, toggleConnectBookmark);
+router.get('/resources', connectAuthOptional, listConnectResources);
+router.post('/resources', connectAuthRequired, createConnectResource);
+router.delete('/resources/:id', connectAuthRequired, deleteConnectResource);
 
 // Bookings & Payment Receipt Approval
 router.get('/bookings', connectAuthRequired, listBookings);

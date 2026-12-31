@@ -1,6 +1,22 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { getInitials } from './connectConstants';
-import { ArrowLeft, Send, MessageSquare, Clock } from 'lucide-react';
+import {
+  classifyLink,
+  extractFirstUrl,
+  compressChatImage,
+  formatExpiryRemaining,
+  ConnectLinkPreviewCard,
+} from './connectMediaHelpers';
+import {
+  ArrowLeft,
+  Send,
+  MessageSquare,
+  Clock,
+  ImagePlus,
+  Link2,
+  X,
+  ImageOff,
+} from 'lucide-react';
 
 function formatTime(iso) {
   if (!iso) return '';
@@ -22,8 +38,13 @@ export default function ConnectChatTab({
   onGoToSearch,
 }) {
   const [draft, setDraft] = useState('');
+  const [imageUrl, setImageUrl] = useState('');
+  const [showLinkInput, setShowLinkInput] = useState(false);
+  const [linkUrl, setLinkUrl] = useState('');
+  const [lightboxSrc, setLightboxSrc] = useState('');
   const [sending, setSending] = useState(false);
   const endRef = useRef(null);
+  const imageInputRef = useRef(null);
 
   useEffect(() => {
     if (activePeer) {
@@ -52,16 +73,38 @@ export default function ConnectChatTab({
     );
   }
 
+  const handleSelectImage = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !file.type.startsWith('image/')) return;
+    try {
+      const compressed = await compressChatImage(file, 900, 0.72);
+      setImageUrl(compressed);
+    } catch {
+      // ignore invalid image
+    } finally {
+      e.target.value = '';
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     const text = draft.trim();
-    if (!text || !activePeer || sending) return;
+    const cleanLink = linkUrl.trim() || extractFirstUrl(text);
+    if ((!text && !imageUrl && !cleanLink) || !activePeer || sending) return;
+    if (linkUrl.trim() && !classifyLink(linkUrl)) return;
+
+    const payload = { body: text, linkUrl: cleanLink || '', imageUrl: imageUrl || '' };
     setDraft('');
+    setImageUrl('');
+    setLinkUrl('');
+    setShowLinkInput(false);
     try {
       setSending(true);
-      await onSendMessage?.(activePeer.id, text);
+      await onSendMessage?.(activePeer.id, payload);
     } catch {
       setDraft(text);
+      if (payload.imageUrl) setImageUrl(payload.imageUrl);
+      if (payload.linkUrl) setLinkUrl(payload.linkUrl);
     } finally {
       setSending(false);
     }
@@ -198,7 +241,54 @@ export default function ConnectChatTab({
                         : 'bg-white text-[#0F172A] border-slate-200 rounded-bl-md'
                     } ${msg.isPending ? 'opacity-80' : ''}`}
                   >
-                    <p className="whitespace-pre-wrap break-words">{msg.body}</p>
+                    {/* 7-Day Auto-Expiring Image */}
+                    {msg.imageUrl ? (
+                      <div className="mb-1.5 space-y-1">
+                        <button
+                          type="button"
+                          onClick={() => setLightboxSrc(msg.imageUrl)}
+                          className="block w-full focus:outline-none"
+                        >
+                          <img
+                            src={msg.imageUrl}
+                            alt="Chat attachment"
+                            className="w-full max-h-52 object-cover rounded-xl border border-black/10"
+                            loading="lazy"
+                          />
+                        </button>
+                        {formatExpiryRemaining(msg.imageExpiresAt) && (
+                          <p
+                            className={`text-[9px] font-medium ${
+                              isMe ? 'text-slate-300' : 'text-[#64748B]'
+                            }`}
+                          >
+                            {formatExpiryRemaining(msg.imageExpiresAt)}
+                          </p>
+                        )}
+                      </div>
+                    ) : msg.imageExpired ? (
+                      <div
+                        className={`mb-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[10px] font-semibold ${
+                          isMe
+                            ? 'bg-white/10 border-white/15 text-slate-300'
+                            : 'bg-[#F8FAFC] border-slate-200 text-[#64748B]'
+                        }`}
+                      >
+                        <ImageOff className="w-3 h-3" />
+                        <span>Image expired (7d)</span>
+                      </div>
+                    ) : null}
+
+                    {msg.body && <p className="whitespace-pre-wrap break-words">{msg.body}</p>}
+
+                    {/* Monochrome Link Preview */}
+                    {(msg.linkUrl || extractFirstUrl(msg.body)) && (
+                      <ConnectLinkPreviewCard
+                        rawUrl={msg.linkUrl || extractFirstUrl(msg.body)}
+                        dark={isMe}
+                      />
+                    )}
+
                     <div
                       className={`mt-1 flex items-center justify-end gap-1 text-[9px] ${
                         isMe ? 'text-slate-300' : 'text-[#64748B]'
@@ -217,23 +307,130 @@ export default function ConnectChatTab({
           <div ref={endRef} />
         </div>
 
-        <form onSubmit={handleSubmit} className="shrink-0 px-3 py-2.5 border-t border-slate-200 bg-white flex items-center gap-2">
+        {/* Pre-Send Image Preview */}
+        {imageUrl && (
+          <div className="shrink-0 px-3 py-2 border-t border-slate-200 bg-[#F8FAFC] flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <img
+                src={imageUrl}
+                alt="Preview"
+                className="w-11 h-11 rounded-lg object-cover border border-slate-200 shrink-0"
+              />
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold text-[#0F172A]">Image attached</p>
+                <p className="text-[10px] text-[#64748B]">Auto-expires after 7 days</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setImageUrl('')}
+              className="p-1 rounded-lg text-[#64748B] hover:text-[#0F172A]"
+              aria-label="Remove image"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* Optional Link Input Bar */}
+        {showLinkInput && (
+          <div className="shrink-0 px-3 py-2 border-t border-slate-200 bg-[#F8FAFC] flex items-center gap-1.5">
+            <input
+              type="url"
+              value={linkUrl}
+              onChange={(e) => setLinkUrl(e.target.value)}
+              placeholder="Paste YouTube, Drive, Zoom, or website link..."
+              className="flex-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-medium text-[#0F172A] focus:outline-none focus:border-[#0F172A]"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                setLinkUrl('');
+                setShowLinkInput(false);
+              }}
+              className="p-1 rounded-lg text-[#64748B] hover:text-[#0F172A]"
+              aria-label="Close link input"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="shrink-0 px-3 py-2.5 border-t border-slate-200 bg-white flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => imageInputRef.current?.click()}
+            className={`p-2 rounded-xl border transition-colors ${
+              imageUrl
+                ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                : 'bg-[#F8FAFC] text-[#64748B] border-slate-200 hover:text-[#0F172A]'
+            }`}
+            aria-label="Attach image (expires in 7 days)"
+            title="Attach image (7-day expiry)"
+          >
+            <ImagePlus className="w-4 h-4" />
+          </button>
+          <input
+            ref={imageInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handleSelectImage}
+            className="hidden"
+          />
+
+          <button
+            type="button"
+            onClick={() => setShowLinkInput((v) => !v)}
+            className={`p-2 rounded-xl border transition-colors ${
+              showLinkInput || linkUrl
+                ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                : 'bg-[#F8FAFC] text-[#64748B] border-slate-200 hover:text-[#0F172A]'
+            }`}
+            aria-label="Attach link"
+            title="Attach link"
+          >
+            <Link2 className="w-4 h-4" />
+          </button>
+
           <input
             type="text"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             placeholder="Type a message..."
-            className="flex-1 px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F172A]"
+            className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F172A]"
           />
           <button
             type="submit"
-            disabled={!draft.trim() || sending}
+            disabled={(!draft.trim() && !imageUrl && !linkUrl.trim()) || sending}
             className="p-2 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white disabled:opacity-40"
             aria-label="Send message"
           >
             <Send className="w-4 h-4" />
           </button>
         </form>
+
+        {/* Image Lightbox */}
+        {lightboxSrc && (
+          <div
+            className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4"
+            onClick={() => setLightboxSrc('')}
+          >
+            <button
+              type="button"
+              onClick={() => setLightboxSrc('')}
+              className="absolute top-4 right-4 p-2 rounded-full bg-white/10 text-white hover:bg-white/20"
+              aria-label="Close image"
+            >
+              <X className="w-5 h-5" />
+            </button>
+            <img
+              src={lightboxSrc}
+              alt="Full preview"
+              onClick={(e) => e.stopPropagation()}
+              className="max-w-full max-h-[84vh] rounded-2xl object-contain border border-white/15"
+            />
+          </div>
+        )}
       </div>
     );
   }

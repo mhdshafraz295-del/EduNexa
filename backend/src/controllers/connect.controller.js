@@ -1672,8 +1672,48 @@ export const listMessageThreads = async (req, res) => {
   }
 };
 
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+let lastImageCleanupAt = 0;
+
+const cleanupExpiredConnectChatImages = () => {
+  const now = Date.now();
+  if (now - lastImageCleanupAt < 5 * 60 * 1000) return;
+  lastImageCleanupAt = now;
+  const cutoff = new Date(now);
+  Promise.all([
+    prisma.connectMessage.updateMany({
+      where: { imageUrl: { not: null }, imageExpiresAt: { lt: cutoff } },
+      data: { imageUrl: null },
+    }),
+    prisma.connectStudyCircleMessage.updateMany({
+      where: { imageUrl: { not: null }, imageExpiresAt: { lt: cutoff } },
+      data: { imageUrl: null },
+    }),
+  ]).catch(() => {});
+};
+
+const extractFirstHttpUrl = (text) => {
+  if (!text || typeof text !== 'string') return null;
+  const match = text.match(/https?:\/\/[^\s<>"']+/i);
+  if (!match) return null;
+  return sanitizeSafeHttpUrl(match[0]);
+};
+
+const serializeChatMediaFields = (msg) => {
+  const nowMs = Date.now();
+  const expiresAtMs = msg.imageExpiresAt ? new Date(msg.imageExpiresAt).getTime() : null;
+  const isExpired = Boolean(expiresAtMs && expiresAtMs <= nowMs);
+  return {
+    linkUrl: msg.linkUrl || '',
+    imageUrl: isExpired ? '' : msg.imageUrl || '',
+    imageExpiresAt: msg.imageExpiresAt || null,
+    imageExpired: isExpired,
+  };
+};
+
 export const getMessagesWithUser = async (req, res) => {
   try {
+    cleanupExpiredConnectChatImages();
     const meId = req.connectUser.id;
     const peerId = parseInt(req.params.userId, 10);
     if (isNaN(peerId)) {
@@ -1710,7 +1750,16 @@ export const getMessagesWithUser = async (req, res) => {
       return res.status(404).json({ success: false, message: 'User not found.' });
     }
 
-    return res.json({ success: true, data: { peer, messages } });
+    const serialized = messages.map((m) => ({
+      id: m.id,
+      senderId: m.senderId,
+      receiverId: m.receiverId,
+      body: m.body,
+      createdAt: m.createdAt,
+      ...serializeChatMediaFields(m),
+    }));
+
+    return res.json({ success: true, data: { peer, messages: serialized } });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
@@ -1721,9 +1770,19 @@ export const sendConnectMessage = async (req, res) => {
     const senderId = req.connectUser.id;
     const receiverId = parseInt(req.body?.receiverId, 10);
     const body = String(req.body?.body || '').trim();
+    const rawLink = req.body?.linkUrl;
+    const linkUrl = rawLink ? sanitizeSafeHttpUrl(rawLink) : extractFirstHttpUrl(body);
+    const rawImg = req.body?.imageUrl;
+    const imageUrl =
+      typeof rawImg === 'string' && rawImg.trim().length > 0 && !rawImg.startsWith('blob:')
+        ? rawImg.trim()
+        : null;
 
-    if (isNaN(receiverId) || !body) {
-      return res.status(400).json({ success: false, message: 'receiverId and message body are required.' });
+    if (isNaN(receiverId) || (!body && !imageUrl && !linkUrl)) {
+      return res.status(400).json({
+        success: false,
+        message: 'receiverId and message text, image, or link are required.',
+      });
     }
     if (receiverId === senderId) {
       return res.status(400).json({ success: false, message: 'Cannot message yourself.' });
@@ -1737,15 +1796,30 @@ export const sendConnectMessage = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Recipient not found.' });
     }
 
+    const imageExpiresAt = imageUrl ? new Date(Date.now() + SEVEN_DAYS_MS) : null;
+
     const created = await prisma.connectMessage.create({
       data: {
         senderId,
         receiverId,
         body: body.slice(0, 2000),
+        linkUrl: linkUrl || null,
+        imageUrl,
+        imageExpiresAt,
       },
     });
 
-    return res.status(201).json({ success: true, data: created });
+    return res.status(201).json({
+      success: true,
+      data: {
+        id: created.id,
+        senderId: created.senderId,
+        receiverId: created.receiverId,
+        body: created.body,
+        createdAt: created.createdAt,
+        ...serializeChatMediaFields(created),
+      },
+    });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
@@ -2230,6 +2304,7 @@ export const toggleJoinStudyCircle = async (req, res) => {
 
 export const listStudyCircleMessages = async (req, res) => {
   try {
+    cleanupExpiredConnectChatImages();
     const circleId = parseInt(req.params.id, 10);
     const userId = req.connectUser.id;
     if (isNaN(circleId)) {
@@ -2278,6 +2353,7 @@ export const listStudyCircleMessages = async (req, res) => {
       circleId: m.circleId,
       senderId: m.senderId,
       body: m.body,
+      ...serializeChatMediaFields(m),
       replyToId: m.replyToId || null,
       replyTo: m.replyTo
         ? {
@@ -2310,11 +2386,18 @@ export const sendStudyCircleMessage = async (req, res) => {
     const userId = req.connectUser.id;
     const body = String(req.body?.body || '').trim();
     const rawReplyToId = req.body?.replyToId ? parseInt(req.body.replyToId, 10) : null;
+    const rawLink = req.body?.linkUrl;
+    const linkUrl = rawLink ? sanitizeSafeHttpUrl(rawLink) : extractFirstHttpUrl(body);
+    const rawImg = req.body?.imageUrl;
+    const imageUrl =
+      typeof rawImg === 'string' && rawImg.trim().length > 0 && !rawImg.startsWith('blob:')
+        ? rawImg.trim()
+        : null;
 
-    if (isNaN(circleId) || !body) {
+    if (isNaN(circleId) || (!body && !imageUrl && !linkUrl)) {
       return res.status(400).json({
         success: false,
-        message: 'Valid study circle ID and message text are required.',
+        message: 'Valid study circle ID and message text, image, or link are required.',
       });
     }
 
@@ -2338,11 +2421,16 @@ export const sendStudyCircleMessage = async (req, res) => {
       if (targetMsg) validReplyToId = targetMsg.id;
     }
 
+    const imageExpiresAt = imageUrl ? new Date(Date.now() + SEVEN_DAYS_MS) : null;
+
     const created = await prisma.connectStudyCircleMessage.create({
       data: {
         circleId,
         senderId: userId,
         body: body.slice(0, 2000),
+        linkUrl: linkUrl || null,
+        imageUrl,
+        imageExpiresAt,
         replyToId: validReplyToId,
       },
       include: {
@@ -2374,6 +2462,7 @@ export const sendStudyCircleMessage = async (req, res) => {
         circleId: created.circleId,
         senderId: created.senderId,
         body: created.body,
+        ...serializeChatMediaFields(created),
         replyToId: created.replyToId || null,
         replyTo: created.replyTo
           ? {
@@ -2393,6 +2482,184 @@ export const sendStudyCircleMessage = async (req, res) => {
           subjects: created.sender.subjects || '',
         },
       },
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// =========================================================================
+// 9B. STUDY CIRCLE POLLS (/api/connect/circles/:id/polls)
+// =========================================================================
+
+const serializeCirclePoll = (poll, userId) => {
+  const options = Array.isArray(poll.options) ? poll.options : [];
+  const votes = Array.isArray(poll.votes) ? poll.votes : [];
+  const voteCounts = options.map(() => 0);
+  let myVoteIndex = null;
+
+  for (const v of votes) {
+    if (v.optionIndex >= 0 && v.optionIndex < voteCounts.length) {
+      voteCounts[v.optionIndex] += 1;
+    }
+    if (userId && v.userId === userId) {
+      myVoteIndex = v.optionIndex;
+    }
+  }
+
+  return {
+    id: poll.id,
+    circleId: poll.circleId,
+    creatorId: poll.creatorId,
+    question: poll.question,
+    options,
+    voteCounts,
+    totalVotes: votes.length,
+    myVoteIndex,
+    createdAt: poll.createdAt,
+    creator: poll.creator
+      ? {
+          id: poll.creator.id,
+          name: poll.creator.name,
+          avatarUrl: poll.creator.avatarUrl || '',
+          role: poll.creator.role,
+          teacherApprovalStatus: poll.creator.status,
+        }
+      : null,
+  };
+};
+
+export const listStudyCirclePolls = async (req, res) => {
+  try {
+    const circleId = parseInt(req.params.id, 10);
+    const userId = req.connectUser.id;
+    if (isNaN(circleId)) {
+      return res.status(400).json({ success: false, message: 'Invalid study circle ID.' });
+    }
+
+    const membership = await prisma.connectStudyCircleMember.findUnique({
+      where: { circleId_userId: { circleId, userId } },
+      select: { id: true },
+    });
+    if (!membership) {
+      return res.status(403).json({ success: false, message: 'Join this study circle to view polls.' });
+    }
+
+    const polls = await prisma.connectCirclePoll.findMany({
+      where: { circleId },
+      orderBy: { createdAt: 'asc' },
+      take: 50,
+      include: {
+        creator: { select: { id: true, name: true, avatarUrl: true, role: true, status: true } },
+        votes: { select: { userId: true, optionIndex: true } },
+      },
+    });
+
+    return res.json({
+      success: true,
+      data: polls.map((p) => serializeCirclePoll(p, userId)),
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const createStudyCirclePoll = async (req, res) => {
+  try {
+    const circleId = parseInt(req.params.id, 10);
+    const userId = req.connectUser.id;
+    const question = String(req.body?.question || '').trim().slice(0, 280);
+    const rawOptions = Array.isArray(req.body?.options) ? req.body.options : [];
+    const options = rawOptions
+      .map((o) => String(o || '').trim().slice(0, 120))
+      .filter(Boolean)
+      .slice(0, 4);
+
+    if (isNaN(circleId) || !question || options.length < 2) {
+      return res.status(400).json({
+        success: false,
+        message: 'A poll question and 2 to 4 non-empty options are required.',
+      });
+    }
+
+    const membership = await prisma.connectStudyCircleMember.findUnique({
+      where: { circleId_userId: { circleId, userId } },
+      select: { id: true },
+    });
+    if (!membership) {
+      return res.status(403).json({ success: false, message: 'Join this study circle to create polls.' });
+    }
+
+    const created = await prisma.connectCirclePoll.create({
+      data: {
+        circleId,
+        creatorId: userId,
+        question,
+        options,
+      },
+      include: {
+        creator: { select: { id: true, name: true, avatarUrl: true, role: true, status: true } },
+        votes: { select: { userId: true, optionIndex: true } },
+      },
+    });
+
+    return res.status(201).json({
+      success: true,
+      data: serializeCirclePoll(created, userId),
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const voteStudyCirclePoll = async (req, res) => {
+  try {
+    const circleId = parseInt(req.params.id, 10);
+    const pollId = parseInt(req.params.pollId, 10);
+    const userId = req.connectUser.id;
+    const optionIndex = parseInt(req.body?.optionIndex, 10);
+
+    if (isNaN(circleId) || isNaN(pollId) || isNaN(optionIndex)) {
+      return res.status(400).json({ success: false, message: 'Valid circleId, pollId, and optionIndex are required.' });
+    }
+
+    const membership = await prisma.connectStudyCircleMember.findUnique({
+      where: { circleId_userId: { circleId, userId } },
+      select: { id: true },
+    });
+    if (!membership) {
+      return res.status(403).json({ success: false, message: 'Join this study circle to vote.' });
+    }
+
+    const poll = await prisma.connectCirclePoll.findFirst({
+      where: { id: pollId, circleId },
+    });
+    if (!poll) {
+      return res.status(404).json({ success: false, message: 'Poll not found.' });
+    }
+
+    const options = Array.isArray(poll.options) ? poll.options : [];
+    if (optionIndex < 0 || optionIndex >= options.length) {
+      return res.status(400).json({ success: false, message: 'Invalid poll option.' });
+    }
+
+    await prisma.connectCirclePollVote.upsert({
+      where: { pollId_userId: { pollId, userId } },
+      create: { pollId, userId, optionIndex },
+      update: { optionIndex },
+    });
+
+    const refreshed = await prisma.connectCirclePoll.findUnique({
+      where: { id: pollId },
+      include: {
+        creator: { select: { id: true, name: true, avatarUrl: true, role: true, status: true } },
+        votes: { select: { userId: true, optionIndex: true } },
+      },
+    });
+
+    return res.json({
+      success: true,
+      data: serializeCirclePoll(refreshed, userId),
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });

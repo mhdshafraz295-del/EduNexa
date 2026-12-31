@@ -612,13 +612,27 @@ export default function ConnectApp() {
     }
   };
 
-  const handleSendMessage = async (receiverId, body) => {
+  const handleSendMessage = async (receiverId, payloadOrBody) => {
+    const payload =
+      typeof payloadOrBody === 'string'
+        ? { body: payloadOrBody, linkUrl: '', imageUrl: '' }
+        : {
+            body: payloadOrBody?.body || '',
+            linkUrl: payloadOrBody?.linkUrl || '',
+            imageUrl: payloadOrBody?.imageUrl || '',
+          };
     const tempId = `temp-dm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const optimistic = {
       id: tempId,
       senderId: currentUser?.id,
       receiverId,
-      body,
+      body: payload.body,
+      linkUrl: payload.linkUrl,
+      imageUrl: payload.imageUrl,
+      imageExpiresAt: payload.imageUrl
+        ? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
+        : null,
+      imageExpired: false,
       createdAt: new Date().toISOString(),
       isPending: true,
     };
@@ -626,7 +640,12 @@ export default function ConnectApp() {
     try {
       const res = await connectRequest('/messages', {
         method: 'POST',
-        body: JSON.stringify({ receiverId, body }),
+        body: JSON.stringify({
+          receiverId,
+          body: payload.body,
+          linkUrl: payload.linkUrl || null,
+          imageUrl: payload.imageUrl || null,
+        }),
       });
       if (res.success && res.data) {
         setMessages((prev) => prev.map((m) => (m.id === tempId ? res.data : m)));
