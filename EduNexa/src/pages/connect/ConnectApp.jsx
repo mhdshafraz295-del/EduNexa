@@ -1052,6 +1052,7 @@ export default function ConnectApp() {
               onReplaySplash={handleReplaySplash}
               onOpenTeacherProfile={handleOpenTeacherProfile}
               onToggleBookmark={handleToggleBookmark}
+              onGoToHome={() => setActiveTab('home')}
               showToast={showToast}
             />
           )}
