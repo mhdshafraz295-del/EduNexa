@@ -237,6 +237,26 @@ export default function ConnectHomeTab({
   // Study Circle creation & group chat modal
   const [circleModalOpen, setCircleModalOpen] = useState(false);
   const [activeChatCircle, setActiveChatCircle] = useState(null);
+  const [circleSeenTick, setCircleSeenTick] = useState(0);
+
+  const hasUnreadCircleMessage = (circle) => {
+    if (!circle?.isJoined || !circle?.lastMessageAt) return false;
+    try {
+      const seenIso = localStorage.getItem(`connect_circle_seen_${circle.id}`);
+      if (!seenIso) return true;
+      return new Date(circle.lastMessageAt).getTime() > new Date(seenIso).getTime();
+    } catch {
+      return false;
+    }
+  };
+
+  const openCircleChat = (circle) => {
+    try {
+      localStorage.setItem(`connect_circle_seen_${circle.id}`, new Date().toISOString());
+    } catch {}
+    setCircleSeenTick((n) => n + 1);
+    setActiveChatCircle(circle);
+  };
   const [circleName, setCircleName] = useState('');
   const [circleSubject, setCircleSubject] = useState(() => dynamicSubjects[0] || 'Maths');
   const [circleDistrict, setCircleDistrict] = useState(currentUser?.district || 'Colombo');
@@ -668,15 +688,20 @@ export default function ConnectHomeTab({
             </p>
           </div>
         ) : (
-          <div className="flex items-stretch gap-2.5 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {circles.map((circle) => (
+          <div
+            data-seen-tick={circleSeenTick}
+            className="flex items-stretch gap-2.5 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
+            {circles.map((circle) => {
+              const circleHasUnread = hasUnreadCircleMessage(circle);
+              return (
               <div
                 key={circle.id}
                 className="w-72 shrink-0 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-col justify-between gap-3"
               >
                 <div
                   onClick={() => {
-                    if (circle.isJoined) setActiveChatCircle(circle);
+                    if (circle.isJoined) openCircleChat(circle);
                   }}
                   className={`flex items-start gap-3 ${circle.isJoined ? 'cursor-pointer' : ''}`}
                 >
@@ -707,10 +732,18 @@ export default function ConnectHomeTab({
                       <h4 className="text-sm font-bold text-[#0F172A] line-clamp-1 leading-tight">
                         {circle.name}
                       </h4>
-                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#64748B] shrink-0 pt-0.5">
-                        <Users className="w-3 h-3" />
-                        {circle.membersCount || 0}
-                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
+                        {circleHasUnread && (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[9px] font-bold text-emerald-700">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                            New
+                          </span>
+                        )}
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#64748B]">
+                          <Users className="w-3 h-3" />
+                          {circle.membersCount || 0}
+                        </span>
+                      </div>
                     </div>
                     <p className="text-[11px] text-[#64748B] truncate">
                       {circle.district} • {circle.creator?.name || 'Teacher'}
@@ -727,10 +760,13 @@ export default function ConnectHomeTab({
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => setActiveChatCircle(circle)}
-                      className="flex-1 h-9 rounded-xl text-xs font-semibold bg-[#0F172A] hover:bg-slate-800 text-white transition-colors"
+                      onClick={() => openCircleChat(circle)}
+                      className="flex-1 h-9 rounded-xl text-xs font-semibold bg-[#0F172A] hover:bg-slate-800 text-white transition-colors inline-flex items-center justify-center gap-1.5"
                     >
-                      Open Chat
+                      {circleHasUnread && (
+                        <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+                      )}
+                      <span>Open Chat</span>
                     </button>
                     <button
                       type="button"
@@ -750,7 +786,8 @@ export default function ConnectHomeTab({
                   </button>
                 )}
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
@@ -1111,7 +1148,16 @@ export default function ConnectHomeTab({
         <ConnectCircleChatModal
           circle={activeChatCircle}
           currentUser={currentUser}
-          onClose={() => setActiveChatCircle(null)}
+          onClose={() => {
+            try {
+              localStorage.setItem(
+                `connect_circle_seen_${activeChatCircle.id}`,
+                new Date().toISOString()
+              );
+            } catch {}
+            setCircleSeenTick((n) => n + 1);
+            setActiveChatCircle(null);
+          }}
           onOpenTeacherProfile={onOpenTeacherProfile}
           showToast={showToast}
         />

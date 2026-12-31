@@ -465,47 +465,73 @@ export default function ConnectChatTab({
         </div>
       ) : (
         <div className="rounded-2xl bg-white border border-slate-200 divide-y divide-slate-200 overflow-hidden">
-          {threads.map(({ peer, lastMessage }) => (
-            <button
-              key={peer.id}
-              type="button"
-              onClick={() => onSelectPeer?.(peer)}
-              className="w-full text-left px-4 py-3.5 hover:bg-slate-50 transition-colors flex items-center gap-3"
-            >
-              <div className="relative shrink-0">
-                {peer.avatarUrl ? (
-                  <img
-                    src={peer.avatarUrl}
-                    alt={peer.name}
-                    className="w-10 h-10 rounded-full object-cover border border-slate-200"
-                  />
-                ) : (
-                  <div className="w-10 h-10 rounded-full bg-slate-100 border border-slate-200 text-[#0F172A] flex items-center justify-center text-xs font-bold">
-                    {getInitials(peer.name)}
-                  </div>
-                )}
-                {isPeerOnline(peer) && (
-                  <span
-                    className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white"
-                    title="Online"
-                  />
-                )}
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-bold text-[#0F172A] truncate">{peer.name}</span>
-                  <span className="text-[10px] text-[#64748B] shrink-0">
-                    {formatTime(lastMessage?.createdAt)}
-                  </span>
+          {threads.map(({ peer, lastMessage, unreadCount = 0 }) => {
+            const hasUnread = unreadCount > 0;
+            return (
+              <button
+                key={peer.id}
+                type="button"
+                onClick={() => onSelectPeer?.(peer)}
+                className={`w-full text-left px-4 py-3.5 hover:bg-slate-50 transition-colors flex items-center gap-3 ${
+                  hasUnread ? 'bg-[#F8FAFC]' : 'bg-white'
+                }`}
+              >
+                <div className="relative shrink-0">
+                  {peer.avatarUrl ? (
+                    <img
+                      src={peer.avatarUrl}
+                      alt={peer.name}
+                      className="w-10 h-10 rounded-full object-cover border border-slate-200"
+                    />
+                  ) : (
+                    <div className="w-10 h-10 rounded-full bg-slate-100 border border-slate-200 text-[#0F172A] flex items-center justify-center text-xs font-bold">
+                      {getInitials(peer.name)}
+                    </div>
+                  )}
+                  {isPeerOnline(peer) && (
+                    <span
+                      className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white"
+                      title="Online"
+                    />
+                  )}
                 </div>
-                <p className="text-xs text-[#64748B] truncate mt-0.5">
-                  {lastMessage
-                    ? `${lastMessage.senderId === currentUser.id ? 'You: ' : ''}${lastMessage.body}`
-                    : peer.subjects || peer.role}
-                </p>
-              </div>
-            </button>
-          ))}
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`text-sm truncate text-[#0F172A] ${
+                        hasUnread ? 'font-extrabold' : 'font-bold'
+                      }`}
+                    >
+                      {peer.name}
+                    </span>
+                    <span
+                      className={`text-[10px] shrink-0 ${
+                        hasUnread ? 'text-emerald-600 font-semibold' : 'text-[#64748B]'
+                      }`}
+                    >
+                      {formatTime(lastMessage?.createdAt)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 mt-0.5">
+                    <p
+                      className={`text-xs truncate ${
+                        hasUnread ? 'text-[#0F172A] font-semibold' : 'text-[#64748B]'
+                      }`}
+                    >
+                      {lastMessage
+                        ? `${lastMessage.senderId === currentUser.id ? 'You: ' : ''}${lastMessage.body}`
+                        : peer.subjects || peer.role}
+                    </p>
+                    {hasUnread && (
+                      <span className="bg-emerald-500 text-white text-[11px] font-bold rounded-full min-w-[20px] h-5 px-1.5 flex items-center justify-center shrink-0 leading-none">
+                        {unreadCount > 99 ? '99+' : unreadCount}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
         </div>
       )}
     </div>

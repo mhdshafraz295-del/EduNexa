@@ -1714,39 +1714,48 @@ export const updateBooking = async (req, res) => {
 export const listMessageThreads = async (req, res) => {
   try {
     const userId = req.connectUser.id;
-    const messages = await prisma.connectMessage.findMany({
-      where: {
-        OR: [{ senderId: userId }, { receiverId: userId }],
-      },
-      orderBy: { createdAt: 'desc' },
-      include: {
-        sender: {
-          select: {
-            id: true,
-            name: true,
-            avatarUrl: true,
-            role: true,
-            subjects: true,
-            district: true,
-            isOnline: true,
-            availabilityStatus: true,
+    const [messages, unreadGroups] = await Promise.all([
+      prisma.connectMessage.findMany({
+        where: {
+          OR: [{ senderId: userId }, { receiverId: userId }],
+        },
+        orderBy: { createdAt: 'desc' },
+        include: {
+          sender: {
+            select: {
+              id: true,
+              name: true,
+              avatarUrl: true,
+              role: true,
+              subjects: true,
+              district: true,
+              isOnline: true,
+              availabilityStatus: true,
+            },
+          },
+          receiver: {
+            select: {
+              id: true,
+              name: true,
+              avatarUrl: true,
+              role: true,
+              subjects: true,
+              district: true,
+              isOnline: true,
+              availabilityStatus: true,
+            },
           },
         },
-        receiver: {
-          select: {
-            id: true,
-            name: true,
-            avatarUrl: true,
-            role: true,
-            subjects: true,
-            district: true,
-            isOnline: true,
-            availabilityStatus: true,
-          },
-        },
-      },
-      take: 300,
-    });
+        take: 300,
+      }),
+      prisma.connectMessage.groupBy({
+        by: ['senderId'],
+        where: { receiverId: userId, isRead: false },
+        _count: { id: true },
+      }),
+    ]);
+
+    const unreadBySender = new Map(unreadGroups.map((g) => [g.senderId, g._count.id || 0]));
 
     const threadMap = new Map();
     for (const msg of messages) {
@@ -1754,9 +1763,10 @@ export const listMessageThreads = async (req, res) => {
       if (!peer || threadMap.has(peer.id)) continue;
       threadMap.set(peer.id, {
         peer,
+        unreadCount: unreadBySender.get(peer.id) || 0,
         lastMessage: {
           id: msg.id,
-          body: msg.body,
+          body: msg.body || (msg.imageUrl ? 'Photo' : msg.linkUrl ? 'Link' : ''),
           senderId: msg.senderId,
           createdAt: msg.createdAt,
         },
@@ -1846,6 +1856,12 @@ export const getMessagesWithUser = async (req, res) => {
     if (!peer) {
       return res.status(404).json({ success: false, message: 'User not found.' });
     }
+
+    // Mark incoming unread messages from this peer as read
+    await prisma.connectMessage.updateMany({
+      where: { senderId: peerId, receiverId: meId, isRead: false },
+      data: { isRead: true },
+    });
 
     const serialized = messages.map((m) => ({
       id: m.id,
@@ -2268,17 +2284,28 @@ export const listStudyCircles = async (req, res) => {
       },
     });
 
-    let joinedIds = new Set();
-    if (req.connectUser && circles.length > 0) {
-      const memberships = await prisma.connectStudyCircleMember.findMany({
-        where: {
-          userId: req.connectUser.id,
-          circleId: { in: circles.map((c) => c.id) },
-        },
-        select: { circleId: true },
-      });
-      joinedIds = new Set(memberships.map((m) => m.circleId));
-    }
+    const circleIds = circles.map((c) => c.id);
+    const [memberships, latestMsgGroups] =
+      circleIds.length > 0
+        ? await Promise.all([
+            req.connectUser
+              ? prisma.connectStudyCircleMember.findMany({
+                  where: { userId: req.connectUser.id, circleId: { in: circleIds } },
+                  select: { circleId: true },
+                })
+              : Promise.resolve([]),
+            prisma.connectStudyCircleMessage.groupBy({
+              by: ['circleId'],
+              where: { circleId: { in: circleIds } },
+              _max: { createdAt: true },
+            }),
+          ])
+        : [[], []];
+
+    const joinedIds = new Set(memberships.map((m) => m.circleId));
+    const lastMessageMap = new Map(
+      latestMsgGroups.map((g) => [g.circleId, g._max?.createdAt || null])
+    );
 
     return res.json({
       success: true,
@@ -2291,6 +2318,7 @@ export const listStudyCircles = async (req, res) => {
         creator: c.creator,
         membersCount: c._count.members,
         isJoined: joinedIds.has(c.id),
+        lastMessageAt: lastMessageMap.get(c.id) || null,
       })),
     });
   } catch (error) {

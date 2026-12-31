@@ -329,22 +329,34 @@ export default function ConnectApp() {
     }
   }, [currentUser]);
 
-  // Fetch Message Threads
-  const fetchThreads = useCallback(async () => {
-    if (!currentUser) {
-      setThreads([]);
-      return;
-    }
-    try {
-      setLoadingThreads(true);
-      const res = await connectRequest('/messages/threads');
-      if (res.success) setThreads(res.data || []);
-    } catch {
-      setThreads([]);
-    } finally {
-      setLoadingThreads(false);
-    }
-  }, [currentUser]);
+  // Fetch Message Threads (supports silent background polling)
+  const fetchThreads = useCallback(
+    async (silent = false) => {
+      if (!currentUser) {
+        setThreads([]);
+        return;
+      }
+      if (silent && typeof document !== 'undefined' && document.hidden) return;
+      try {
+        if (!silent) setLoadingThreads(true);
+        const res = await connectRequest('/messages/threads');
+        if (res.success) setThreads(res.data || []);
+      } catch {
+        if (!silent) setThreads([]);
+      } finally {
+        if (!silent) setLoadingThreads(false);
+      }
+    },
+    [currentUser]
+  );
+
+  // Poll DM unread counts every 12s while logged in
+  useEffect(() => {
+    if (!currentUser) return;
+    fetchThreads(true);
+    const timer = setInterval(() => fetchThreads(true), 12000);
+    return () => clearInterval(timer);
+  }, [currentUser, fetchThreads]);
 
   useEffect(() => {
     if (activeTab === 'home') {
@@ -373,6 +385,10 @@ export default function ConnectApp() {
     }
     setActivePeer(peer);
     setActiveTab('chat');
+    // Optimistically clear unread badge for this conversation immediately
+    setThreads((prev) =>
+      prev.map((t) => (t.peer?.id === peer.id ? { ...t, unreadCount: 0 } : t))
+    );
     try {
       setLoadingMessages(true);
       const res = await connectRequest(`/messages/${peer.id}`);
@@ -1083,6 +1099,7 @@ export default function ConnectApp() {
         {/* Sticky 5-Tab Bottom Navigation */}
         <ConnectBottomNav
           activeTab={activeTab}
+          chatUnreadCount={threads.reduce((sum, t) => sum + (t.unreadCount || 0), 0)}
           onChangeTab={(nextTab) => {
             if (nextTab !== 'chat') setActivePeer(null);
             setActiveTab(nextTab);

@@ -397,6 +397,9 @@ export default function ConnectCircleChatModal({
             const pending = prev.filter((m) => m.isPending);
             return pending.length > 0 ? [...serverMsgs, ...pending] : serverMsgs;
           });
+          try {
+            localStorage.setItem(`connect_circle_seen_${circle.id}`, new Date().toISOString());
+          } catch {}
         }
         if (pollRes?.success) {
           setPolls(pollRes.data || []);
