@@ -47,7 +47,7 @@ const WHATS_NEW_ITEMS = [
       'Automatic SMS alerts for Fee Receipts, Absentees & Exam Results',
     ],
     icon: Send,
-    sources: ['/screenshots/sms-broadcast.jpg', '/screenshots/sms-broadcast.png'],
+    sources: ['/screenshots/sms-broadcast.jpg'],
   },
   {
     id: 'connect-profiles',
@@ -61,12 +61,7 @@ const WHATS_NEW_ITEMS = [
       'Automatic WhatsApp & Student Portal link unlocking after payment approval',
     ],
     icon: UserCheck,
-    sources: [
-      '/screenshots/connect-profile.png',
-      '/screenshots/connect-profile.jpg',
-      '/screenshots/connect-profile.jpeg',
-      '/images/showcase/community.png',
-    ],
+    sources: ['/screenshots/connect-profile.jpg'],
     cta: { label: 'Explore EduNexa Connect', to: '/connect' },
   },
   {
@@ -81,12 +76,7 @@ const WHATS_NEW_ITEMS = [
       'Zero-overlap mobile scrolling with safe-area padding on iOS & Android',
     ],
     icon: Smartphone,
-    sources: [
-      '/screenshots/mobile-portal.png',
-      '/screenshots/mobile-portal.jpg',
-      '/screenshots/mobile-portal.jpeg',
-      '/images/showcase/portals.png',
-    ],
+    sources: ['/screenshots/mobile-portal.jpg'],
   },
   {
     id: 'notes-exams',
@@ -100,12 +90,7 @@ const WHATS_NEW_ITEMS = [
       'Unified attendance tracking synced straight to parent dashboards',
     ],
     icon: BookOpen,
-    sources: [
-      '/screenshots/notes-hub.png',
-      '/screenshots/notes-hub.jpg',
-      '/screenshots/notes-hub.jpeg',
-      '/images/showcase/exams.png',
-    ],
+    sources: ['/screenshots/notes-hub.jpg'],
   },
 ];
 
