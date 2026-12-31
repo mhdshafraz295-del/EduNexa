@@ -8,18 +8,15 @@ import ConnectSearchTab from '../../components/connect/ConnectSearchTab';
 import ConnectChatTab from '../../components/connect/ConnectChatTab';
 import ConnectBookingsTab from '../../components/connect/ConnectBookingsTab';
 import ConnectProfileTab from '../../components/connect/ConnectProfileTab';
-import { INITIAL_CHAT_THREADS } from '../../components/connect/connectMockData';
-import { Download, RotateCcw } from 'lucide-react';
+import { Download } from 'lucide-react';
 
 // Strictly namespaced connect_* storage keys (zero collision with SaaS app)
 const SPLASH_SESSION_KEY = 'connect_splash_shown';
 const ONBOARDED_STORAGE_KEY = 'connect_onboarded';
-const RESERVED_SEATS_KEY = 'connect_reserved_seats';
-const BOOKED_DEMOS_KEY = 'connect_booked_demos';
-const SAVED_SHEETS_KEY = 'connect_saved_sheets';
-const QUIZ_STREAK_KEY = 'connect_quiz_streak';
-const QUIZ_DATE_KEY = 'connect_quiz_date';
-const CHAT_THREADS_KEY = 'connect_chat_threads';
+const PROFILE_STORAGE_KEY = 'connect_profile';
+const TEACHERS_STORAGE_KEY = 'connect_teachers';
+const BOOKINGS_STORAGE_KEY = 'connect_bookings';
+const CHAT_THREADS_KEY = 'connect_chat_threads_v2';
 
 function readJsonStorage(key, fallback) {
   try {
@@ -34,18 +31,14 @@ function writeJsonStorage(key, value) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch {
-    // ignore quota / private mode errors
+    // ignore storage errors
   }
-}
-
-function getTodayKey() {
-  return new Date().toISOString().slice(0, 10);
 }
 
 /**
  * Isolated root shell for EduNexa Connect (/connect).
  * - Mounted completely outside SaaS AuthProvider, PwaProvider, and SubscriptionProvider.
- * - Uses strictly `connect_*` storage keys and `/manifest-connect.json`.
+ * - Zero fake/mock data: starts clean and stores only real user-created profiles, bookings, and chats.
  */
 export default function ConnectApp() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -53,6 +46,7 @@ export default function ConnectApp() {
 
   const [selectedDistrict, setSelectedDistrict] = useState(initialDistrict);
   const [activeTab, setActiveTab] = useState(initialDistrict ? 'search' : 'home');
+  const [profileRoleRequest, setProfileRoleRequest] = useState(null);
 
   const [showSplash, setShowSplash] = useState(() => {
     try {
@@ -64,7 +58,7 @@ export default function ConnectApp() {
   const [splashRunId, setSplashRunId] = useState(0);
 
   const [showOnboarding, setShowOnboarding] = useState(() => {
-    if (initialDistrict) return false; // Deep-link straight to Search tab
+    if (initialDistrict) return false;
     try {
       return localStorage.getItem(ONBOARDED_STORAGE_KEY) !== '1';
     } catch {
@@ -72,25 +66,12 @@ export default function ConnectApp() {
     }
   });
 
-  // Lifted cross-tab client state (persisted strictly under connect_* keys)
-  const [reservedSeats, setReservedSeats] = useState(() => readJsonStorage(RESERVED_SEATS_KEY, []));
-  const [bookedDemos, setBookedDemos] = useState(() => readJsonStorage(BOOKED_DEMOS_KEY, []));
-  const [savedSheets, setSavedSheets] = useState(() => readJsonStorage(SAVED_SHEETS_KEY, ['cs1']));
-  const [quizStreak, setQuizStreak] = useState(() => {
-    const val = Number(readJsonStorage(QUIZ_STREAK_KEY, 5));
-    return Number.isFinite(val) && val >= 0 ? val : 5;
-  });
-  const [quizCompletedToday, setQuizCompletedToday] = useState(() => {
-    try {
-      return localStorage.getItem(QUIZ_DATE_KEY) === getTodayKey();
-    } catch {
-      return false;
-    }
-  });
-  const [chatThreads, setChatThreads] = useState(() =>
-    readJsonStorage(CHAT_THREADS_KEY, INITIAL_CHAT_THREADS)
-  );
-  const [activeChatTutorId, setActiveChatTutorId] = useState(null);
+  // Real-only local state (no fake tutors, no fake bookings, no fake messages)
+  const [profile, setProfile] = useState(() => readJsonStorage(PROFILE_STORAGE_KEY, null));
+  const [teachers, setTeachers] = useState(() => readJsonStorage(TEACHERS_STORAGE_KEY, []));
+  const [bookings, setBookings] = useState(() => readJsonStorage(BOOKINGS_STORAGE_KEY, []));
+  const [chatThreads, setChatThreads] = useState(() => readJsonStorage(CHAT_THREADS_KEY, []));
+  const [activeChatTeacherId, setActiveChatTeacherId] = useState(null);
 
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [isInstalled, setIsInstalled] = useState(false);
@@ -142,21 +123,14 @@ export default function ConnectApp() {
 
     return () => {
       document.title = prevTitle;
-      if (createdManifest) {
-        manifestLink?.remove();
-      } else if (prevManifestHref) {
-        manifestLink?.setAttribute('href', prevManifestHref);
-      }
-      if (createdTheme) {
-        themeMeta?.remove();
-      } else if (prevThemeColor) {
-        themeMeta?.setAttribute('content', prevThemeColor);
-      }
-      if (createdAppleIcon) {
-        appleIcon?.remove();
-      } else if (prevAppleIconHref) {
-        appleIcon?.setAttribute('href', prevAppleIconHref);
-      }
+      if (createdManifest) manifestLink?.remove();
+      else if (prevManifestHref) manifestLink?.setAttribute('href', prevManifestHref);
+
+      if (createdTheme) themeMeta?.remove();
+      else if (prevThemeColor) themeMeta?.setAttribute('content', prevThemeColor);
+
+      if (createdAppleIcon) appleIcon?.remove();
+      else if (prevAppleIconHref) appleIcon?.setAttribute('href', prevAppleIconHref);
     };
   }, []);
 
@@ -229,83 +203,79 @@ export default function ConnectApp() {
     setSearchParams(next, { replace: true });
   };
 
-  const handleToggleReserveSeat = (batchId) => {
-    setReservedSeats((prev) => {
-      const next = prev.includes(batchId) ? prev.filter((id) => id !== batchId) : [...prev, batchId];
-      writeJsonStorage(RESERVED_SEATS_KEY, next);
-      return next;
-    });
-  };
+  const handleSaveProfile = (nextProfile) => {
+    setProfile(nextProfile);
+    writeJsonStorage(PROFILE_STORAGE_KEY, nextProfile);
 
-  const handleToggleBookDemo = (tutorId) => {
-    setBookedDemos((prev) => {
-      const next = prev.includes(tutorId) ? prev.filter((id) => id !== tutorId) : [...prev, tutorId];
-      writeJsonStorage(BOOKED_DEMOS_KEY, next);
-      return next;
-    });
-  };
-
-  const handleToggleSaveSheet = (sheetId) => {
-    setSavedSheets((prev) => {
-      const next = prev.includes(sheetId) ? prev.filter((id) => id !== sheetId) : [...prev, sheetId];
-      writeJsonStorage(SAVED_SHEETS_KEY, next);
-      return next;
-    });
-  };
-
-  const handleCompleteDailyQuiz = () => {
-    if (quizCompletedToday) return;
-    const today = getTodayKey();
-    setQuizCompletedToday(true);
-    setQuizStreak((prev) => {
-      const next = prev + 1;
-      writeJsonStorage(QUIZ_STREAK_KEY, next);
-      return next;
-    });
-    try {
-      localStorage.setItem(QUIZ_DATE_KEY, today);
-    } catch {
-      // ignore
+    if (nextProfile.role === 'teacher') {
+      setTeachers((prev) => {
+        const exists = prev.some((t) => t.id === nextProfile.id);
+        const next = exists
+          ? prev.map((t) => (t.id === nextProfile.id ? nextProfile : t))
+          : [nextProfile, ...prev];
+        writeJsonStorage(TEACHERS_STORAGE_KEY, next);
+        return next;
+      });
     }
   };
 
-  const handleOpenChatWithTutor = (tutorId) => {
+  const handleMessageTeacher = (teacherId) => {
     setChatThreads((prev) => {
-      const exists = prev.some((th) => th.tutorId === tutorId);
-      const next = exists
-        ? prev.map((th) => (th.tutorId === tutorId ? { ...th, unread: 0 } : th))
-        : [{ tutorId, unread: 0, messages: [] }, ...prev];
+      const exists = prev.some((th) => th.teacherId === teacherId);
+      const next = exists ? prev : [{ teacherId, messages: [] }, ...prev];
       writeJsonStorage(CHAT_THREADS_KEY, next);
       return next;
     });
-    setActiveChatTutorId(tutorId);
+    setActiveChatTeacherId(teacherId);
     setActiveTab('chat');
   };
 
-  const handleSelectThread = (tutorId) => {
-    setChatThreads((prev) => {
-      const next = prev.map((th) => (th.tutorId === tutorId ? { ...th, unread: 0 } : th));
-      writeJsonStorage(CHAT_THREADS_KEY, next);
-      return next;
-    });
-    setActiveChatTutorId(tutorId);
-  };
-
-  const handleSendMessage = (tutorId, text) => {
+  const handleSendMessage = (teacherId, text) => {
     const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    const newMsg = { id: `m-${Date.now()}`, from: 'me', text, time };
+    const msg = { id: `m-${Date.now()}`, from: 'me', text, time };
     setChatThreads((prev) => {
-      const exists = prev.some((th) => th.tutorId === tutorId);
+      const exists = prev.some((th) => th.teacherId === teacherId);
       const next = exists
         ? prev.map((th) =>
-            th.tutorId === tutorId
-              ? { ...th, unread: 0, messages: [...th.messages, newMsg] }
-              : th
+            th.teacherId === teacherId ? { ...th, messages: [...th.messages, msg] } : th
           )
-        : [{ tutorId, unread: 0, messages: [newMsg] }, ...prev];
+        : [{ teacherId, messages: [msg] }, ...prev];
       writeJsonStorage(CHAT_THREADS_KEY, next);
       return next;
     });
+  };
+
+  const handleBookTeacher = (teacher) => {
+    const newBooking = {
+      id: `bk-${Date.now()}`,
+      teacherId: teacher.id,
+      teacherName: teacher.name,
+      teacherAvatarUrl: teacher.avatarUrl || '',
+      subject: teacher.subjects || 'General',
+      district: teacher.district || 'Colombo',
+      mode: teacher.mode || 'Online & Physical',
+      dateTimeLabel: 'Pending confirmation',
+      status: 'upcoming',
+    };
+    setBookings((prev) => {
+      const next = [newBooking, ...prev];
+      writeJsonStorage(BOOKINGS_STORAGE_KEY, next);
+      return next;
+    });
+    setActiveTab('bookings');
+  };
+
+  const handleUpdateBookingStatus = (bookingId, nextStatus) => {
+    setBookings((prev) => {
+      const next = prev.map((b) => (b.id === bookingId ? { ...b, status: nextStatus } : b));
+      writeJsonStorage(BOOKINGS_STORAGE_KEY, next);
+      return next;
+    });
+  };
+
+  const handleGoToCreateTeacher = () => {
+    setProfileRoleRequest('teacher');
+    setActiveTab('profile');
   };
 
   const handleInstallConnect = async () => {
@@ -328,112 +298,98 @@ export default function ConnectApp() {
 
   return (
     <div className="min-h-screen w-full bg-[#F8FAFC] flex justify-center text-[#0F172A]">
-      <div className="w-full md:max-w-md min-h-screen bg-white md:border-x md:border-slate-200 md:shadow-sm relative flex flex-col">
-        {/* Minimal Top App Bar */}
+      <div className="w-full md:max-w-md min-h-screen bg-white md:border-x md:border-slate-200 relative flex flex-col">
+        {/* Minimal Monochrome Top App Bar */}
         <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-4 h-14 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <img
               src="/icons/connect-icon-192.png"
               alt="EduNexa Connect"
-              className="w-8 h-8 rounded-lg border border-[#F5B700]/40 shrink-0"
+              className="w-8 h-8 rounded-lg border border-slate-200 shrink-0"
             />
             <div className="min-w-0 leading-tight">
-              <h1 className="text-sm font-black tracking-tight text-[#0F172A] truncate">
-                EduNexa <span className="text-[#D99B00]">Connect</span>
+              <h1 className="text-sm font-bold tracking-tight text-[#0F172A] truncate">
+                EduNexa Connect
               </h1>
-              <p className="text-[10px] font-semibold text-slate-400 truncate">
-                All 25 Districts • Sri Lanka
+              <p className="text-[10px] font-medium text-[#64748B] truncate">
+                Teachers &amp; Students • Sri Lanka
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            {deferredPrompt && !isInstalled ? (
-              <button
-                type="button"
-                onClick={handleInstallConnect}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-[#F5B700] font-bold text-[11px] transition-colors"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Install</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={handleReplaySplash}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 font-bold text-[11px] transition-colors"
-                title="Replay splash animation"
-              >
-                <RotateCcw className="w-3 h-3" />
-                <span>Splash</span>
-              </button>
-            )}
-          </div>
+          {deferredPrompt && !isInstalled && (
+            <button
+              type="button"
+              onClick={handleInstallConnect}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white font-semibold text-[11px] transition-colors shrink-0"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Install</span>
+            </button>
+          )}
         </header>
 
-        {/* Scrollable 5-Tab App Body */}
+        {/* Scrollable App Body */}
         <main className="flex-1 overflow-y-auto px-4 py-4 pb-20 bg-[#F8FAFC]">
           {activeTab === 'home' && (
             <ConnectHomeTab
-              reservedSeats={reservedSeats}
-              onToggleReserveSeat={handleToggleReserveSeat}
-              savedSheets={savedSheets}
-              onToggleSaveSheet={handleToggleSaveSheet}
-              quizStreak={quizStreak}
-              quizCompletedToday={quizCompletedToday}
-              onCompleteDailyQuiz={handleCompleteDailyQuiz}
+              teachers={teachers}
+              onGoToSearch={() => setActiveTab('search')}
+              onGoToCreateTeacher={handleGoToCreateTeacher}
+              onMessageTeacher={handleMessageTeacher}
+              onBookTeacher={handleBookTeacher}
             />
           )}
 
           {activeTab === 'search' && (
             <ConnectSearchTab
+              teachers={teachers}
               selectedDistrict={selectedDistrict}
               onChangeDistrict={handleChangeDistrict}
-              bookedDemos={bookedDemos}
-              onToggleBookDemo={handleToggleBookDemo}
-              onOpenChatWithTutor={handleOpenChatWithTutor}
+              onMessageTeacher={handleMessageTeacher}
+              onBookTeacher={handleBookTeacher}
+              onGoToCreateTeacher={handleGoToCreateTeacher}
             />
           )}
 
           {activeTab === 'chat' && (
             <ConnectChatTab
+              teachers={teachers}
               chatThreads={chatThreads}
-              activeChatTutorId={activeChatTutorId}
-              onSelectThread={handleSelectThread}
-              onCloseThread={() => setActiveChatTutorId(null)}
+              activeChatTeacherId={activeChatTeacherId}
+              onSelectThread={setActiveChatTeacherId}
+              onCloseThread={() => setActiveChatTeacherId(null)}
               onSendMessage={handleSendMessage}
+              onGoToSearch={() => setActiveTab('search')}
             />
           )}
 
           {activeTab === 'bookings' && (
             <ConnectBookingsTab
-              bookedDemos={bookedDemos}
-              onToggleBookDemo={handleToggleBookDemo}
-              reservedSeats={reservedSeats}
-              onToggleReserveSeat={handleToggleReserveSeat}
+              bookings={bookings}
+              onContactTeacher={handleMessageTeacher}
+              onUpdateBookingStatus={handleUpdateBookingStatus}
               onGoToSearch={() => setActiveTab('search')}
-              onGoToHome={() => setActiveTab('home')}
             />
           )}
 
           {activeTab === 'profile' && (
             <ConnectProfileTab
-              savedSheets={savedSheets}
-              onToggleSaveSheet={handleToggleSaveSheet}
-              quizStreak={quizStreak}
-              bookedDemosCount={bookedDemos.length}
-              reservedSeatsCount={reservedSeats.length}
+              profile={profile}
+              onSaveProfile={handleSaveProfile}
+              initialRoleRequest={profileRoleRequest}
               onReplayOnboarding={handleReplayOnboarding}
               onReplaySplash={handleReplaySplash}
             />
           )}
         </main>
 
-        {/* Fixed 5-Tab Pill Bottom Navigation */}
+        {/* Fixed 5-Tab Bottom Navigation */}
         <ConnectBottomNav
           activeTab={activeTab}
           onChangeTab={(nextTab) => {
-            if (nextTab !== 'chat') setActiveChatTutorId(null);
+            if (nextTab !== 'chat') setActiveChatTeacherId(null);
+            if (nextTab !== 'profile') setProfileRoleRequest(null);
             setActiveTab(nextTab);
           }}
         />

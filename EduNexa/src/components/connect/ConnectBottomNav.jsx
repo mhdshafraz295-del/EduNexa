@@ -9,10 +9,6 @@ const NAV_TABS = [
   { id: 'profile', label: 'Profile', icon: User },
 ];
 
-/**
- * Fixed 5-tab pill bottom navigation for EduNexa Connect (/connect).
- * Instant state switching with zero full-page reloads.
- */
 export default function ConnectBottomNav({ activeTab, onChangeTab }) {
   return (
     <nav
@@ -32,17 +28,17 @@ export default function ConnectBottomNav({ activeTab, onChangeTab }) {
               className="flex flex-col items-center justify-center gap-1 py-1 rounded-xl focus:outline-none transition-colors"
             >
               <span
-                className={`inline-flex items-center justify-center px-3.5 py-1 rounded-full transition-all duration-150 ${
+                className={`inline-flex items-center justify-center px-3.5 py-1 rounded-full transition-colors ${
                   isActive
-                    ? 'bg-[#5B21B6]/12 text-[#5B21B6]'
+                    ? 'bg-slate-100 text-[#0F172A]'
                     : 'text-[#64748B] hover:text-[#0F172A]'
                 }`}
               >
-                <Icon className={`w-[19px] h-[19px] ${isActive ? 'stroke-[2.3]' : 'stroke-[1.9]'}`} />
+                <Icon className={`w-[19px] h-[19px] ${isActive ? 'stroke-[2.25]' : 'stroke-[1.75]'}`} />
               </span>
               <span
                 className={`text-[11px] leading-none transition-colors ${
-                  isActive ? 'font-extrabold text-[#0F172A]' : 'font-semibold text-[#64748B]'
+                  isActive ? 'font-bold text-[#0F172A]' : 'font-medium text-[#64748B]'
                 }`}
               >
                 {tab.label}

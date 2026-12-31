@@ -1,209 +1,333 @@
-import React, { useState } from 'react';
-import { CONNECT_CHEAT_SHEETS, CONNECT_TUTORS } from './connectMockData';
+import React, { useState, useRef, useEffect } from 'react';
+import { CONNECT_DISTRICTS, getInitials } from './connectConstants';
 import {
-  User,
-  BadgeCheck,
-  PlayCircle,
-  ExternalLink,
-  Bookmark,
-  BookOpen,
-  Trash2,
-  RefreshCw,
+  Camera,
+  Check,
+  ChevronRight,
   RotateCcw,
-  Flame,
+  RefreshCw,
+  User,
+  Clock,
 } from 'lucide-react';
 
+const MEDIUM_OPTIONS = ['Tamil', 'Sinhala', 'English'];
+const MODE_OPTIONS = ['Online & Physical', 'Online Only', 'Physical Only'];
+
 export default function ConnectProfileTab({
-  savedSheets,
-  onToggleSaveSheet,
-  quizStreak,
-  bookedDemosCount,
-  reservedSeatsCount,
+  profile,
+  onSaveProfile,
+  initialRoleRequest,
   onReplayOnboarding,
   onReplaySplash,
 }) {
-  const [previewRole, setPreviewRole] = useState('student'); // 'student' | 'tutor'
-  const savedSheetItems = CONNECT_CHEAT_SHEETS.filter((s) => savedSheets.includes(s.id));
-  const featuredTutor = CONNECT_TUTORS[0];
+  const fileInputRef = useRef(null);
+  const [role, setRole] = useState(initialRoleRequest || profile?.role || 'student');
+  const [name, setName] = useState(profile?.name || '');
+  const [avatarUrl, setAvatarUrl] = useState(profile?.avatarUrl || '');
+  const [district, setDistrict] = useState(profile?.district || 'Colombo');
+  const [medium, setMedium] = useState(profile?.medium || 'English');
+  const [phone, setPhone] = useState(profile?.phone || '');
+  // Teacher-specific fields
+  const [subjects, setSubjects] = useState(profile?.subjects || '');
+  const [hourlyFee, setHourlyFee] = useState(profile?.hourlyFee || '');
+  const [bio, setBio] = useState(profile?.bio || '');
+  const [mode, setMode] = useState(profile?.mode || 'Online & Physical');
+  const [isAvailable, setIsAvailable] = useState(profile?.isAvailable !== false);
+
+  const [savedToast, setSavedToast] = useState(false);
+
+  useEffect(() => {
+    if (initialRoleRequest) {
+      setRole(initialRoleRequest);
+    }
+  }, [initialRoleRequest]);
+
+  const handlePhotoChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !file.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setAvatarUrl(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (!name.trim()) return;
+    onSaveProfile?.({
+      id: profile?.id || `local-${Date.now()}`,
+      role,
+      name: name.trim(),
+      avatarUrl,
+      district,
+      medium,
+      phone: phone.trim(),
+      subjects: subjects.trim(),
+      hourlyFee: hourlyFee ? String(hourlyFee).trim() : '',
+      bio: bio.trim(),
+      mode,
+      isAvailable,
+    });
+    setSavedToast(true);
+    setTimeout(() => setSavedToast(false), 2200);
+  };
 
   return (
     <div className="space-y-4">
-      {/* 1. Mini-Profile Header Card */}
-      <div className="rounded-2xl bg-white border border-slate-200 p-4 space-y-3.5">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-12 h-12 rounded-2xl bg-[#0F172A] text-[#F5B700] flex items-center justify-center shrink-0">
-              <User className="w-6 h-6" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <h2 className="text-sm font-black text-slate-900 truncate">
-                  {previewRole === 'student' ? 'A/L Student Preview' : featuredTutor.name}
-                </h2>
-                {previewRole === 'tutor' && (
-                  <BadgeCheck className="w-4 h-4 text-[#5B21B6] shrink-0" />
-                )}
+      {/* Profile Photo (DP) & Role Switcher Card */}
+      <div className="rounded-2xl bg-white border border-slate-200 p-5 space-y-4">
+        <div className="flex flex-col items-center text-center">
+          <div className="relative">
+            {avatarUrl ? (
+              <img
+                src={avatarUrl}
+                alt={name || 'Profile DP'}
+                className="w-20 h-20 rounded-full object-cover border border-slate-200"
+              />
+            ) : (
+              <div className="w-20 h-20 rounded-full bg-slate-100 border border-slate-200 text-[#0F172A] flex items-center justify-center text-lg font-bold">
+                {name ? getInitials(name) : <User className="w-7 h-7 text-[#64748B]" />}
               </div>
-              <p className="text-xs text-slate-500 truncate">
-                {previewRole === 'student'
-                  ? 'Colombo District • Guest Connect Profile'
-                  : `${featuredTutor.subject} • ${featuredTutor.district}`}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1 p-0.5 rounded-lg bg-slate-100 border border-slate-200 text-[10px] font-extrabold shrink-0">
+            )}
             <button
               type="button"
-              onClick={() => setPreviewRole('student')}
-              className={`px-2 py-1 rounded-md transition-colors ${
-                previewRole === 'student' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500'
-              }`}
+              onClick={() => fileInputRef.current?.click()}
+              className="absolute bottom-0 right-0 w-7 h-7 rounded-full bg-[#0F172A] text-white border-2 border-white flex items-center justify-center hover:bg-slate-800 transition-colors"
+              title="Upload or change profile photo (DP)"
+              aria-label="Upload profile photo"
             >
-              Student
+              <Camera className="w-3.5 h-3.5" />
             </button>
-            <button
-              type="button"
-              onClick={() => setPreviewRole('tutor')}
-              className={`px-2 py-1 rounded-md transition-colors ${
-                previewRole === 'tutor' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500'
-              }`}
-            >
-              Tutor
-            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handlePhotoChange}
+              className="hidden"
+            />
           </div>
-        </div>
 
-        {/* Compact Stats Row */}
-        <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100 text-center">
-          <div className="rounded-xl bg-slate-50 py-2 px-1">
-            <p className="text-sm font-black text-slate-900 inline-flex items-center gap-1">
-              <Flame className="w-3.5 h-3.5 text-[#D99B00]" />
-              {quizStreak}
-            </p>
-            <p className="text-[10px] font-bold text-slate-500">Day Streak</p>
-          </div>
-          <div className="rounded-xl bg-slate-50 py-2 px-1">
-            <p className="text-sm font-black text-slate-900">{bookedDemosCount + reservedSeatsCount}</p>
-            <p className="text-[10px] font-bold text-slate-500">Bookings</p>
-          </div>
-          <div className="rounded-xl bg-slate-50 py-2 px-1">
-            <p className="text-sm font-black text-slate-900">{savedSheetItems.length}</p>
-            <p className="text-[10px] font-bold text-slate-500">Saved Sheets</p>
-          </div>
-        </div>
-      </div>
-
-      {/* 2. Verified Tutor 1-Min Video Portfolio Card (External YouTube Link — Zero Storage Cost) */}
-      <div className="rounded-2xl bg-white border border-slate-200 p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-[#F5B700]/15 text-[#B48200] flex items-center justify-center">
-              <PlayCircle className="w-4 h-4" />
-            </div>
-            <div>
-              <h3 className="text-xs font-black text-slate-900">Verified Tutor 1-Min Video Portfolio</h3>
-              <p className="text-[11px] text-slate-500">Hosted externally (YouTube / Drive) • Zero storage cost</p>
-            </div>
-          </div>
-        </div>
-
-        <a
-          href={featuredTutor.videoPortfolioUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white transition-colors"
-        >
-          <div className="min-w-0">
-            <p className="text-xs font-extrabold text-white truncate">
-              {featuredTutor.name} — Sample 1-Min Teaching Intro
-            </p>
-            <p className="text-[11px] text-[#F5B700] font-semibold mt-0.5">
-              Watch on YouTube • {featuredTutor.subject}
-            </p>
-          </div>
-          <ExternalLink className="w-4 h-4 text-[#F5B700] shrink-0" />
-        </a>
-      </div>
-
-      {/* 3. Offline Saved Cheat Sheet Library */}
-      <div className="rounded-2xl bg-white border border-slate-200 p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Bookmark className="w-4 h-4 text-[#D99B00] fill-[#F5B700]" />
-            <h3 className="text-xs font-black uppercase tracking-wider text-slate-800">
-              Saved Cheat Sheet Library
-            </h3>
-          </div>
-          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-            Offline Ready
-          </span>
-        </div>
-
-        {savedSheetItems.length === 0 ? (
-          <p className="text-xs text-slate-500 bg-slate-50 rounded-xl p-3.5 border border-slate-100">
-            No cheat sheets saved yet. Tap <strong>Save</strong> on any Quick Formula card in the{' '}
-            <strong>Home</strong> tab to keep it here for offline revision.
+          <h2 className="mt-3 text-base font-bold text-[#0F172A]">
+            {name.trim() || (role === 'teacher' ? 'Teacher Profile' : 'Student Profile')}
+          </h2>
+          <p className="text-xs text-[#64748B]">
+            {district} • {medium} Medium
           </p>
+        </div>
+
+        {/* Clean Monochrome Student / Teacher Role Switcher */}
+        <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#F8FAFC] border border-slate-200">
+          <button
+            type="button"
+            onClick={() => setRole('student')}
+            className={`py-2 rounded-lg text-xs font-semibold transition-colors ${
+              role === 'student'
+                ? 'bg-[#0F172A] text-white'
+                : 'text-[#64748B] hover:text-[#0F172A]'
+            }`}
+          >
+            Student
+          </button>
+          <button
+            type="button"
+            onClick={() => setRole('teacher')}
+            className={`py-2 rounded-lg text-xs font-semibold transition-colors ${
+              role === 'teacher'
+                ? 'bg-[#0F172A] text-white'
+                : 'text-[#64748B] hover:text-[#0F172A]'
+            }`}
+          >
+            Teacher
+          </button>
+        </div>
+      </div>
+
+      {/* Personal Information Form */}
+      <form onSubmit={handleSubmit} className="rounded-2xl bg-white border border-slate-200 p-4 space-y-3.5">
+        <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
+            Personal Information
+          </h3>
+          {savedToast && (
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0F172A]">
+              <Check className="w-3.5 h-3.5" />
+              Saved
+            </span>
+          )}
+        </div>
+
+        <div className="space-y-1">
+          <label className="block text-xs font-semibold text-[#0F172A]">Full Name *</label>
+          <input
+            type="text"
+            required
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder={role === 'teacher' ? 'Your full name' : 'Your full name'}
+            className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F172A]"
+          />
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5">
+          <div className="space-y-1">
+            <label className="block text-xs font-semibold text-[#0F172A]">District</label>
+            <select
+              value={district}
+              onChange={(e) => setDistrict(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F172A]"
+            >
+              {CONNECT_DISTRICTS.map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="space-y-1">
+            <label className="block text-xs font-semibold text-[#0F172A]">Medium</label>
+            <select
+              value={medium}
+              onChange={(e) => setMedium(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F172A]"
+            >
+              {MEDIUM_OPTIONS.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {role === 'student' ? (
+          <div className="space-y-1">
+            <label className="block text-xs font-semibold text-[#0F172A]">Contact Number</label>
+            <input
+              type="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="07X XXX XXXX"
+              className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F172A]"
+            />
+          </div>
         ) : (
-          <div className="space-y-2.5">
-            {savedSheetItems.map((sheet) => (
-              <div
-                key={sheet.id}
-                className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-[#5B21B6]">
-                      <BookOpen className="w-3 h-3" />
-                      {sheet.subject} • {sheet.level}
-                    </span>
-                    <h4 className="text-xs font-extrabold text-slate-900 mt-0.5">{sheet.title}</h4>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onToggleSaveSheet?.(sheet.id)}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
-                    title="Remove from saved library"
-                    aria-label={`Remove ${sheet.title}`}
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-                <ul className="space-y-0.5 text-[11px] font-mono text-slate-700">
-                  {sheet.bullets.map((line, i) => (
-                    <li key={i}>• {line}</li>
-                  ))}
-                </ul>
+          <>
+            <div className="space-y-1">
+              <label className="block text-xs font-semibold text-[#0F172A]">Subject(s) *</label>
+              <input
+                type="text"
+                required
+                value={subjects}
+                onChange={(e) => setSubjects(e.target.value)}
+                placeholder="e.g. A/L Combined Maths, O/L Science"
+                className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F172A]"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold text-[#0F172A]">Hourly Fee (LKR)</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={hourlyFee}
+                  onChange={(e) => setHourlyFee(e.target.value)}
+                  placeholder="e.g. 2000"
+                  className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F172A]"
+                />
               </div>
-            ))}
+
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold text-[#0F172A]">Class Mode</label>
+                <select
+                  value={mode}
+                  onChange={(e) => setMode(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F172A]"
+                >
+                  {MODE_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <label className="block text-xs font-semibold text-[#0F172A]">Short Bio</label>
+              <textarea
+                rows={2}
+                value={bio}
+                onChange={(e) => setBio(e.target.value)}
+                placeholder="Share your qualifications and teaching experience..."
+                className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F172A] resize-none"
+              />
+            </div>
+          </>
+        )}
+
+        <button
+          type="submit"
+          className="w-full py-2.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold transition-colors"
+        >
+          {role === 'teacher' ? 'Save & Publish Teacher Profile' : 'Save Profile'}
+        </button>
+      </form>
+
+      {/* Clean Settings List */}
+      <div className="rounded-2xl bg-white border border-slate-200 divide-y divide-slate-200 overflow-hidden">
+        {role === 'teacher' && (
+          <div className="px-4 py-3 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <Clock className="w-4 h-4 text-[#64748B]" />
+              <div>
+                <p className="text-xs font-semibold text-[#0F172A]">Availability</p>
+                <p className="text-[11px] text-[#64748B]">
+                  {isAvailable ? 'Accepting new student inquiries' : 'Paused for new students'}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsAvailable((v) => !v)}
+              className={`px-3 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
+                isAvailable
+                  ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                  : 'bg-white text-[#64748B] border-slate-300'
+              }`}
+            >
+              {isAvailable ? 'Active' : 'Paused'}
+            </button>
           </div>
         )}
-      </div>
 
-      {/* 4. Testing Controls */}
-      <div className="rounded-2xl bg-white border border-slate-200 p-4 space-y-2.5">
-        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-          App Preview Controls
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={onReplayOnboarding}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700 transition-colors"
-          >
-            <RefreshCw className="w-3.5 h-3.5 text-[#5B21B6]" />
-            <span>Replay Onboarding</span>
-          </button>
-          <button
-            type="button"
-            onClick={onReplaySplash}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700 transition-colors"
-          >
-            <RotateCcw className="w-3.5 h-3.5 text-[#D99B00]" />
-            <span>Replay Splash</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={onReplayOnboarding}
+          className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-slate-50 transition-colors"
+        >
+          <span className="inline-flex items-center gap-2.5 text-xs font-semibold text-[#0F172A]">
+            <RefreshCw className="w-4 h-4 text-[#64748B]" />
+            Replay Onboarding
+          </span>
+          <ChevronRight className="w-4 h-4 text-[#64748B]" />
+        </button>
+
+        <button
+          type="button"
+          onClick={onReplaySplash}
+          className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-slate-50 transition-colors"
+        >
+          <span className="inline-flex items-center gap-2.5 text-xs font-semibold text-[#0F172A]">
+            <RotateCcw className="w-4 h-4 text-[#64748B]" />
+            Replay Splash
+          </span>
+          <ChevronRight className="w-4 h-4 text-[#64748B]" />
+        </button>
       </div>
     </div>
   );
