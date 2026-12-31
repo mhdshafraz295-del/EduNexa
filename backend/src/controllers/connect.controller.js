@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import prisma from '../config/prisma.js';
 import { signConnectToken } from '../middleware/connectAuth.middleware.js';
-import { sendSms } from '../services/notify.service.js';
+import { sendSms, formatInstituteSms } from '../services/notify.service.js';
 
 const sanitizeSafeHttpUrl = (raw) => {
   if (raw === undefined) return undefined;
@@ -83,7 +83,8 @@ const serializeBooking = (booking, viewerId) => {
 
 const sendConnectSms = ({ phone, recipientUserId = null, triggerType, message }) => {
   if (!phone || !message) return;
-  const cleanMsg = String(message).trim().slice(0, 500);
+  const rawBody = String(message).replace(/^\[EDUNEXA CONNECT\]\s*/i, '').trim();
+  const cleanMsg = formatInstituteSms('EduNexa Connect', rawBody).slice(0, 500);
   const cleanTrigger = String(triggerType || 'MANUAL').slice(0, 50);
 
   Promise.resolve()
@@ -522,14 +523,14 @@ export const updateTeacherStatus = async (req, res) => {
         phone: updated.phone,
         recipientUserId: updated.id,
         triggerType: 'TEACHER_APPROVED',
-        message: `[EDUNEXA CONNECT]\nCongratulations ${updated.name}! Your teacher account is now APPROVED. Open edunexa.lk/connect to manage your schedule and bookings.`,
+        message: `Congratulations ${updated.name}! Your teacher account is now APPROVED. Open edunexa.lk/connect to manage your schedule and bookings.`,
       });
     } else if (nextStatus === 'REJECTED' && updated.phone) {
       sendConnectSms({
         phone: updated.phone,
         recipientUserId: updated.id,
         triggerType: 'TEACHER_REJECTED',
-        message: `[EDUNEXA CONNECT]\nHi ${updated.name}, your teacher application was not approved at this time. Please contact support for assistance.`,
+        message: `Hi ${updated.name}, your teacher application was not approved at this time. Please contact support for assistance.`,
       });
     }
 
@@ -1607,7 +1608,7 @@ export const createBooking = async (req, res) => {
           phone: teacher.phone,
           recipientUserId: teacher.id,
           triggerType: 'BOOKING_RECEIPT',
-          message: `[EDUNEXA CONNECT]\n${req.connectUser.name} uploaded a payment receipt for ${created.subject}. Open Bookings on edunexa.lk/connect to approve.`,
+          message: `${req.connectUser.name} uploaded a payment receipt for ${created.subject}. Open Bookings on edunexa.lk/connect to approve.`,
         });
       }
     }
@@ -1666,7 +1667,7 @@ export const uploadBookingReceipt = async (req, res) => {
         phone: updated.teacher.phone,
         recipientUserId: existing.teacherId,
         triggerType: 'BOOKING_RECEIPT',
-        message: `[EDUNEXA CONNECT]\n${req.connectUser.name} uploaded a payment receipt for ${updated.subject}. Open Bookings on edunexa.lk/connect to review & approve.`,
+        message: `${req.connectUser.name} uploaded a payment receipt for ${updated.subject}. Open Bookings on edunexa.lk/connect to review & approve.`,
       });
     }
 
@@ -1714,7 +1715,7 @@ export const approveBooking = async (req, res) => {
         phone: updated.student.phone,
         recipientUserId: existing.studentId,
         triggerType: 'BOOKING_APPROVED',
-        message: `[EDUNEXA CONNECT]\n${req.connectUser.name} approved your booking for ${updated.subject}! Open Bookings on edunexa.lk/connect to access your class links.`,
+        message: `${req.connectUser.name} approved your booking for ${updated.subject}! Open Bookings on edunexa.lk/connect to access your class links.`,
       });
     }
 
@@ -1764,7 +1765,7 @@ export const rejectBooking = async (req, res) => {
         phone: updated.student.phone,
         recipientUserId: existing.studentId,
         triggerType: 'BOOKING_REJECTED',
-        message: `[EDUNEXA CONNECT]\nYour payment receipt for ${updated.subject} was rejected by ${req.connectUser.name}.${noteSnippet} Please re-upload in Bookings.`,
+        message: `Your payment receipt for ${updated.subject} was rejected by ${req.connectUser.name}.${noteSnippet} Please re-upload in Bookings.`,
       });
     }
 
@@ -2369,7 +2370,7 @@ export const reviewSuperAdminFeaturedRequest = async (req, res) => {
         phone: existing.teacher.phone,
         recipientUserId: existing.teacherId,
         triggerType: 'FEATURED_APPROVED',
-        message: `[EDUNEXA CONNECT]\nYour Featured Teacher boost is now LIVE for ${existing.planDays || 30} days! Your profile is pinned to the top of Search.`,
+        message: `Your Featured Teacher boost is now LIVE for ${existing.planDays || 30} days! Your profile is pinned to the top of Search.`,
       });
     }
 

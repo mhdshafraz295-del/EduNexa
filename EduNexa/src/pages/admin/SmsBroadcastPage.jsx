@@ -60,10 +60,24 @@ function calcSmsMetrics(formattedText) {
   return { len, unicode, singleLimit, segments };
 }
 
+function toUnicodeBold(text) {
+  return String(text || '')
+    .split('')
+    .map((ch) => {
+      const code = ch.charCodeAt(0);
+      if (code >= 65 && code <= 90) return String.fromCodePoint(0x1d400 + (code - 65));
+      if (code >= 97 && code <= 122) return String.fromCodePoint(0x1d41a + (code - 97));
+      if (code >= 48 && code <= 57) return String.fromCodePoint(0x1d7ce + (code - 48));
+      return ch;
+    })
+    .join('');
+}
+
 function formatPreview(instituteName, body) {
-  const cleanName = String(instituteName || '').trim() || 'EduNexa';
+  const cleanName = String(instituteName || 'EduNexa').trim() || 'EduNexa';
+  const boldName = toUnicodeBold(cleanName);
   const cleanBody = String(body || '').trim();
-  return `[${cleanName.toUpperCase()}]\n${cleanBody || 'Your message will appear here...'}\n\nSent by ${cleanName}`;
+  return `${boldName}\n${cleanBody || 'Your message will appear here...'}\n\nSent by ${cleanName}`;
 }
 
 export default function SmsBroadcastPage() {
@@ -516,11 +530,11 @@ export default function SmsBroadcastPage() {
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            All outgoing messages are branded automatically as{' '}
-            <span className="font-mono font-semibold text-slate-800">
-              [{(meta.instituteName || institute?.name || 'EDUNEXA').toUpperCase()}]
-            </span>
-            .
+            All outgoing messages are branded automatically with header{' '}
+            <span className="font-semibold text-slate-900">
+              {toUnicodeBold(meta.instituteName || institute?.name || 'EduNexa')}
+            </span>{' '}
+            and footer <span className="font-medium text-slate-700">Sent by {meta.instituteName || institute?.name || 'EduNexa'}</span>.
           </p>
         </div>
 
