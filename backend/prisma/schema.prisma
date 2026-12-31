@@ -3238,6 +3238,21 @@ model ConnectResource {
   @@map("connect_resource")
 }
 
+model ConnectSmsLog {
+  id              Int      @id @default(autoincrement())
+  recipientPhone  String   @db.VarChar(20)
+  recipientUserId Int?
+  triggerType     String   @db.VarChar(50)
+  message         String   @db.VarChar(500)
+  status          String   @db.VarChar(20)
+  errorMessage    String?  @db.VarChar(255)
+  createdAt       DateTime @default(now())
+
+  @@index([triggerType, createdAt])
+  @@index([recipientUserId])
+  @@map("connect_sms_log")
+}
+
 model ConnectPostReaction {
   id        Int         @id @default(autoincrement())
   postId    Int

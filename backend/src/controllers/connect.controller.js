@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs';
 import prisma from '../config/prisma.js';
 import { signConnectToken } from '../middleware/connectAuth.middleware.js';
+import { sendSms } from '../services/notify.service.js';
 
 const sanitizeSafeHttpUrl = (raw) => {
   if (raw === undefined) return undefined;
@@ -27,6 +28,7 @@ const BOOKING_INCLUDE = {
       name: true,
       avatarUrl: true,
       district: true,
+      phone: true,
       subjects: true,
       hourlyRate: true,
       whatsappGroupUrl: true,
@@ -77,6 +79,29 @@ const serializeBooking = (booking, viewerId) => {
     teacher,
     linksUnlocked: Boolean(isUnlocked && (teacher?.whatsappGroupUrl || teacher?.studentAppUrl)),
   };
+};
+
+const sendConnectSms = ({ phone, recipientUserId = null, triggerType, message }) => {
+  if (!phone || !message) return;
+  const cleanMsg = String(message).trim().slice(0, 500);
+  const cleanTrigger = String(triggerType || 'MANUAL').slice(0, 50);
+
+  Promise.resolve()
+    .then(async () => {
+      const result = await sendSms({ to: phone, message: cleanMsg });
+      const status = result.ok ? 'SENT' : result.skipped ? 'SKIPPED' : 'FAILED';
+      await prisma.connectSmsLog.create({
+        data: {
+          recipientPhone: String(result.normalizedPhone || phone).slice(0, 20),
+          recipientUserId: recipientUserId || null,
+          triggerType: cleanTrigger,
+          message: cleanMsg,
+          status,
+          errorMessage: result.ok ? null : String(result.reason || 'Unknown error').slice(0, 255),
+        },
+      });
+    })
+    .catch(() => {});
 };
 
 const createConnectNotification = ({ userId, type, title, body = null, linkTab = 'home' }) => {
@@ -491,6 +516,22 @@ export const updateTeacherStatus = async (req, res) => {
       where: { id },
       data: { status: nextStatus },
     });
+
+    if (nextStatus === 'APPROVED' && updated.phone) {
+      sendConnectSms({
+        phone: updated.phone,
+        recipientUserId: updated.id,
+        triggerType: 'TEACHER_APPROVED',
+        message: `EduNexa Connect: Congratulations ${updated.name}! Your teacher account is now APPROVED. Open edunexa.lk/connect to manage your schedule and bookings.`,
+      });
+    } else if (nextStatus === 'REJECTED' && updated.phone) {
+      sendConnectSms({
+        phone: updated.phone,
+        recipientUserId: updated.id,
+        triggerType: 'TEACHER_REJECTED',
+        message: `EduNexa Connect: Hi ${updated.name}, your teacher application was not approved at this time. Please contact support for assistance.`,
+      });
+    }
 
     return res.json({
       success: true,
@@ -1537,6 +1578,14 @@ export const createBooking = async (req, res) => {
         body: `${created.subject} (${mode}) — tap to review & approve.`,
         linkTab: 'bookings',
       });
+      if (teacher.phone) {
+        sendConnectSms({
+          phone: teacher.phone,
+          recipientUserId: teacher.id,
+          triggerType: 'BOOKING_RECEIPT',
+          message: `EduNexa Connect: ${req.connectUser.name} uploaded a payment receipt for ${created.subject}. Open Bookings on edunexa.lk/connect to approve.`,
+        });
+      }
     }
 
     return res.status(201).json({ success: true, data: serializeBooking(created, studentId) });
@@ -1588,6 +1637,15 @@ export const uploadBookingReceipt = async (req, res) => {
       linkTab: 'bookings',
     });
 
+    if (updated.teacher?.phone) {
+      sendConnectSms({
+        phone: updated.teacher.phone,
+        recipientUserId: existing.teacherId,
+        triggerType: 'BOOKING_RECEIPT',
+        message: `EduNexa Connect: ${req.connectUser.name} uploaded a payment receipt for ${updated.subject}. Open Bookings on edunexa.lk/connect to review & approve.`,
+      });
+    }
+
     return res.json({ success: true, data: serializeBooking(updated, userId) });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -1626,6 +1684,15 @@ export const approveBooking = async (req, res) => {
       body: `Your class invite links for ${updated.subject} are now unlocked.`,
       linkTab: 'bookings',
     });
+
+    if (updated.student?.phone) {
+      sendConnectSms({
+        phone: updated.student.phone,
+        recipientUserId: existing.studentId,
+        triggerType: 'BOOKING_APPROVED',
+        message: `EduNexa Connect: ${req.connectUser.name} approved your booking for ${updated.subject}! Open Bookings on edunexa.lk/connect to access your class links.`,
+      });
+    }
 
     return res.json({ success: true, data: serializeBooking(updated, userId) });
   } catch (error) {
@@ -1666,6 +1733,16 @@ export const rejectBooking = async (req, res) => {
       body: approvalNote || `Please re-upload your payment receipt for ${updated.subject}.`,
       linkTab: 'bookings',
     });
+
+    if (updated.student?.phone) {
+      const noteSnippet = approvalNote ? ` Note: ${approvalNote.slice(0, 120)}` : '';
+      sendConnectSms({
+        phone: updated.student.phone,
+        recipientUserId: existing.studentId,
+        triggerType: 'BOOKING_REJECTED',
+        message: `EduNexa Connect: Your payment receipt for ${updated.subject} was rejected by ${req.connectUser.name}.${noteSnippet} Please re-upload in Bookings.`,
+      });
+    }
 
     return res.json({ success: true, data: serializeBooking(updated, userId) });
   } catch (error) {
@@ -2219,7 +2296,7 @@ export const reviewSuperAdminFeaturedRequest = async (req, res) => {
 
     const existing = await prisma.connectFeaturedRequest.findUnique({
       where: { id },
-      include: { teacher: { select: { id: true, name: true, featuredUntil: true } } },
+      include: { teacher: { select: { id: true, name: true, phone: true, featuredUntil: true } } },
     });
     if (!existing) {
       return res.status(404).json({ success: false, message: 'Boost request not found.' });
@@ -2255,6 +2332,15 @@ export const reviewSuperAdminFeaturedRequest = async (req, res) => {
 
       return { updatedRequest, featuredUntil };
     });
+
+    if (nextStatus === 'APPROVED' && existing.teacher?.phone) {
+      sendConnectSms({
+        phone: existing.teacher.phone,
+        recipientUserId: existing.teacherId,
+        triggerType: 'FEATURED_APPROVED',
+        message: `EduNexa Connect: Your Featured Teacher boost is now LIVE for ${existing.planDays || 30} days! Your profile is pinned to the top of Search.`,
+      });
+    }
 
     return res.json({
       success: true,
