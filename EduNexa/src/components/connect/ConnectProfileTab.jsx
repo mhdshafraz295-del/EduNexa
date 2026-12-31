@@ -12,9 +12,18 @@ import {
   User,
   ImagePlus,
   Building2,
+  Eye,
+  X,
+  Image as ImageIcon,
 } from 'lucide-react';
 
 const MEDIUM_OPTIONS = ['Tamil', 'Sinhala', 'English'];
+
+const AVAILABILITY_OPTIONS = [
+  { value: 'available', label: 'Available for new students' },
+  { value: 'teaching', label: 'Currently busy / teaching' },
+  { value: 'away', label: 'Temporarily away' },
+];
 
 function compressImageFile(file, maxDim = 400, quality = 0.8) {
   return new Promise((resolve, reject) => {
@@ -59,7 +68,13 @@ export default function ConnectProfileTab({
   showToast,
 }) {
   const fileInputRef = useRef(null);
+  const posterInputRef = useRef(null);
   const slipInputRef = useRef(null);
+
+  const [subTab, setSubTab] = useState('edit'); // 'edit' | 'poster' | 'boost'
+  const [dpMenuOpen, setDpMenuOpen] = useState(false);
+  const [viewingFullDp, setViewingFullDp] = useState(false);
+
   const [name, setName] = useState(currentUser?.name || '');
   const [avatarUrl, setAvatarUrl] = useState(currentUser?.avatarUrl || '');
   const [district, setDistrict] = useState(currentUser?.district || 'Colombo');
@@ -69,9 +84,16 @@ export default function ConnectProfileTab({
   const [qualification, setQualification] = useState(currentUser?.qualification || '');
   const [hourlyRate, setHourlyRate] = useState(currentUser?.hourlyRate ?? '');
   const [bio, setBio] = useState(currentUser?.bio || '');
+  const [isOnline, setIsOnline] = useState(Boolean(currentUser?.isOnline ?? true));
+  const [isPhysical, setIsPhysical] = useState(Boolean(currentUser?.isPhysical ?? true));
+  const [availabilityStatus, setAvailabilityStatus] = useState(
+    currentUser?.availabilityStatus || 'available'
+  );
+
   const [saving, setSaving] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
-  const [dpStatus, setDpStatus] = useState(''); // '' | 'Saving...' | 'DP updated' | error msg
+  const [dpStatus, setDpStatus] = useState('');
+  const [posterUploading, setPosterUploading] = useState(false);
 
   // Featured Boost state (Approved Teachers)
   const [boostInfo, setBoostInfo] = useState(null);
@@ -89,6 +111,7 @@ export default function ConnectProfileTab({
         .catch(() => {});
     } else {
       setBoostInfo(null);
+      setSubTab('edit');
     }
   }, [currentUser?.id, currentUser?.role, currentUser?.status]);
 
@@ -103,6 +126,9 @@ export default function ConnectProfileTab({
       setQualification(currentUser.qualification || '');
       setHourlyRate(currentUser.hourlyRate ?? '');
       setBio(currentUser.bio || '');
+      setIsOnline(Boolean(currentUser.isOnline ?? true));
+      setIsPhysical(Boolean(currentUser.isPhysical ?? true));
+      setAvailabilityStatus(currentUser.availabilityStatus || 'available');
     }
   }, [currentUser]);
 
@@ -166,22 +192,40 @@ export default function ConnectProfileTab({
   }
 
   const isTeacher = currentUser.role === 'TEACHER';
+  const isApprovedTeacher = isTeacher && currentUser.status === 'APPROVED';
 
   const handlePhotoChange = async (e) => {
     const file = e.target.files?.[0];
     if (!file || !file.type.startsWith('image/')) return;
     try {
+      setDpMenuOpen(false);
       setDpStatus('Saving...');
       const compressedBase64 = await compressImageFile(file, 400, 0.8);
       setAvatarUrl(compressedBase64);
       await onSaveProfile?.({ avatarUrl: compressedBase64 });
       setDpStatus('DP updated');
       showToast?.('DP updated');
-      setTimeout(() => setDpStatus(''), 2500);
+      setTimeout(() => setDpStatus(''), 2200);
     } catch (err) {
       setDpStatus(err.message || 'Failed to save DP.');
       showToast?.(err.message || 'Failed to save DP', 'error');
     } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handlePosterChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !file.type.startsWith('image/')) return;
+    try {
+      setPosterUploading(true);
+      const compressed = await compressImageFile(file, 1000, 0.8);
+      await onSaveProfile?.({ posterUrl: compressed });
+      showToast?.('Class poster updated');
+    } catch (err) {
+      showToast?.(err.message || 'Failed to update class poster', 'error');
+    } finally {
+      setPosterUploading(false);
       e.target.value = '';
     }
   };
@@ -250,6 +294,9 @@ export default function ConnectProfileTab({
               qualification: qualification.trim(),
               hourlyRate: hourlyRate === '' ? '' : Number(hourlyRate),
               bio: bio.trim(),
+              isOnline,
+              isPhysical,
+              availabilityStatus,
             }
           : {}),
       });
@@ -265,21 +312,31 @@ export default function ConnectProfileTab({
 
   return (
     <div className="space-y-4">
-      {/* Compact Profile Header + Locked Role Badge + Real Stats */}
+      {/* Compact Header Card */}
       <div className="rounded-2xl bg-white border border-slate-200 p-4 space-y-4">
         <div className="flex items-center gap-3.5">
           <div className="relative shrink-0">
-            {avatarUrl ? (
-              <img
-                src={avatarUrl}
-                alt={currentUser.name}
-                className="w-16 h-16 rounded-full object-cover border border-slate-200"
-              />
-            ) : (
-              <div className="w-16 h-16 rounded-full bg-slate-100 border border-slate-200 text-[#0F172A] flex items-center justify-center text-base font-bold">
-                {getInitials(currentUser.name)}
-              </div>
-            )}
+            <button
+              type="button"
+              onClick={() => {
+                if (avatarUrl) setDpMenuOpen((v) => !v);
+                else fileInputRef.current?.click();
+              }}
+              className="block rounded-full focus:outline-none focus:ring-2 focus:ring-[#0F172A]/20"
+              aria-label="Profile photo options"
+            >
+              {avatarUrl ? (
+                <img
+                  src={avatarUrl}
+                  alt={currentUser.name}
+                  className="w-16 h-16 rounded-full object-cover border border-slate-200"
+                />
+              ) : (
+                <div className="w-16 h-16 rounded-full bg-slate-100 border border-slate-200 text-[#0F172A] flex items-center justify-center text-base font-bold">
+                  {getInitials(currentUser.name)}
+                </div>
+              )}
+            </button>
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
@@ -295,12 +352,49 @@ export default function ConnectProfileTab({
               onChange={handlePhotoChange}
               className="hidden"
             />
+
+            {/* DP Quick Menu Popover */}
+            {dpMenuOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-30"
+                  onClick={() => setDpMenuOpen(false)}
+                />
+                <div className="absolute left-0 top-[4.5rem] z-40 w-40 rounded-xl bg-white border border-slate-200 shadow-lg overflow-hidden divide-y divide-slate-100">
+                  {avatarUrl && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDpMenuOpen(false);
+                        setViewingFullDp(true);
+                      }}
+                      className="w-full px-3 py-2.5 text-left text-xs font-semibold text-[#0F172A] hover:bg-slate-50 flex items-center gap-2"
+                    >
+                      <Eye className="w-3.5 h-3.5 text-[#64748B]" />
+                      View Full DP
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDpMenuOpen(false);
+                      fileInputRef.current?.click();
+                    }}
+                    className="w-full px-3 py-2.5 text-left text-xs font-semibold text-[#0F172A] hover:bg-slate-50 flex items-center gap-2"
+                  >
+                    <Camera className="w-3.5 h-3.5 text-[#64748B]" />
+                    Change DP
+                  </button>
+                </div>
+              </>
+            )}
           </div>
 
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 flex-wrap">
               <h2 className="text-sm font-bold text-[#0F172A] truncate">{currentUser.name}</h2>
-              <span className="px-2 py-0.5 rounded-md bg-[#F8FAFC] border border-slate-200 text-[10px] font-bold uppercase tracking-wider text-[#0F172A]">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#F8FAFC] border border-slate-200 text-[10px] font-bold uppercase tracking-wider text-[#0F172A]">
+                {isApprovedTeacher && <span className="w-1.5 h-1.5 rounded-full bg-[#F5B700]" />}
                 {isTeacher ? 'Teacher' : 'Student'}
               </span>
               {isTeacher && currentUser.status !== 'APPROVED' && (
@@ -318,7 +412,7 @@ export default function ConnectProfileTab({
           </div>
         </div>
 
-        {/* Role-Aware Stats: Teacher (Followers/Posts/Bookings) vs Student (Following/Replies/Bookings) */}
+        {/* Role-Aware Stats */}
         <div className="grid grid-cols-3 gap-2 pt-3 border-t border-slate-100 text-center">
           {isTeacher ? (
             <>
@@ -354,8 +448,281 @@ export default function ConnectProfileTab({
         </div>
       </div>
 
-      {/* Boost Profile (Featured) Card — Approved Teachers Only */}
-      {isTeacher && currentUser.status === 'APPROVED' && (
+      {/* Approved Teacher Quick Action Sub-Tabs */}
+      {isApprovedTeacher && (
+        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-white border border-slate-200">
+          {[
+            { id: 'edit', label: 'Edit Profile' },
+            { id: 'poster', label: 'Class Poster' },
+            { id: 'boost', label: 'Boost' },
+          ].map((tab) => {
+            const active = subTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setSubTab(tab.id)}
+                className={`py-2 px-2 rounded-lg text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5 ${
+                  active
+                    ? 'bg-[#0F172A] text-white'
+                    : 'text-[#64748B] hover:text-[#0F172A] hover:bg-slate-50'
+                }`}
+              >
+                {tab.id === 'boost' && (
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      active ? 'bg-[#F5B700]' : 'bg-[#F5B700]'
+                    }`}
+                  />
+                )}
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* SUB-TAB 1: EDIT PROFILE */}
+      {(!isApprovedTeacher || subTab === 'edit') && (
+        <>
+          <form onSubmit={handleSubmit} className="rounded-2xl bg-white border border-slate-200 p-4 space-y-3">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[#64748B]">Edit Profile</h3>
+              {savedToast && (
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0F172A]">
+                  <Check className="w-3.5 h-3.5" />
+                  Saved
+                </span>
+              )}
+            </div>
+
+            <div className="space-y-1">
+              <label className="block text-xs font-semibold text-[#0F172A]">Full Name</label>
+              <input
+                type="text"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F172A]"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold text-[#0F172A]">District</label>
+                <select
+                  value={district}
+                  onChange={(e) => setDistrict(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
+                >
+                  {CONNECT_DISTRICTS.map((d) => (
+                    <option key={d} value={d}>{d}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold text-[#0F172A]">Medium</label>
+                <select
+                  value={medium}
+                  onChange={(e) => setMedium(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
+                >
+                  {MEDIUM_OPTIONS.map((m) => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <label className="block text-xs font-semibold text-[#0F172A]">Phone</label>
+              <input
+                type="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="07X XXX XXXX"
+                className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
+              />
+            </div>
+
+            {isTeacher && (
+              <>
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-[#0F172A]">Subject(s)</label>
+                  <input
+                    type="text"
+                    value={subjects}
+                    onChange={(e) => setSubjects(e.target.value)}
+                    placeholder="e.g. Combined Maths, Physics"
+                    className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="space-y-1">
+                    <label className="block text-xs font-semibold text-[#0F172A]">Qualification</label>
+                    <input
+                      type="text"
+                      value={qualification}
+                      onChange={(e) => setQualification(e.target.value)}
+                      placeholder="e.g. B.Sc. (Hons)"
+                      className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="block text-xs font-semibold text-[#0F172A]">Hourly Fee (LKR)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={hourlyRate}
+                      onChange={(e) => setHourlyRate(e.target.value)}
+                      placeholder="1500"
+                      className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
+                    />
+                  </div>
+                </div>
+
+                {/* Class Mode & Availability */}
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="space-y-1">
+                    <label className="block text-xs font-semibold text-[#0F172A]">Class Mode</label>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setIsOnline((v) => !v)}
+                        className={`flex-1 py-2 rounded-xl text-[11px] font-semibold border transition-colors ${
+                          isOnline
+                            ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                            : 'bg-[#F8FAFC] text-[#64748B] border-slate-200'
+                        }`}
+                      >
+                        Online
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setIsPhysical((v) => !v)}
+                        className={`flex-1 py-2 rounded-xl text-[11px] font-semibold border transition-colors ${
+                          isPhysical
+                            ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                            : 'bg-[#F8FAFC] text-[#64748B] border-slate-200'
+                        }`}
+                      >
+                        Physical
+                      </button>
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="block text-xs font-semibold text-[#0F172A]">Availability</label>
+                    <select
+                      value={availabilityStatus}
+                      onChange={(e) => setAvailabilityStatus(e.target.value)}
+                      className="w-full px-2.5 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
+                    >
+                      {AVAILABILITY_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-[#0F172A]">About / Bio</label>
+                  <textarea
+                    rows={3}
+                    value={bio}
+                    onChange={(e) => setBio(e.target.value)}
+                    placeholder="Share your teaching approach, experience, and exam focus..."
+                    className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] resize-none"
+                  />
+                </div>
+              </>
+            )}
+
+            <button
+              type="submit"
+              disabled={saving}
+              className="w-full py-2.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold disabled:opacity-50"
+            >
+              {saving ? 'Saving...' : 'Save Changes'}
+            </button>
+          </form>
+
+          {/* Own Posts List (Teachers) */}
+          {isTeacher && ownPosts.length > 0 && (
+            <div className="rounded-2xl bg-white border border-slate-200 p-4 space-y-2.5">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#64748B]">Your Posts</p>
+              <div className="divide-y divide-slate-100">
+                {ownPosts.map((p) => (
+                  <div key={p.id} className="py-2.5 flex items-start justify-between gap-2">
+                    <p className="text-xs text-[#0F172A] leading-relaxed">{p.content}</p>
+                    <button
+                      type="button"
+                      onClick={() => onDeletePost?.(p.id)}
+                      className="p-1.5 rounded-lg text-[#64748B] hover:text-[#0F172A] hover:bg-slate-100 shrink-0"
+                      aria-label="Delete post"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* SUB-TAB 2: CLASS POSTER (Approved Teachers) */}
+      {isApprovedTeacher && subTab === 'poster' && (
+        <div className="rounded-2xl bg-white border border-slate-200 p-4 space-y-3">
+          <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#64748B]">Class Poster</h3>
+            <span className="text-[10px] font-medium text-[#64748B]">Shown on your public profile</span>
+          </div>
+
+          {currentUser.posterUrl ? (
+            <img
+              src={currentUser.posterUrl}
+              alt="Teacher Class Poster"
+              className="w-full max-h-72 object-contain rounded-xl border border-slate-200 bg-[#F8FAFC]"
+            />
+          ) : (
+            <div className="rounded-xl border border-dashed border-slate-300 bg-[#F8FAFC] p-6 text-center space-y-1.5">
+              <ImageIcon className="w-6 h-6 mx-auto text-[#64748B]" />
+              <p className="text-xs font-semibold text-[#0F172A]">No class poster uploaded yet</p>
+              <p className="text-[11px] text-[#64748B]">
+                Upload your class timetable or subject flyer so students can view it on your profile.
+              </p>
+            </div>
+          )}
+
+          <button
+            type="button"
+            disabled={posterUploading}
+            onClick={() => posterInputRef.current?.click()}
+            className="w-full py-2.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold disabled:opacity-50 inline-flex items-center justify-center gap-2"
+          >
+            <ImagePlus className="w-4 h-4" />
+            <span>
+              {posterUploading
+                ? 'Uploading...'
+                : currentUser.posterUrl
+                ? 'Replace Class Poster'
+                : 'Upload Class Poster'}
+            </span>
+          </button>
+          <input
+            ref={posterInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handlePosterChange}
+            className="hidden"
+          />
+        </div>
+      )}
+
+      {/* SUB-TAB 3: BOOST PROFILE (Approved Teachers) */}
+      {isApprovedTeacher && subTab === 'boost' && (
         <div className="rounded-2xl bg-white border border-slate-200 p-4 space-y-3">
           <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
             <div className="flex items-center gap-1.5">
@@ -466,155 +833,7 @@ export default function ConnectProfileTab({
         </div>
       )}
 
-      {/* Uploaded Class Poster Preview (Teachers) */}
-      {isTeacher && currentUser.posterUrl && (
-        <div className="rounded-2xl bg-white border border-slate-200 p-4 space-y-2">
-          <p className="text-xs font-bold uppercase tracking-wider text-[#64748B]">Class Poster</p>
-          <img
-            src={currentUser.posterUrl}
-            alt="Teacher Class Poster"
-            className="w-full max-h-56 object-contain rounded-xl border border-slate-200 bg-[#F8FAFC]"
-          />
-        </div>
-      )}
-
-      {/* Editable Profile Form */}
-      <form onSubmit={handleSubmit} className="rounded-2xl bg-white border border-slate-200 p-4 space-y-3">
-        <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-[#64748B]">Edit Profile</h3>
-          {savedToast && (
-            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0F172A]">
-              <Check className="w-3.5 h-3.5" />
-              Saved
-            </span>
-          )}
-        </div>
-
-        <div className="space-y-1">
-          <label className="block text-xs font-semibold text-[#0F172A]">Full Name</label>
-          <input
-            type="text"
-            required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F172A]"
-          />
-        </div>
-
-        <div className="grid grid-cols-2 gap-2.5">
-          <div className="space-y-1">
-            <label className="block text-xs font-semibold text-[#0F172A]">District</label>
-            <select
-              value={district}
-              onChange={(e) => setDistrict(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
-            >
-              {CONNECT_DISTRICTS.map((d) => (
-                <option key={d} value={d}>{d}</option>
-              ))}
-            </select>
-          </div>
-          <div className="space-y-1">
-            <label className="block text-xs font-semibold text-[#0F172A]">Medium</label>
-            <select
-              value={medium}
-              onChange={(e) => setMedium(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
-            >
-              {MEDIUM_OPTIONS.map((m) => (
-                <option key={m} value={m}>{m}</option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        <div className="space-y-1">
-          <label className="block text-xs font-semibold text-[#0F172A]">Phone</label>
-          <input
-            type="tel"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            placeholder="07X XXX XXXX"
-            className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
-          />
-        </div>
-
-        {isTeacher && (
-          <>
-            <div className="space-y-1">
-              <label className="block text-xs font-semibold text-[#0F172A]">Subject(s)</label>
-              <input
-                type="text"
-                value={subjects}
-                onChange={(e) => setSubjects(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-2.5">
-              <div className="space-y-1">
-                <label className="block text-xs font-semibold text-[#0F172A]">Qualification</label>
-                <input
-                  type="text"
-                  value={qualification}
-                  onChange={(e) => setQualification(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="block text-xs font-semibold text-[#0F172A]">Hourly Fee (LKR)</label>
-                <input
-                  type="number"
-                  min="0"
-                  value={hourlyRate}
-                  onChange={(e) => setHourlyRate(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
-                />
-              </div>
-            </div>
-            <div className="space-y-1">
-              <label className="block text-xs font-semibold text-[#0F172A]">Bio</label>
-              <textarea
-                rows={2}
-                value={bio}
-                onChange={(e) => setBio(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] resize-none"
-              />
-            </div>
-          </>
-        )}
-
-        <button
-          type="submit"
-          disabled={saving}
-          className="w-full py-2.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold disabled:opacity-50"
-        >
-          {saving ? 'Saving...' : 'Save Changes'}
-        </button>
-      </form>
-
-      {/* Own Posts List (Teachers) */}
-      {isTeacher && ownPosts.length > 0 && (
-        <div className="rounded-2xl bg-white border border-slate-200 p-4 space-y-2.5">
-          <p className="text-xs font-bold uppercase tracking-wider text-[#64748B]">Your Posts</p>
-          <div className="divide-y divide-slate-100">
-            {ownPosts.map((p) => (
-              <div key={p.id} className="py-2.5 flex items-start justify-between gap-2">
-                <p className="text-xs text-[#0F172A] leading-relaxed">{p.content}</p>
-                <button
-                  type="button"
-                  onClick={() => onDeletePost?.(p.id)}
-                  className="p-1.5 rounded-lg text-[#64748B] hover:text-[#0F172A] hover:bg-slate-100 shrink-0"
-                  aria-label="Delete post"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Settings & Logout */}
+      {/* Account Actions Card */}
       <div className="rounded-2xl bg-white border border-slate-200 divide-y divide-slate-200 overflow-hidden">
         <button
           type="button"
@@ -650,6 +869,29 @@ export default function ConnectProfileTab({
           <ChevronRight className="w-4 h-4 text-[#64748B]" />
         </button>
       </div>
+
+      {/* Full-Screen DP Lightbox */}
+      {viewingFullDp && avatarUrl && (
+        <div
+          className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4"
+          onClick={() => setViewingFullDp(false)}
+        >
+          <button
+            type="button"
+            onClick={() => setViewingFullDp(false)}
+            className="absolute top-4 right-4 p-2 rounded-full bg-white/10 text-white hover:bg-white/20"
+            aria-label="Close full photo"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <img
+            src={avatarUrl}
+            alt={currentUser.name}
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-full max-h-[82vh] rounded-2xl object-contain border border-white/15"
+          />
+        </div>
+      )}
     </div>
   );
 }

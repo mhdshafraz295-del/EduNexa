@@ -14,6 +14,7 @@ export default function ConnectSearchTab({
   onToggleFollow,
   onMessageTeacher,
   onBookTeacher,
+  onOpenTeacherProfile,
 }) {
   const [localInput, setLocalInput] = useState(searchQuery || '');
 
@@ -145,7 +146,11 @@ export default function ConnectSearchTab({
           {teachers.map((t) => (
             <div key={t.id} className="p-4 space-y-3">
               <div className="flex items-start justify-between gap-2.5">
-                <div className="flex items-center gap-3 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => onOpenTeacherProfile?.(t)}
+                  className="flex items-center gap-3 min-w-0 text-left hover:opacity-85 transition-opacity"
+                >
                   {t.avatarUrl ? (
                     <img
                       src={t.avatarUrl}
@@ -159,7 +164,7 @@ export default function ConnectSearchTab({
                   )}
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <h3 className="text-sm font-bold text-[#0F172A] truncate">{t.name}</h3>
+                      <h3 className="text-sm font-bold text-[#0F172A] truncate hover:underline">{t.name}</h3>
                       {t.isFeaturedActive && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F8FAFC] border border-slate-200 text-[10px] font-semibold text-[#0F172A] shrink-0">
                           <span className="w-1.5 h-1.5 rounded-full bg-[#F5B700]" />
@@ -176,7 +181,7 @@ export default function ConnectSearchTab({
                       {` • ${t.followersCount || 0} follower${t.followersCount === 1 ? '' : 's'}`}
                     </p>
                   </div>
-                </div>
+                </button>
 
                 <button
                   type="button"

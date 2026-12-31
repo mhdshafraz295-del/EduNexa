@@ -94,6 +94,7 @@ export default function ConnectHomeTab({
   onCreateCircle,
   onToggleJoinCircle,
   onPostCommentsCountChange,
+  onOpenTeacherProfile,
   onOpenAuth,
   showToast,
 }) {
@@ -523,7 +524,11 @@ export default function ConnectHomeTab({
               <article key={post.id} className="rounded-2xl bg-white border border-slate-200 p-4 space-y-3">
                 {/* Post Header */}
                 <div className="flex items-start justify-between gap-2.5">
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => post.author?.id && onOpenTeacherProfile?.(post.author)}
+                    className="flex items-center gap-2.5 min-w-0 text-left hover:opacity-85 transition-opacity"
+                  >
                     {post.author?.avatarUrl ? (
                       <img
                         src={post.author.avatarUrl}
@@ -537,7 +542,7 @@ export default function ConnectHomeTab({
                     )}
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <h3 className="text-xs font-bold text-[#0F172A] truncate">
+                        <h3 className="text-xs font-bold text-[#0F172A] truncate hover:underline">
                           {post.author?.name}
                         </h3>
                         <span className="px-1.5 py-0.2 rounded bg-[#F8FAFC] border border-slate-200 text-[9px] font-semibold uppercase text-[#64748B]">
@@ -548,7 +553,7 @@ export default function ConnectHomeTab({
                         {post.author?.district} • {formatRelativeTime(post.createdAt)}
                       </p>
                     </div>
-                  </div>
+                  </button>
 
                   <div className="flex items-center gap-1.5 shrink-0">
                     {cleanTag && (

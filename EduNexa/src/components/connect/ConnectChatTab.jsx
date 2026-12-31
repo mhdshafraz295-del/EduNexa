@@ -17,6 +17,7 @@ export default function ConnectChatTab({
   onSelectPeer,
   onClosePeer,
   onSendMessage,
+  onOpenTeacherProfile,
   onOpenAuth,
   onGoToSearch,
 }) {
@@ -76,23 +77,41 @@ export default function ConnectChatTab({
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
-          {activePeer.avatarUrl ? (
-            <img
-              src={activePeer.avatarUrl}
-              alt={activePeer.name}
-              className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0"
-            />
-          ) : (
-            <div className="w-9 h-9 rounded-full bg-slate-100 border border-slate-200 text-[#0F172A] flex items-center justify-center text-xs font-bold shrink-0">
-              {getInitials(activePeer.name)}
+          <button
+            type="button"
+            onClick={() => {
+              if (activePeer.role === 'TEACHER') {
+                onOpenTeacherProfile?.(activePeer);
+              }
+            }}
+            className={`flex items-center gap-2.5 min-w-0 text-left ${
+              activePeer.role === 'TEACHER' ? 'hover:opacity-85 transition-opacity cursor-pointer' : 'cursor-default'
+            }`}
+          >
+            {activePeer.avatarUrl ? (
+              <img
+                src={activePeer.avatarUrl}
+                alt={activePeer.name}
+                className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0"
+              />
+            ) : (
+              <div className="w-9 h-9 rounded-full bg-slate-100 border border-slate-200 text-[#0F172A] flex items-center justify-center text-xs font-bold shrink-0">
+                {getInitials(activePeer.name)}
+              </div>
+            )}
+            <div className="min-w-0">
+              <h3
+                className={`text-xs font-bold text-[#0F172A] truncate ${
+                  activePeer.role === 'TEACHER' ? 'hover:underline' : ''
+                }`}
+              >
+                {activePeer.name}
+              </h3>
+              <p className="text-[11px] text-[#64748B] truncate">
+                {activePeer.subjects || activePeer.role} • {activePeer.district}
+              </p>
             </div>
-          )}
-          <div className="min-w-0">
-            <h3 className="text-xs font-bold text-[#0F172A] truncate">{activePeer.name}</h3>
-            <p className="text-[11px] text-[#64748B] truncate">
-              {activePeer.subjects || activePeer.role} • {activePeer.district}
-            </p>
-          </div>
+          </button>
         </div>
 
         <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5 bg-[#F8FAFC]">

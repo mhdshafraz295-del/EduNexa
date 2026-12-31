@@ -9,6 +9,7 @@ import ConnectSearchTab from '../../components/connect/ConnectSearchTab';
 import ConnectChatTab from '../../components/connect/ConnectChatTab';
 import ConnectBookingsTab from '../../components/connect/ConnectBookingsTab';
 import ConnectProfileTab from '../../components/connect/ConnectProfileTab';
+import ConnectTeacherProfileModal from '../../components/connect/ConnectTeacherProfileModal';
 import {
   connectRequest,
   getConnectToken,
@@ -54,6 +55,8 @@ export default function ConnectApp() {
   // Auth & Modal state
   const [currentUser, setCurrentUser] = useState(null);
   const [authModalMode, setAuthModalMode] = useState(null); // null | 'login' | 'register-student' | 'apply-teacher'
+  const [selectedTeacherProfile, setSelectedTeacherProfile] = useState(null);
+  const [loadingTeacherProfile, setLoadingTeacherProfile] = useState(false);
 
   // Live API Data
   const [feedFilter, setFeedFilter] = useState('all'); // 'all' | 'following'
@@ -424,13 +427,30 @@ export default function ConnectApp() {
       }
     });
 
+  const handleOpenTeacherProfile = useCallback(async (teacherSummary) => {
+    if (!teacherSummary?.id) return;
+    setSelectedTeacherProfile(teacherSummary);
+    setLoadingTeacherProfile(true);
+    try {
+      const res = await connectRequest(`/teachers/${teacherSummary.id}`);
+      if (res.success && res.data) {
+        setSelectedTeacherProfile(res.data);
+      }
+    } catch {
+      // keep initial summary if full hydration fails
+    } finally {
+      setLoadingTeacherProfile(false);
+    }
+  }, []);
+
   const handleToggleFollow = (teacherId) =>
     requireAuthOr(async () => {
       if (!teacherId) return;
       try {
         const targetTeacher =
           teachers.find((t) => t.id === teacherId) ||
-          posts.find((p) => p.author?.id === teacherId)?.author;
+          posts.find((p) => p.author?.id === teacherId)?.author ||
+          (selectedTeacherProfile?.id === teacherId ? selectedTeacherProfile : null);
         const res = await connectRequest(`/teachers/${teacherId}/follow`, { method: 'POST' });
         if (res.success && res.data) {
           const { isFollowing, followersCount } = res.data;
@@ -441,6 +461,9 @@ export default function ConnectApp() {
             prev.map((p) =>
               p.author?.id === teacherId ? { ...p, isFollowingAuthor: isFollowing } : p
             )
+          );
+          setSelectedTeacherProfile((prev) =>
+            prev && prev.id === teacherId ? { ...prev, isFollowing, followersCount } : prev
           );
           const name = targetTeacher?.name || 'Teacher';
           showToast(isFollowing ? `Following ${name}` : `Unfollowed ${name}`);
@@ -646,6 +669,7 @@ export default function ConnectApp() {
               onCreateCircle={handleCreateCircle}
               onToggleJoinCircle={handleToggleJoinCircle}
               onPostCommentsCountChange={handlePostCommentsCountChange}
+              onOpenTeacherProfile={handleOpenTeacherProfile}
               onOpenAuth={setAuthModalMode}
               showToast={showToast}
             />
@@ -664,6 +688,7 @@ export default function ConnectApp() {
               onToggleFollow={handleToggleFollow}
               onMessageTeacher={openChatWithPeer}
               onBookTeacher={handleBookTeacher}
+              onOpenTeacherProfile={handleOpenTeacherProfile}
               showToast={showToast}
             />
           )}
@@ -682,6 +707,7 @@ export default function ConnectApp() {
                 fetchThreads();
               }}
               onSendMessage={handleSendMessage}
+              onOpenTeacherProfile={handleOpenTeacherProfile}
               onOpenAuth={setAuthModalMode}
               onGoToSearch={() => setActiveTab('search')}
               showToast={showToast}
@@ -747,6 +773,20 @@ export default function ConnectApp() {
           }}
         />
       </div>
+
+      {/* Public Teacher Profile Modal */}
+      {selectedTeacherProfile && (
+        <ConnectTeacherProfileModal
+          teacher={selectedTeacherProfile}
+          loading={loadingTeacherProfile}
+          currentUser={currentUser}
+          onClose={() => setSelectedTeacherProfile(null)}
+          onToggleFollow={handleToggleFollow}
+          onMessageTeacher={openChatWithPeer}
+          onBookTeacher={handleBookTeacher}
+          showToast={showToast}
+        />
+      )}
 
       {/* PickMe-Style Connect Auth Modal */}
       {authModalMode && (

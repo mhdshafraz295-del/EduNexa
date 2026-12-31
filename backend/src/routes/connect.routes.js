@@ -15,6 +15,7 @@ import {
   listPendingTeachers,
   updateTeacherStatus,
   listApprovedTeachers,
+  getApprovedTeacherById,
   toggleFollowTeacher,
   listPosts,
   createPost,
@@ -57,6 +58,7 @@ router.patch('/admin/teachers/:id/status', requireConnectAdminKey, updateTeacher
 
 // Public Teachers Directory & Follow
 router.get('/teachers', connectAuthOptional, listApprovedTeachers);
+router.get('/teachers/:id', connectAuthOptional, getApprovedTeacherById);
 router.post('/teachers/:id/follow', connectAuthRequired, toggleFollowTeacher);
 
 // Posts, Likes & Comments

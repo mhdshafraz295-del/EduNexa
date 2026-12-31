@@ -443,6 +443,49 @@ export const listApprovedTeachers = async (req, res) => {
   }
 };
 
+export const getApprovedTeacherById = async (req, res) => {
+  try {
+    const teacherId = parseInt(req.params.id, 10);
+    if (isNaN(teacherId)) {
+      return res.status(400).json({ success: false, message: 'Invalid teacher ID.' });
+    }
+
+    const teacher = await prisma.connectUser.findFirst({
+      where: { id: teacherId, role: 'TEACHER', status: 'APPROVED' },
+    });
+    if (!teacher) {
+      return res.status(404).json({ success: false, message: 'Approved teacher not found.' });
+    }
+
+    const [stats, followRow] = await Promise.all([
+      getConnectUserStats(teacher.id),
+      req.connectUser
+        ? prisma.connectFollow.findUnique({
+            where: {
+              followerId_followingId: {
+                followerId: req.connectUser.id,
+                followingId: teacher.id,
+              },
+            },
+            select: { id: true },
+          })
+        : Promise.resolve(null),
+    ]);
+
+    return res.json({
+      success: true,
+      data: sanitizeConnectUser(teacher, {
+        followersCount: stats.followersCount,
+        postsCount: stats.postsCount,
+        bookingsCount: stats.bookingsCount,
+        isFollowing: Boolean(followRow),
+      }),
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
 export const toggleFollowTeacher = async (req, res) => {
   try {
     const teacherId = parseInt(req.params.id, 10);
