@@ -143,81 +143,106 @@ export default function ConnectSearchTab({
         </div>
       ) : (
         <div className="rounded-2xl bg-white border border-slate-200 divide-y divide-slate-200 overflow-hidden">
-          {teachers.map((t) => (
-            <div key={t.id} className="p-4 space-y-3">
-              <div className="flex items-start justify-between gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => onOpenTeacherProfile?.(t)}
-                  className="flex items-center gap-3 min-w-0 text-left hover:opacity-85 transition-opacity"
-                >
-                  {t.avatarUrl ? (
-                    <img
-                      src={t.avatarUrl}
-                      alt={t.name}
-                      className="w-11 h-11 rounded-full object-cover border border-slate-200 shrink-0"
-                    />
-                  ) : (
-                    <div className="w-11 h-11 rounded-full bg-slate-100 border border-slate-200 text-[#0F172A] flex items-center justify-center text-xs font-bold shrink-0">
-                      {getInitials(t.name)}
-                    </div>
-                  )}
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <h3 className="text-sm font-bold text-[#0F172A] truncate hover:underline">{t.name}</h3>
-                      {t.isFeaturedActive && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F8FAFC] border border-slate-200 text-[10px] font-semibold text-[#0F172A] shrink-0">
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#F5B700]" />
-                          Featured
-                        </span>
+          {teachers.map((t) => {
+            const isOnlineAvailable =
+              Boolean(t.isOnline) || String(t.availabilityStatus || '').toLowerCase() === 'available';
+            return (
+              <div key={t.id} className="p-4 space-y-3">
+                <div className="flex items-start justify-between gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => onOpenTeacherProfile?.(t)}
+                    className="flex items-center gap-3 min-w-0 text-left hover:opacity-85 transition-opacity"
+                  >
+                    <div className="relative shrink-0">
+                      {t.avatarUrl ? (
+                        <img
+                          src={t.avatarUrl}
+                          alt={t.name}
+                          className="w-11 h-11 rounded-full object-cover border border-slate-200"
+                        />
+                      ) : (
+                        <div className="w-11 h-11 rounded-full bg-slate-100 border border-slate-200 text-[#0F172A] flex items-center justify-center text-xs font-bold">
+                          {getInitials(t.name)}
+                        </div>
+                      )}
+                      {isOnlineAvailable && (
+                        <span
+                          className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white"
+                          title="Online"
+                        />
                       )}
                     </div>
-                    <p className="text-xs text-[#64748B] truncate">
-                      {t.subjects || 'Teacher'} • {t.district}
-                    </p>
-                    <p className="text-[11px] text-[#64748B] mt-0.5 truncate">
-                      {t.medium}
-                      {t.hourlyRate ? ` • LKR ${Number(t.hourlyRate).toLocaleString()}/hr` : ''}
-                      {` • ${t.followersCount || 0} follower${t.followersCount === 1 ? '' : 's'}`}
-                    </p>
-                  </div>
-                </button>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <h3 className="text-sm font-bold text-[#0F172A] truncate hover:underline">{t.name}</h3>
+                        {t.isFeaturedActive && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F8FAFC] border border-slate-200 text-[10px] font-semibold text-[#0F172A] shrink-0">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#F5B700]" />
+                            Featured
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-[#64748B] truncate">
+                        {t.subjects || 'Teacher'} • {t.district}
+                        {t.isOnline && (
+                          <span className="ml-1.5 text-emerald-600 font-semibold">• Online</span>
+                        )}
+                      </p>
+                    </div>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => onToggleFollow?.(t.id)}
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors shrink-0 ${
-                    t.isFollowing
-                      ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                      : 'bg-white text-[#0F172A] border-slate-300 hover:bg-slate-50'
-                  }`}
-                >
-                  {t.isFollowing ? 'Following' : '+ Follow'}
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => onToggleFollow?.(t.id)}
+                    className={`px-3 py-1 rounded-full text-[11px] font-semibold border transition-colors shrink-0 ${
+                      t.isFollowing
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100/70'
+                        : 'bg-[#0F172A] text-white border-[#0F172A] hover:bg-slate-800'
+                    }`}
+                  >
+                    {t.isFollowing ? 'Following' : '+ Follow'}
+                  </button>
+                </div>
+
+                {/* Compact Metadata Chips */}
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="px-2 py-0.5 rounded-md bg-[#F8FAFC] border border-slate-200 text-[10px] font-semibold text-[#0F172A]">
+                    {t.medium} Medium
+                  </span>
+                  {t.hourlyRate && (
+                    <span className="px-2 py-0.5 rounded-md bg-[#F8FAFC] border border-slate-200 text-[10px] font-semibold text-[#0F172A]">
+                      LKR {Number(t.hourlyRate).toLocaleString()}/hr
+                    </span>
+                  )}
+                  <span className="px-2 py-0.5 rounded-md bg-[#F8FAFC] border border-slate-200 text-[10px] font-semibold text-[#64748B]">
+                    {t.followersCount || 0} follower{t.followersCount === 1 ? '' : 's'}
+                  </span>
+                </div>
+
+                {t.bio && (
+                  <p className="text-xs text-[#64748B] leading-relaxed line-clamp-2">{t.bio}</p>
+                )}
+
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => onMessageTeacher?.(t)}
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-[#0F172A] hover:bg-slate-50 transition-colors"
+                  >
+                    Message
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onBookTeacher?.(t)}
+                    className="px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold transition-colors"
+                  >
+                    Book
+                  </button>
+                </div>
               </div>
-
-              {t.bio && (
-                <p className="text-xs text-[#64748B] leading-relaxed line-clamp-2">{t.bio}</p>
-              )}
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => onMessageTeacher?.(t)}
-                  className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-[#0F172A] hover:bg-slate-50 transition-colors"
-                >
-                  Message
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onBookTeacher?.(t)}
-                  className="px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold transition-colors"
-                >
-                  Book
-                </button>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

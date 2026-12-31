@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { getInitials } from './connectConstants';
-import { CalendarCheck, MapPin, Clock } from 'lucide-react';
+import { CalendarCheck, MapPin, Clock, FileCheck2, X } from 'lucide-react';
 
 const TABS = [
   { id: 'UPCOMING', label: 'Upcoming' },
@@ -18,6 +18,7 @@ export default function ConnectBookingsTab({
   onGoToSearch,
 }) {
   const [statusTab, setStatusTab] = useState('UPCOMING');
+  const [previewSlipUrl, setPreviewSlipUrl] = useState('');
 
   if (!currentUser) {
     return (
@@ -131,9 +132,29 @@ export default function ConnectBookingsTab({
                       <p className="text-xs text-[#64748B] truncate">{b.subject}</p>
                     </div>
                   </div>
-                  <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md bg-[#F8FAFC] border border-slate-200 text-[#0F172A] shrink-0">
+                </div>
+
+                {/* Status & Mode Pills */}
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md bg-[#F8FAFC] border border-slate-200 text-[#0F172A]">
                     {b.status}
                   </span>
+                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md bg-[#F8FAFC] border border-slate-200 text-[#0F172A]">
+                    {b.mode === 'ONLINE' && (
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                    )}
+                    {b.mode}
+                  </span>
+                  {b.slipUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setPreviewSlipUrl(b.slipUrl)}
+                      className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100/70 transition-colors"
+                    >
+                      <FileCheck2 className="w-3 h-3" />
+                      Slip Uploaded
+                    </button>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-3 text-[11px] text-[#64748B] pt-2 border-t border-slate-100">
@@ -143,7 +164,7 @@ export default function ConnectBookingsTab({
                   </span>
                   <span className="inline-flex items-center gap-1">
                     <MapPin className="w-3 h-3" />
-                    {b.mode} • {counterpart?.district || 'Sri Lanka'}
+                    {counterpart?.district || 'Sri Lanka'}
                   </span>
                 </div>
 
@@ -179,6 +200,29 @@ export default function ConnectBookingsTab({
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Payment Slip Preview Lightbox */}
+      {previewSlipUrl && (
+        <div
+          className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4"
+          onClick={() => setPreviewSlipUrl('')}
+        >
+          <button
+            type="button"
+            onClick={() => setPreviewSlipUrl('')}
+            className="absolute top-4 right-4 p-2 rounded-full bg-white/10 text-white hover:bg-white/20"
+            aria-label="Close slip preview"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <img
+            src={previewSlipUrl}
+            alt="Uploaded Payment Slip"
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-full max-h-[84vh] rounded-2xl object-contain border border-white/15 bg-white"
+          />
         </div>
       )}
     </div>

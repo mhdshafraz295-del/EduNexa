@@ -10,6 +10,7 @@ import ConnectChatTab from '../../components/connect/ConnectChatTab';
 import ConnectBookingsTab from '../../components/connect/ConnectBookingsTab';
 import ConnectProfileTab from '../../components/connect/ConnectProfileTab';
 import ConnectTeacherProfileModal from '../../components/connect/ConnectTeacherProfileModal';
+import ConnectBookingModal from '../../components/connect/ConnectBookingModal';
 import {
   connectRequest,
   getConnectToken,
@@ -57,6 +58,7 @@ export default function ConnectApp() {
   const [authModalMode, setAuthModalMode] = useState(null); // null | 'login' | 'register-student' | 'apply-teacher'
   const [selectedTeacherProfile, setSelectedTeacherProfile] = useState(null);
   const [loadingTeacherProfile, setLoadingTeacherProfile] = useState(false);
+  const [bookingModalTeacher, setBookingModalTeacher] = useState(null);
 
   // Live API Data
   const [feedFilter, setFeedFilter] = useState('all'); // 'all' | 'following'
@@ -475,25 +477,38 @@ export default function ConnectApp() {
 
   const handleBookTeacher = (teacher) =>
     requireAuthOr(async () => {
-      try {
-        const res = await connectRequest('/bookings', {
-          method: 'POST',
-          body: JSON.stringify({
-            teacherId: teacher.id,
-            subject: teacher.subjects || 'General Session',
-            mode: teacher.isOnline ? 'ONLINE' : 'PHYSICAL',
-          }),
-        });
-        if (res.success && res.data) {
-          setBookings((prev) => [res.data, ...prev]);
-          setActiveTab('bookings');
-          fetchMe();
-          showToast('Booking request sent');
-        }
-      } catch (err) {
-        showToast(err.message || 'Could not create booking', 'error');
-      }
+      if (!teacher?.id) return;
+      setBookingModalTeacher(teacher);
     });
+
+  const handleConfirmBooking = async ({ teacherId, subject, mode, scheduledAt, slipUrl }) => {
+    try {
+      const res = await connectRequest('/bookings', {
+        method: 'POST',
+        body: JSON.stringify({
+          teacherId,
+          subject,
+          mode,
+          scheduledAt,
+          slipUrl: slipUrl || null,
+        }),
+      });
+      if (res.success && res.data) {
+        setBookings((prev) => [res.data, ...prev]);
+        setActiveTab('bookings');
+        fetchMe();
+        showToast(
+          slipUrl ? 'Booking request sent! Payment slip uploaded' : 'Booking request sent!',
+          'success'
+        );
+        return true;
+      }
+      return false;
+    } catch (err) {
+      showToast(err.message || 'Could not create booking', 'error');
+      throw err;
+    }
+  };
 
   const handleUpdateBookingStatus = async (bookingId, status) => {
     try {
@@ -649,8 +664,14 @@ export default function ConnectApp() {
           </div>
         </header>
 
-        {/* Only Middle Content Scrolls */}
-        <main className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-3 pb-6 bg-[#F8FAFC]">
+        {/* Only Middle Content Scrolls (Full-Viewport when Active Chat is open) */}
+        <main
+          className={
+            activeTab === 'chat' && activePeer
+              ? 'flex-1 min-h-0 overflow-hidden flex flex-col bg-white'
+              : 'flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-3 pb-6 bg-[#F8FAFC]'
+          }
+        >
           {activeTab === 'home' && (
             <ConnectHomeTab
               currentUser={currentUser}
@@ -785,6 +806,15 @@ export default function ConnectApp() {
           onMessageTeacher={openChatWithPeer}
           onBookTeacher={handleBookTeacher}
           showToast={showToast}
+        />
+      )}
+
+      {/* Booking Modal with Optional Bank Slip Upload */}
+      {bookingModalTeacher && (
+        <ConnectBookingModal
+          teacher={bookingModalTeacher}
+          onClose={() => setBookingModalTeacher(null)}
+          onConfirmBooking={handleConfirmBooking}
         />
       )}
 

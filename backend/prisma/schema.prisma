@@ -3036,6 +3036,7 @@ model ConnectBooking {
   scheduledAt DateTime
   mode        ConnectMode          @default(ONLINE)
   status      ConnectBookingStatus @default(UPCOMING)
+  slipUrl     String?              @db.LongText
   createdAt   DateTime             @default(now())
 
   @@index([studentId, status])

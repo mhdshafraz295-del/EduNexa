@@ -65,10 +65,15 @@ export default function ConnectChatTab({
     }
   };
 
+  const isPeerOnline = (peer) =>
+    peer?.role === 'TEACHER' &&
+    (Boolean(peer?.isOnline) || String(peer?.availabilityStatus || '').toLowerCase() === 'available');
+
   if (activePeer) {
+    const peerOnline = isPeerOnline(activePeer);
     return (
-      <div className="rounded-2xl bg-white border border-slate-200 overflow-hidden flex flex-col min-h-[420px] max-h-[calc(100vh-11rem)]">
-        <div className="px-3.5 py-3 border-b border-slate-200 flex items-center gap-2.5 bg-white">
+      <div className="flex flex-col h-full w-full bg-white overflow-hidden">
+        <div className="shrink-0 px-3.5 py-2.5 border-b border-slate-200 flex items-center gap-2.5 bg-white">
           <button
             type="button"
             onClick={onClosePeer}
@@ -88,17 +93,25 @@ export default function ConnectChatTab({
               activePeer.role === 'TEACHER' ? 'hover:opacity-85 transition-opacity cursor-pointer' : 'cursor-default'
             }`}
           >
-            {activePeer.avatarUrl ? (
-              <img
-                src={activePeer.avatarUrl}
-                alt={activePeer.name}
-                className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0"
-              />
-            ) : (
-              <div className="w-9 h-9 rounded-full bg-slate-100 border border-slate-200 text-[#0F172A] flex items-center justify-center text-xs font-bold shrink-0">
-                {getInitials(activePeer.name)}
-              </div>
-            )}
+            <div className="relative shrink-0">
+              {activePeer.avatarUrl ? (
+                <img
+                  src={activePeer.avatarUrl}
+                  alt={activePeer.name}
+                  className="w-9 h-9 rounded-full object-cover border border-slate-200"
+                />
+              ) : (
+                <div className="w-9 h-9 rounded-full bg-slate-100 border border-slate-200 text-[#0F172A] flex items-center justify-center text-xs font-bold">
+                  {getInitials(activePeer.name)}
+                </div>
+              )}
+              {peerOnline && (
+                <span
+                  className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white"
+                  title="Online"
+                />
+              )}
+            </div>
             <div className="min-w-0">
               <h3
                 className={`text-xs font-bold text-[#0F172A] truncate ${
@@ -107,14 +120,19 @@ export default function ConnectChatTab({
               >
                 {activePeer.name}
               </h3>
-              <p className="text-[11px] text-[#64748B] truncate">
-                {activePeer.subjects || activePeer.role} • {activePeer.district}
+              <p className="text-[11px] text-[#64748B] truncate flex items-center gap-1">
+                {peerOnline && (
+                  <span className="text-emerald-600 font-semibold">Online •</span>
+                )}
+                <span className="truncate">
+                  {activePeer.subjects || activePeer.role} • {activePeer.district}
+                </span>
               </p>
             </div>
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5 bg-[#F8FAFC]">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-3 space-y-2.5 bg-[#F8FAFC]">
           {loadingMessages ? (
             <div className="py-8 flex justify-center">
               <div className="w-5 h-5 border-2 border-[#0F172A] border-t-transparent rounded-full animate-spin" />
@@ -147,7 +165,7 @@ export default function ConnectChatTab({
           <div ref={endRef} />
         </div>
 
-        <form onSubmit={handleSubmit} className="p-2.5 border-t border-slate-200 bg-white flex items-center gap-2">
+        <form onSubmit={handleSubmit} className="shrink-0 px-3 py-2.5 border-t border-slate-200 bg-white flex items-center gap-2">
           <input
             type="text"
             value={draft}
@@ -205,17 +223,25 @@ export default function ConnectChatTab({
               onClick={() => onSelectPeer?.(peer)}
               className="w-full text-left px-4 py-3.5 hover:bg-slate-50 transition-colors flex items-center gap-3"
             >
-              {peer.avatarUrl ? (
-                <img
-                  src={peer.avatarUrl}
-                  alt={peer.name}
-                  className="w-10 h-10 rounded-full object-cover border border-slate-200 shrink-0"
-                />
-              ) : (
-                <div className="w-10 h-10 rounded-full bg-slate-100 border border-slate-200 text-[#0F172A] flex items-center justify-center text-xs font-bold shrink-0">
-                  {getInitials(peer.name)}
-                </div>
-              )}
+              <div className="relative shrink-0">
+                {peer.avatarUrl ? (
+                  <img
+                    src={peer.avatarUrl}
+                    alt={peer.name}
+                    className="w-10 h-10 rounded-full object-cover border border-slate-200"
+                  />
+                ) : (
+                  <div className="w-10 h-10 rounded-full bg-slate-100 border border-slate-200 text-[#0F172A] flex items-center justify-center text-xs font-bold">
+                    {getInitials(peer.name)}
+                  </div>
+                )}
+                {isPeerOnline(peer) && (
+                  <span
+                    className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white"
+                    title="Online"
+                  />
+                )}
+              </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-sm font-bold text-[#0F172A] truncate">{peer.name}</span>

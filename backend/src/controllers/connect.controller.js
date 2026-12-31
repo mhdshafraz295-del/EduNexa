@@ -926,6 +926,11 @@ export const createBooking = async (req, res) => {
     const scheduledAt = scheduledAtRaw
       ? new Date(scheduledAtRaw)
       : new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const rawSlip = req.body?.slipUrl;
+    const slipUrl =
+      typeof rawSlip === 'string' && rawSlip.trim().length > 0 && !rawSlip.startsWith('blob:')
+        ? rawSlip.trim()
+        : null;
 
     const created = await prisma.connectBooking.create({
       data: {
@@ -935,6 +940,7 @@ export const createBooking = async (req, res) => {
         scheduledAt: isNaN(scheduledAt.getTime()) ? new Date(Date.now() + 86400000) : scheduledAt,
         mode,
         status: 'UPCOMING',
+        slipUrl,
       },
       include: {
         student: { select: { id: true, name: true, avatarUrl: true, district: true, phone: true } },
@@ -994,8 +1000,30 @@ export const listMessageThreads = async (req, res) => {
       },
       orderBy: { createdAt: 'desc' },
       include: {
-        sender: { select: { id: true, name: true, avatarUrl: true, role: true, subjects: true, district: true } },
-        receiver: { select: { id: true, name: true, avatarUrl: true, role: true, subjects: true, district: true } },
+        sender: {
+          select: {
+            id: true,
+            name: true,
+            avatarUrl: true,
+            role: true,
+            subjects: true,
+            district: true,
+            isOnline: true,
+            availabilityStatus: true,
+          },
+        },
+        receiver: {
+          select: {
+            id: true,
+            name: true,
+            avatarUrl: true,
+            role: true,
+            subjects: true,
+            district: true,
+            isOnline: true,
+            availabilityStatus: true,
+          },
+        },
       },
       take: 300,
     });
@@ -1032,7 +1060,16 @@ export const getMessagesWithUser = async (req, res) => {
     const [peer, messages] = await Promise.all([
       prisma.connectUser.findUnique({
         where: { id: peerId },
-        select: { id: true, name: true, avatarUrl: true, role: true, subjects: true, district: true },
+        select: {
+          id: true,
+          name: true,
+          avatarUrl: true,
+          role: true,
+          subjects: true,
+          district: true,
+          isOnline: true,
+          availabilityStatus: true,
+        },
       }),
       prisma.connectMessage.findMany({
         where: {
