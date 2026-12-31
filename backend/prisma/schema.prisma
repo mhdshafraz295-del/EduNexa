@@ -2957,9 +2957,11 @@ model ConnectUser {
   postComments     ConnectPostComment[]     @relation("ConnectPostCommentAuthor")
   studentBookings  ConnectBooking[]  @relation("ConnectStudentBookings")
   teacherBookings  ConnectBooking[]  @relation("ConnectTeacherBookings")
-  sentMessages     ConnectMessage[]         @relation("ConnectSentMessages")
-  receivedMessages ConnectMessage[]         @relation("ConnectReceivedMessages")
-  featuredRequests ConnectFeaturedRequest[]
+  sentMessages           ConnectMessage[]           @relation("ConnectSentMessages")
+  receivedMessages       ConnectMessage[]           @relation("ConnectReceivedMessages")
+  featuredRequests       ConnectFeaturedRequest[]
+  createdStudyCircles    ConnectStudyCircle[]       @relation("ConnectStudyCircleCreator")
+  studyCircleMemberships ConnectStudyCircleMember[] @relation("ConnectStudyCircleMembers")
 
   @@index([role, status])
   @@index([role, status, isFeatured])
@@ -2986,6 +2988,7 @@ model ConnectPost {
   author     ConnectUser          @relation("ConnectPostAuthor", fields: [authorId], references: [id], onDelete: Cascade)
   content    String               @db.Text
   imageUrl   String?              @db.LongText
+  linkUrl    String?              @db.VarChar(500)
   subjectTag String?
   createdAt  DateTime             @default(now())
 
@@ -3069,4 +3072,33 @@ model ConnectFeaturedRequest {
   @@index([teacherId, status])
   @@index([status, createdAt])
   @@map("connect_featured_request")
+}
+
+model ConnectStudyCircle {
+  id        Int                        @id @default(autoincrement())
+  name      String
+  subject   String
+  district  String                     @default("Colombo")
+  creatorId Int
+  creator   ConnectUser                @relation("ConnectStudyCircleCreator", fields: [creatorId], references: [id], onDelete: Cascade)
+  createdAt DateTime                   @default(now())
+
+  members   ConnectStudyCircleMember[]
+
+  @@index([subject, district])
+  @@index([creatorId])
+  @@map("connect_study_circle")
+}
+
+model ConnectStudyCircleMember {
+  id        Int                @id @default(autoincrement())
+  circleId  Int
+  circle    ConnectStudyCircle @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  userId    Int
+  user      ConnectUser        @relation("ConnectStudyCircleMembers", fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime           @default(now())
+
+  @@unique([circleId, userId])
+  @@index([userId])
+  @@map("connect_study_circle_member")
 }

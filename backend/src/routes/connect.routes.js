@@ -37,6 +37,9 @@ import {
   getMyFeaturedRequests,
   listSuperAdminFeaturedRequests,
   reviewSuperAdminFeaturedRequest,
+  listStudyCircles,
+  createStudyCircle,
+  toggleJoinStudyCircle,
 } from '../controllers/connect.controller.js';
 
 const router = Router();
@@ -64,6 +67,11 @@ router.post('/posts/:id/like', connectAuthRequired, togglePostLike);
 router.get('/posts/:id/comments', connectAuthOptional, listPostComments);
 router.post('/posts/:id/comments', connectAuthRequired, createPostComment);
 router.delete('/comments/:commentId', connectAuthRequired, deletePostComment);
+
+// Study Circles
+router.get('/circles', connectAuthOptional, listStudyCircles);
+router.post('/circles', connectAuthRequired, createStudyCircle);
+router.post('/circles/:id/toggle-join', connectAuthRequired, toggleJoinStudyCircle);
 
 // Bookings
 router.get('/bookings', connectAuthRequired, listBookings);

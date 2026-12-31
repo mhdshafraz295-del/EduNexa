@@ -1,18 +1,41 @@
 import React, { useState, useRef } from 'react';
-import { getInitials } from './connectConstants';
+import { CONNECT_DISTRICTS, getInitials } from './connectConstants';
 import { connectRequest } from './connectApi';
 import {
-  Heart,
+  ArrowUp,
   Trash2,
   Clock,
   FileText,
   ImagePlus,
+  Link2,
+  ExternalLink,
   MessageCircle,
   Send,
   X,
+  Users,
+  Plus,
 } from 'lucide-react';
 
-const SUBJECT_PILLS = ['All', 'Maths', 'Science', 'ICT', 'English', 'Commerce', 'Arts'];
+const HASHTAG_FILTERS = [
+  'All',
+  '#Maths',
+  '#PhysicsAL',
+  '#Chemistry',
+  '#ICT',
+  '#English',
+  '#Commerce',
+  '#Arts',
+];
+
+const COMPOSER_SUBJECTS = [
+  'Maths',
+  'PhysicsAL',
+  'Chemistry',
+  'ICT',
+  'English',
+  'Commerce',
+  'Arts',
+];
 
 function formatRelativeTime(iso) {
   if (!iso) return '';
@@ -45,8 +68,7 @@ function compressImageToDataUrl(file, maxDimension = 900, quality = 0.78) {
         const canvas = document.createElement('canvas');
         canvas.width = width;
         canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, width, height);
+        canvas.getContext('2d').drawImage(img, 0, 0, width, height);
         resolve(canvas.toDataURL('image/jpeg', quality));
       };
       img.src = reader.result;
@@ -63,18 +85,31 @@ export default function ConnectHomeTab({
   onChangeFeedSubject,
   posts,
   loading,
+  circles,
+  loadingCircles,
   onCreatePost,
   onDeletePost,
   onToggleLike,
   onToggleFollow,
+  onCreateCircle,
+  onToggleJoinCircle,
   onPostCommentsCountChange,
   onOpenAuth,
 }) {
   const imageInputRef = useRef(null);
   const [content, setContent] = useState('');
-  const [subjectTag, setSubjectTag] = useState('');
+  const [subjectTag, setSubjectTag] = useState('Maths');
   const [imageUrl, setImageUrl] = useState('');
+  const [showLinkInput, setShowLinkInput] = useState(false);
+  const [linkUrl, setLinkUrl] = useState('');
   const [posting, setPosting] = useState(false);
+
+  // Study Circle creation modal (Approved Teachers)
+  const [circleModalOpen, setCircleModalOpen] = useState(false);
+  const [circleName, setCircleName] = useState('');
+  const [circleSubject, setCircleSubject] = useState('Maths');
+  const [circleDistrict, setCircleDistrict] = useState(currentUser?.district || 'Colombo');
+  const [creatingCircle, setCreatingCircle] = useState(false);
 
   // Inline comment drawer state per post
   const [openCommentsPostId, setOpenCommentsPostId] = useState(null);
@@ -104,12 +139,30 @@ export default function ConnectHomeTab({
     if (!content.trim() || posting) return;
     try {
       setPosting(true);
-      await onCreatePost?.(content.trim(), subjectTag.trim(), imageUrl || '');
+      await onCreatePost?.(content.trim(), subjectTag.trim(), imageUrl || '', linkUrl.trim());
       setContent('');
-      setSubjectTag('');
       setImageUrl('');
+      setLinkUrl('');
+      setShowLinkInput(false);
     } finally {
       setPosting(false);
+    }
+  };
+
+  const handleSubmitCircle = async (e) => {
+    e.preventDefault();
+    if (!circleName.trim() || creatingCircle) return;
+    try {
+      setCreatingCircle(true);
+      await onCreateCircle?.({
+        name: circleName.trim(),
+        subject: circleSubject,
+        district: circleDistrict,
+      });
+      setCircleName('');
+      setCircleModalOpen(false);
+    } finally {
+      setCreatingCircle(false);
     }
   };
 
@@ -180,50 +233,48 @@ export default function ConnectHomeTab({
   };
 
   return (
-    <div className="space-y-3.5">
-      {/* Clean All Posts | Following Underline Tabs */}
-      <div className="flex items-center border-b border-slate-200">
-        {[
-          { id: 'all', label: 'All Posts' },
-          { id: 'following', label: 'Following' },
-        ].map((tab) => {
-          const active = feedFilter === tab.id;
-          return (
+    <div className="space-y-4">
+      {/* Learning Community Title + All Posts | Following Underline Switcher */}
+      <div className="space-y-2.5">
+        <div className="flex items-center justify-between px-0.5">
+          <div className="flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#F5B700]" />
+            <h2 className="text-sm font-bold tracking-tight text-[#0F172A]">Learning Community</h2>
+          </div>
+          {isApprovedTeacher && (
             <button
-              key={tab.id}
               type="button"
-              onClick={() => onChangeFeedFilter?.(tab.id)}
-              className={`flex-1 pb-2.5 text-xs font-semibold border-b-2 transition-colors ${
-                active
-                  ? 'border-[#0F172A] text-[#0F172A]'
-                  : 'border-transparent text-[#64748B] hover:text-[#0F172A]'
-              }`}
+              onClick={() => setCircleModalOpen(true)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-[#0F172A]"
             >
-              {tab.label}
+              <Plus className="w-3 h-3" />
+              <span>New Circle</span>
             </button>
-          );
-        })}
-      </div>
+          )}
+        </div>
 
-      {/* Minimal Monochrome Subject Filter Pills */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
-        {SUBJECT_PILLS.map((subj) => {
-          const active = (feedSubject || 'All') === subj;
-          return (
-            <button
-              key={subj}
-              type="button"
-              onClick={() => onChangeFeedSubject?.(subj)}
-              className={`px-3 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap border transition-colors ${
-                active
-                  ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                  : 'bg-white text-[#64748B] border-slate-200 hover:border-slate-300 hover:text-[#0F172A]'
-              }`}
-            >
-              {subj}
-            </button>
-          );
-        })}
+        <div className="flex items-center border-b border-slate-200">
+          {[
+            { id: 'all', label: 'All Posts' },
+            { id: 'following', label: 'Following' },
+          ].map((tab) => {
+            const active = feedFilter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => onChangeFeedFilter?.(tab.id)}
+                className={`flex-1 pb-2 text-xs font-semibold border-b-2 transition-colors ${
+                  active
+                    ? 'border-[#0F172A] text-[#0F172A]'
+                    : 'border-transparent text-[#64748B] hover:text-[#0F172A]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Pending Teacher Review Banner */}
@@ -231,19 +282,19 @@ export default function ConnectHomeTab({
         <div className="rounded-2xl bg-white border border-slate-200 p-3.5 flex items-center gap-2.5">
           <Clock className="w-4 h-4 text-[#64748B] shrink-0" />
           <p className="text-xs font-medium text-[#0F172A]">
-            Your teacher application is under review. You can publish posts once approved.
+            Your teacher application is under review. You can publish posts &amp; study circles once approved.
           </p>
         </div>
       )}
 
-      {/* Approved Teacher Compact Create Post Composer (with optional image attachment) */}
+      {/* Approved Teacher Post Composer (Text + Image + Optional Link + #Subject Tag) */}
       {isApprovedTeacher && (
         <form onSubmit={handleSubmitPost} className="rounded-2xl bg-white border border-slate-200 p-4 space-y-2.5">
           <textarea
             rows={2}
             value={content}
             onChange={(e) => setContent(e.target.value)}
-            placeholder="Share a class update, study note, or past paper tip..."
+            placeholder="Share a study tip, past paper question, or class update..."
             className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:bg-white focus:border-[#0F172A] resize-none"
           />
 
@@ -265,6 +316,16 @@ export default function ConnectHomeTab({
             </div>
           )}
 
+          {showLinkInput && (
+            <input
+              type="url"
+              value={linkUrl}
+              onChange={(e) => setLinkUrl(e.target.value)}
+              placeholder="https://... (YouTube, Google Drive, or resource link)"
+              className="w-full px-3 py-1.5 rounded-lg bg-[#F8FAFC] border border-slate-200 text-[11px] font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F172A]"
+            />
+          )}
+
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 flex-1 min-w-0">
               <button
@@ -283,13 +344,31 @@ export default function ConnectHomeTab({
                 onChange={handleSelectImage}
                 className="hidden"
               />
-              <input
-                type="text"
+              <button
+                type="button"
+                onClick={() => setShowLinkInput((v) => !v)}
+                className={`p-1.5 rounded-lg border shrink-0 transition-colors ${
+                  showLinkInput || linkUrl
+                    ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                    : 'bg-[#F8FAFC] text-[#0F172A] border-slate-200 hover:bg-slate-100'
+                }`}
+                title="Attach resource link"
+                aria-label="Attach link"
+              >
+                <Link2 className="w-4 h-4" />
+              </button>
+              <select
                 value={subjectTag}
                 onChange={(e) => setSubjectTag(e.target.value)}
-                placeholder="Subject (e.g. Maths, ICT)"
-                className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-[#F8FAFC] border border-slate-200 text-[11px] font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F172A]"
-              />
+                aria-label="Select subject tag"
+                className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#F8FAFC] border border-slate-200 text-[11px] font-semibold text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F172A]"
+              >
+                {COMPOSER_SUBJECTS.map((s) => (
+                  <option key={s} value={s}>
+                    #{s}
+                  </option>
+                ))}
+              </select>
             </div>
             <button
               type="submit"
@@ -302,7 +381,103 @@ export default function ConnectHomeTab({
         </form>
       )}
 
-      {/* Posts Feed */}
+      {/* Horizontal "Join Study Circles" Strip (Real DB Data Only) */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between px-0.5">
+          <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+            Join Study Circles
+          </h3>
+          <span className="text-[11px] font-medium text-[#64748B]">
+            {circles.length} {circles.length === 1 ? 'circle' : 'circles'}
+          </span>
+        </div>
+
+        {loadingCircles ? (
+          <div className="py-4 flex justify-center">
+            <div className="w-5 h-5 border-2 border-[#0F172A] border-t-transparent rounded-full animate-spin" />
+          </div>
+        ) : circles.length === 0 ? (
+          <div className="rounded-2xl bg-white border border-slate-200 px-4 py-4 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-full bg-[#F8FAFC] border border-slate-200 flex items-center justify-center text-[#64748B] shrink-0">
+                <Users className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-[#0F172A]">No study circles yet</p>
+                <p className="text-[11px] text-[#64748B] truncate">
+                  Approved teachers can create subject study circles here.
+                </p>
+              </div>
+            </div>
+            {isApprovedTeacher && (
+              <button
+                type="button"
+                onClick={() => setCircleModalOpen(true)}
+                className="px-3 py-1.5 rounded-lg bg-[#0F172A] text-white text-[11px] font-semibold shrink-0"
+              >
+                Create
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="flex items-stretch gap-2.5 overflow-x-auto pb-1 no-scrollbar">
+            {circles.map((circle) => (
+              <div
+                key={circle.id}
+                className="w-48 shrink-0 rounded-2xl bg-white border border-slate-200 p-3.5 flex flex-col justify-between gap-2.5"
+              >
+                <div className="space-y-1">
+                  <span className="inline-block px-2 py-0.5 rounded-md bg-[#F8FAFC] border border-slate-200 text-[10px] font-semibold text-[#0F172A]">
+                    #{circle.subject}
+                  </span>
+                  <h4 className="text-xs font-bold text-[#0F172A] leading-snug line-clamp-2">
+                    {circle.name}
+                  </h4>
+                  <p className="text-[11px] text-[#64748B]">
+                    {circle.district} • {circle.membersCount} {circle.membersCount === 1 ? 'member' : 'members'}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => onToggleJoinCircle?.(circle.id)}
+                  className={`w-full py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                    circle.isJoined
+                      ? 'bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200/70'
+                      : 'bg-[#0F172A] hover:bg-slate-800 text-white'
+                  }`}
+                >
+                  {circle.isJoined ? 'Joined' : 'Join'}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Hashtag Filter Strip */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+        {HASHTAG_FILTERS.map((tag) => {
+          const normalizedCurrent = feedSubject || 'All';
+          const active = normalizedCurrent === tag || `#${normalizedCurrent}` === tag;
+          return (
+            <button
+              key={tag}
+              type="button"
+              onClick={() => onChangeFeedSubject?.(tag)}
+              className={`px-3 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap border transition-colors ${
+                active
+                  ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                  : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
+              }`}
+            >
+              {tag}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Q&A Post Feed */}
       {loading ? (
         <div className="py-10 flex justify-center">
           <div className="w-6 h-6 border-2 border-[#0F172A] border-t-transparent rounded-full animate-spin" />
@@ -316,13 +491,13 @@ export default function ConnectHomeTab({
             {feedFilter === 'following'
               ? 'No posts from followed teachers yet'
               : feedSubject && feedSubject !== 'All'
-              ? `No ${feedSubject} posts yet`
-              : 'No posts yet'}
+              ? `No posts in ${feedSubject} yet`
+              : 'No community posts yet'}
           </p>
           <p className="text-xs text-[#64748B] max-w-xs mx-auto">
             {feedFilter === 'following'
-              ? 'Follow approved teachers from Search to see their class updates here.'
-              : 'Updates and notes from approved teachers will appear here.'}
+              ? 'Follow approved teachers from Search to see their updates here.'
+              : 'Study tips, past paper Q&A, and updates from approved teachers will appear here.'}
           </p>
           {!currentUser && (
             <button
@@ -339,6 +514,7 @@ export default function ConnectHomeTab({
           {posts.map((post) => {
             const isCommentsOpen = openCommentsPostId === post.id;
             const postComments = commentsByPost[post.id] || [];
+            const cleanTag = (post.subjectTag || '').replace(/^#+/, '');
 
             return (
               <article key={post.id} className="rounded-2xl bg-white border border-slate-200 p-4 space-y-3">
@@ -357,43 +533,52 @@ export default function ConnectHomeTab({
                       </div>
                     )}
                     <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         <h3 className="text-xs font-bold text-[#0F172A] truncate">
                           {post.author?.name}
                         </h3>
-                        <span className="text-[10px] text-[#64748B]">• {formatRelativeTime(post.createdAt)}</span>
+                        <span className="px-1.5 py-0.2 rounded bg-[#F8FAFC] border border-slate-200 text-[9px] font-semibold uppercase text-[#64748B]">
+                          Teacher
+                        </span>
                       </div>
                       <p className="text-[11px] text-[#64748B] truncate">
-                        {post.subjectTag || post.author?.subjects || 'Teacher'} • {post.author?.district}
+                        {post.author?.district} • {formatRelativeTime(post.createdAt)}
                       </p>
                     </div>
                   </div>
 
-                  {post.isOwnPost ? (
-                    <button
-                      type="button"
-                      onClick={() => onDeletePost?.(post.id)}
-                      className="p-1.5 rounded-lg text-[#64748B] hover:text-[#0F172A] hover:bg-slate-100"
-                      aria-label="Delete post"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => onToggleFollow?.(post.author?.id)}
-                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors shrink-0 ${
-                        post.isFollowingAuthor
-                          ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                          : 'bg-white text-[#0F172A] border-slate-300 hover:bg-slate-50'
-                      }`}
-                    >
-                      {post.isFollowingAuthor ? 'Following' : '+ Follow'}
-                    </button>
-                  )}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {cleanTag && (
+                      <span className="px-2 py-0.5 rounded-full bg-[#F8FAFC] border border-slate-200 text-[10px] font-semibold text-[#0F172A]">
+                        #{cleanTag}
+                      </span>
+                    )}
+                    {post.isOwnPost ? (
+                      <button
+                        type="button"
+                        onClick={() => onDeletePost?.(post.id)}
+                        className="p-1.5 rounded-lg text-[#64748B] hover:text-[#0F172A] hover:bg-slate-100"
+                        aria-label="Delete post"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onToggleFollow?.(post.author?.id)}
+                        className={`px-2.5 py-1 rounded-full text-[10px] font-semibold border transition-colors ${
+                          post.isFollowingAuthor
+                            ? 'bg-slate-100 text-slate-700 border-slate-200'
+                            : 'bg-white text-[#0F172A] border-slate-300 hover:bg-slate-50'
+                        }`}
+                      >
+                        {post.isFollowingAuthor ? 'Following' : '+ Follow'}
+                      </button>
+                    )}
+                  </div>
                 </div>
 
-                {/* Post Content & Optional Image */}
+                {/* Post Content, Optional Image & Optional Link */}
                 <p className="text-xs text-[#0F172A] leading-relaxed whitespace-pre-wrap">
                   {post.content}
                 </p>
@@ -407,16 +592,33 @@ export default function ConnectHomeTab({
                   />
                 )}
 
-                {/* Action Row: Like + Comment */}
+                {post.linkUrl && (
+                  <a
+                    href={post.linkUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 hover:border-slate-300 text-xs font-semibold text-[#0F172A] transition-colors"
+                  >
+                    <span className="inline-flex items-center gap-1.5 min-w-0">
+                      <Link2 className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
+                      <span className="truncate">{post.linkUrl}</span>
+                    </span>
+                    <ExternalLink className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
+                  </a>
+                )}
+
+                {/* Bottom Action Row: Upvote (ArrowUp) + Comments (MessageCircle) */}
                 <div className="pt-2 border-t border-slate-100 flex items-center gap-5">
                   <button
                     type="button"
                     onClick={() => onToggleLike?.(post.id)}
-                    className={`inline-flex items-center gap-1.5 text-xs font-semibold transition-colors ${
-                      post.isLiked ? 'text-[#0F172A]' : 'text-[#64748B] hover:text-[#0F172A]'
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors ${
+                      post.isLiked
+                        ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                        : 'bg-white text-[#64748B] border-slate-200 hover:text-[#0F172A]'
                     }`}
                   >
-                    <Heart className={`w-3.5 h-3.5 ${post.isLiked ? 'fill-[#0F172A]' : ''}`} />
+                    <ArrowUp className="w-3.5 h-3.5" />
                     <span>{post.likesCount || 0}</span>
                   </button>
 
@@ -439,7 +641,7 @@ export default function ConnectHomeTab({
                       <p className="text-[11px] text-[#64748B] text-center py-2">Loading replies...</p>
                     ) : postComments.length === 0 ? (
                       <p className="text-[11px] text-[#64748B] text-center py-1">
-                        No replies yet. Be the first to comment.
+                        No replies yet. Start the discussion.
                       </p>
                     ) : (
                       <div className="space-y-2">
@@ -492,7 +694,6 @@ export default function ConnectHomeTab({
                       </div>
                     )}
 
-                    {/* Reply Composer */}
                     <form
                       onSubmit={(e) => handleSubmitReply(e, post.id)}
                       className="flex items-center gap-1.5"
@@ -521,6 +722,76 @@ export default function ConnectHomeTab({
               </article>
             );
           })}
+        </div>
+      )}
+
+      {/* Lightweight Monochrome Create Study Circle Modal (Approved Teachers Only) */}
+      {circleModalOpen && (
+        <div
+          onClick={() => setCircleModalOpen(false)}
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl bg-white border border-slate-200 overflow-hidden shadow-xl"
+          >
+            <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+              <h3 className="text-sm font-bold text-[#0F172A]">Create Study Circle</h3>
+              <button
+                type="button"
+                onClick={() => setCircleModalOpen(false)}
+                className="p-1 rounded-lg text-[#64748B] hover:text-[#0F172A]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSubmitCircle} className="p-4 space-y-3">
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold text-[#0F172A]">Circle Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={circleName}
+                  onChange={(e) => setCircleName(e.target.value)}
+                  placeholder="e.g. 2026 A/L Physics Past Paper Circle"
+                  className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F172A]"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-[#0F172A]">Subject</label>
+                  <select
+                    value={circleSubject}
+                    onChange={(e) => setCircleSubject(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
+                  >
+                    {COMPOSER_SUBJECTS.map((s) => (
+                      <option key={s} value={s}>#{s}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-[#0F172A]">District</label>
+                  <select
+                    value={circleDistrict}
+                    onChange={(e) => setCircleDistrict(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
+                  >
+                    {CONNECT_DISTRICTS.map((d) => (
+                      <option key={d} value={d}>{d}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <button
+                type="submit"
+                disabled={!circleName.trim() || creatingCircle}
+                className="w-full py-2.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold disabled:opacity-40"
+              >
+                {creatingCircle ? 'Creating...' : 'Create Study Circle'}
+              </button>
+            </form>
+          </div>
         </div>
       )}
     </div>

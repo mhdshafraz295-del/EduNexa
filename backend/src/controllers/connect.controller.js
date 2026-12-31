@@ -498,7 +498,8 @@ export const toggleFollowTeacher = async (req, res) => {
 export const listPosts = async (req, res) => {
   try {
     const filter = String(req.query.filter || 'all').toLowerCase();
-    const subjectFilter = String(req.query.subject || '').trim();
+    const rawSubject = String(req.query.subject || '').trim();
+    const subjectFilter = rawSubject.replace(/^#+/, '').trim();
     const authorIdParam = req.query.authorId ? parseInt(req.query.authorId, 10) : null;
 
     let followingSet = new Set();
@@ -567,6 +568,7 @@ export const listPosts = async (req, res) => {
       id: p.id,
       content: p.content,
       imageUrl: p.imageUrl || '',
+      linkUrl: p.linkUrl || '',
       subjectTag: p.subjectTag || '',
       createdAt: p.createdAt,
       likesCount: p._count.likes,
@@ -594,8 +596,10 @@ export const createPost = async (req, res) => {
     }
 
     const content = String(req.body?.content || '').trim();
-    const subjectTag = String(req.body?.subjectTag || user.subjects || '').trim().slice(0, 80);
+    const subjectTag = String(req.body?.subjectTag || user.subjects || '').trim().replace(/^#+/, '').slice(0, 80);
     const imageUrl = req.body?.imageUrl ? String(req.body.imageUrl).trim() : '';
+    const rawLink = req.body?.linkUrl ? String(req.body.linkUrl).trim().slice(0, 500) : '';
+    const linkUrl = rawLink && /^https?:\/\//i.test(rawLink) ? rawLink : rawLink ? `https://${rawLink}` : '';
 
     if (!content) {
       return res.status(400).json({ success: false, message: 'Post content is required.' });
@@ -606,6 +610,7 @@ export const createPost = async (req, res) => {
         authorId: user.id,
         content: content.slice(0, 2000),
         imageUrl: imageUrl || null,
+        linkUrl: linkUrl || null,
         subjectTag: subjectTag || null,
       },
       include: {
@@ -630,6 +635,7 @@ export const createPost = async (req, res) => {
         id: post.id,
         content: post.content,
         imageUrl: post.imageUrl || '',
+        linkUrl: post.linkUrl || '',
         subjectTag: post.subjectTag || '',
         createdAt: post.createdAt,
         likesCount: 0,
@@ -1367,6 +1373,152 @@ export const reviewSuperAdminFeaturedRequest = async (req, res) => {
           ? `${existing.teacher?.name || 'Teacher'} approved & featured for ${existing.planDays} days.`
           : 'Boost request rejected.',
       data: result,
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// =========================================================================
+// 9. STUDY CIRCLES (/api/connect/circles)
+// =========================================================================
+
+export const listStudyCircles = async (req, res) => {
+  try {
+    const circles = await prisma.connectStudyCircle.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 30,
+      include: {
+        creator: { select: { id: true, name: true, avatarUrl: true, district: true } },
+        _count: { select: { members: true } },
+      },
+    });
+
+    let joinedIds = new Set();
+    if (req.connectUser && circles.length > 0) {
+      const memberships = await prisma.connectStudyCircleMember.findMany({
+        where: {
+          userId: req.connectUser.id,
+          circleId: { in: circles.map((c) => c.id) },
+        },
+        select: { circleId: true },
+      });
+      joinedIds = new Set(memberships.map((m) => m.circleId));
+    }
+
+    return res.json({
+      success: true,
+      data: circles.map((c) => ({
+        id: c.id,
+        name: c.name,
+        subject: c.subject,
+        district: c.district,
+        createdAt: c.createdAt,
+        creator: c.creator,
+        membersCount: c._count.members,
+        isJoined: joinedIds.has(c.id),
+      })),
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const createStudyCircle = async (req, res) => {
+  try {
+    const user = req.connectUser;
+    if (user.role !== 'TEACHER' || user.status !== 'APPROVED') {
+      return res.status(403).json({
+        success: false,
+        message: 'Only approved teachers can create a Study Circle.',
+      });
+    }
+
+    const name = String(req.body?.name || '').trim().slice(0, 80);
+    const subject = String(req.body?.subject || '').trim().replace(/^#+/, '').slice(0, 50);
+    const district = String(req.body?.district || user.district || 'Colombo').trim().slice(0, 50);
+
+    if (!name || !subject) {
+      return res.status(400).json({
+        success: false,
+        message: 'Study Circle name and subject are required.',
+      });
+    }
+
+    const created = await prisma.$transaction(async (tx) => {
+      const circle = await tx.connectStudyCircle.create({
+        data: {
+          name,
+          subject,
+          district,
+          creatorId: user.id,
+        },
+        include: {
+          creator: { select: { id: true, name: true, avatarUrl: true, district: true } },
+        },
+      });
+
+      await tx.connectStudyCircleMember.create({
+        data: {
+          circleId: circle.id,
+          userId: user.id,
+        },
+      });
+
+      return circle;
+    });
+
+    return res.status(201).json({
+      success: true,
+      data: {
+        id: created.id,
+        name: created.name,
+        subject: created.subject,
+        district: created.district,
+        createdAt: created.createdAt,
+        creator: created.creator,
+        membersCount: 1,
+        isJoined: true,
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const toggleJoinStudyCircle = async (req, res) => {
+  try {
+    const circleId = parseInt(req.params.id, 10);
+    const userId = req.connectUser.id;
+    if (isNaN(circleId)) {
+      return res.status(400).json({ success: false, message: 'Invalid study circle ID.' });
+    }
+
+    const circle = await prisma.connectStudyCircle.findUnique({
+      where: { id: circleId },
+      select: { id: true },
+    });
+    if (!circle) {
+      return res.status(404).json({ success: false, message: 'Study circle not found.' });
+    }
+
+    const existing = await prisma.connectStudyCircleMember.findUnique({
+      where: { circleId_userId: { circleId, userId } },
+    });
+
+    let isJoined = false;
+    if (existing) {
+      await prisma.connectStudyCircleMember.delete({ where: { id: existing.id } });
+      isJoined = false;
+    } else {
+      await prisma.connectStudyCircleMember.create({ data: { circleId, userId } });
+      isJoined = true;
+    }
+
+    const membersCount = await prisma.connectStudyCircleMember.count({ where: { circleId } });
+    return res.json({
+      success: true,
+      data: { circleId, isJoined, membersCount },
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });

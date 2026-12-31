@@ -61,6 +61,9 @@ export default function ConnectApp() {
   const [posts, setPosts] = useState([]);
   const [loadingPosts, setLoadingPosts] = useState(false);
 
+  const [circles, setCircles] = useState([]);
+  const [loadingCircles, setLoadingCircles] = useState(false);
+
   const [teachers, setTeachers] = useState([]);
   const [loadingTeachers, setLoadingTeachers] = useState(false);
 
@@ -190,6 +193,19 @@ export default function ConnectApp() {
     }
   }, [feedFilter, feedSubject, currentUser?.id]);
 
+  // Fetch Study Circles (Home)
+  const fetchCircles = useCallback(async () => {
+    try {
+      setLoadingCircles(true);
+      const res = await connectRequest('/circles');
+      if (res.success) setCircles(res.data || []);
+    } catch {
+      setCircles([]);
+    } finally {
+      setLoadingCircles(false);
+    }
+  }, [currentUser?.id]);
+
   // Fetch Approved Teachers (Search)
   const fetchTeachers = useCallback(async () => {
     try {
@@ -243,8 +259,11 @@ export default function ConnectApp() {
   }, [currentUser]);
 
   useEffect(() => {
-    if (activeTab === 'home') fetchPosts();
-  }, [activeTab, fetchPosts]);
+    if (activeTab === 'home') {
+      fetchPosts();
+      fetchCircles();
+    }
+  }, [activeTab, fetchPosts, fetchCircles]);
 
   useEffect(() => {
     if (activeTab === 'search') fetchTeachers();
@@ -289,16 +308,45 @@ export default function ConnectApp() {
     fn();
   };
 
-  const handleCreatePost = async (content, subjectTag, imageUrl = '') => {
+  const handleCreatePost = async (content, subjectTag, imageUrl = '', linkUrl = '') => {
     const res = await connectRequest('/posts', {
       method: 'POST',
-      body: JSON.stringify({ content, subjectTag, imageUrl: imageUrl || null }),
+      body: JSON.stringify({
+        content,
+        subjectTag,
+        imageUrl: imageUrl || null,
+        linkUrl: linkUrl || null,
+      }),
     });
     if (res.success && res.data) {
       setPosts((prev) => [res.data, ...prev]);
       fetchMe();
     }
   };
+
+  const handleCreateCircle = async ({ name, subject, district }) => {
+    const res = await connectRequest('/circles', {
+      method: 'POST',
+      body: JSON.stringify({ name, subject, district }),
+    });
+    if (res.success && res.data) {
+      setCircles((prev) => [res.data, ...prev]);
+    }
+  };
+
+  const handleToggleJoinCircle = (circleId) =>
+    requireAuthOr(async () => {
+      const res = await connectRequest(`/circles/${circleId}/toggle-join`, { method: 'POST' });
+      if (res.success && res.data) {
+        setCircles((prev) =>
+          prev.map((c) =>
+            c.id === circleId
+              ? { ...c, isJoined: res.data.isJoined, membersCount: res.data.membersCount }
+              : c
+          )
+        );
+      }
+    });
 
   const handlePostCommentsCountChange = (postId, commentsCount) => {
     setPosts((prev) =>
@@ -517,10 +565,14 @@ export default function ConnectApp() {
               onChangeFeedSubject={setFeedSubject}
               posts={posts}
               loading={loadingPosts}
+              circles={circles}
+              loadingCircles={loadingCircles}
               onCreatePost={handleCreatePost}
               onDeletePost={handleDeletePost}
               onToggleLike={handleToggleLike}
               onToggleFollow={handleToggleFollow}
+              onCreateCircle={handleCreateCircle}
+              onToggleJoinCircle={handleToggleJoinCircle}
               onPostCommentsCountChange={handlePostCommentsCountChange}
               onOpenAuth={setAuthModalMode}
             />
