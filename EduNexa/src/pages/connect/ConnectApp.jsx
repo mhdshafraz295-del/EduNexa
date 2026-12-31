@@ -3,22 +3,44 @@ import { useSearchParams } from 'react-router-dom';
 import ConnectSplashScreen from '../../components/connect/ConnectSplashScreen';
 import ConnectOnboarding from '../../components/connect/ConnectOnboarding';
 import ConnectBottomNav from '../../components/connect/ConnectBottomNav';
-import {
-  MapPin,
-  Download,
-  RotateCcw,
-  Sparkles,
-  Home,
-  Search,
-  MessageSquare,
-  CalendarCheck,
-  User,
-  X,
-  RefreshCw,
-} from 'lucide-react';
+import ConnectHomeTab from '../../components/connect/ConnectHomeTab';
+import ConnectSearchTab from '../../components/connect/ConnectSearchTab';
+import ConnectChatTab from '../../components/connect/ConnectChatTab';
+import ConnectBookingsTab from '../../components/connect/ConnectBookingsTab';
+import ConnectProfileTab from '../../components/connect/ConnectProfileTab';
+import { INITIAL_CHAT_THREADS } from '../../components/connect/connectMockData';
+import { Download, RotateCcw } from 'lucide-react';
 
+// Strictly namespaced connect_* storage keys (zero collision with SaaS app)
 const SPLASH_SESSION_KEY = 'connect_splash_shown';
 const ONBOARDED_STORAGE_KEY = 'connect_onboarded';
+const RESERVED_SEATS_KEY = 'connect_reserved_seats';
+const BOOKED_DEMOS_KEY = 'connect_booked_demos';
+const SAVED_SHEETS_KEY = 'connect_saved_sheets';
+const QUIZ_STREAK_KEY = 'connect_quiz_streak';
+const QUIZ_DATE_KEY = 'connect_quiz_date';
+const CHAT_THREADS_KEY = 'connect_chat_threads';
+
+function readJsonStorage(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJsonStorage(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // ignore quota / private mode errors
+  }
+}
+
+function getTodayKey() {
+  return new Date().toISOString().slice(0, 10);
+}
 
 /**
  * Isolated root shell for EduNexa Connect (/connect).
@@ -49,6 +71,26 @@ export default function ConnectApp() {
       return false;
     }
   });
+
+  // Lifted cross-tab client state (persisted strictly under connect_* keys)
+  const [reservedSeats, setReservedSeats] = useState(() => readJsonStorage(RESERVED_SEATS_KEY, []));
+  const [bookedDemos, setBookedDemos] = useState(() => readJsonStorage(BOOKED_DEMOS_KEY, []));
+  const [savedSheets, setSavedSheets] = useState(() => readJsonStorage(SAVED_SHEETS_KEY, ['cs1']));
+  const [quizStreak, setQuizStreak] = useState(() => {
+    const val = Number(readJsonStorage(QUIZ_STREAK_KEY, 5));
+    return Number.isFinite(val) && val >= 0 ? val : 5;
+  });
+  const [quizCompletedToday, setQuizCompletedToday] = useState(() => {
+    try {
+      return localStorage.getItem(QUIZ_DATE_KEY) === getTodayKey();
+    } catch {
+      return false;
+    }
+  });
+  const [chatThreads, setChatThreads] = useState(() =>
+    readJsonStorage(CHAT_THREADS_KEY, INITIAL_CHAT_THREADS)
+  );
+  const [activeChatTutorId, setActiveChatTutorId] = useState(null);
 
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [isInstalled, setIsInstalled] = useState(false);
@@ -118,7 +160,7 @@ export default function ConnectApp() {
     };
   }, []);
 
-  // Isolated PWA install prompt handler (never touches SaaS PwaContext)
+  // Isolated PWA install prompt handler
   useEffect(() => {
     const standalone =
       window.matchMedia?.('(display-mode: standalone)')?.matches ||
@@ -146,7 +188,7 @@ export default function ConnectApp() {
     try {
       sessionStorage.setItem(SPLASH_SESSION_KEY, '1');
     } catch {
-      // ignore private browsing storage errors
+      // ignore
     }
     setShowSplash(false);
   }, []);
@@ -179,13 +221,91 @@ export default function ConnectApp() {
     setShowOnboarding(true);
   };
 
-  const handleClearDistrict = () => {
-    setSelectedDistrict('');
-    if (searchParams.has('district')) {
-      const next = new URLSearchParams(searchParams);
-      next.delete('district');
-      setSearchParams(next, { replace: true });
+  const handleChangeDistrict = (district) => {
+    setSelectedDistrict(district);
+    const next = new URLSearchParams(searchParams);
+    if (district) next.set('district', district);
+    else next.delete('district');
+    setSearchParams(next, { replace: true });
+  };
+
+  const handleToggleReserveSeat = (batchId) => {
+    setReservedSeats((prev) => {
+      const next = prev.includes(batchId) ? prev.filter((id) => id !== batchId) : [...prev, batchId];
+      writeJsonStorage(RESERVED_SEATS_KEY, next);
+      return next;
+    });
+  };
+
+  const handleToggleBookDemo = (tutorId) => {
+    setBookedDemos((prev) => {
+      const next = prev.includes(tutorId) ? prev.filter((id) => id !== tutorId) : [...prev, tutorId];
+      writeJsonStorage(BOOKED_DEMOS_KEY, next);
+      return next;
+    });
+  };
+
+  const handleToggleSaveSheet = (sheetId) => {
+    setSavedSheets((prev) => {
+      const next = prev.includes(sheetId) ? prev.filter((id) => id !== sheetId) : [...prev, sheetId];
+      writeJsonStorage(SAVED_SHEETS_KEY, next);
+      return next;
+    });
+  };
+
+  const handleCompleteDailyQuiz = () => {
+    if (quizCompletedToday) return;
+    const today = getTodayKey();
+    setQuizCompletedToday(true);
+    setQuizStreak((prev) => {
+      const next = prev + 1;
+      writeJsonStorage(QUIZ_STREAK_KEY, next);
+      return next;
+    });
+    try {
+      localStorage.setItem(QUIZ_DATE_KEY, today);
+    } catch {
+      // ignore
     }
+  };
+
+  const handleOpenChatWithTutor = (tutorId) => {
+    setChatThreads((prev) => {
+      const exists = prev.some((th) => th.tutorId === tutorId);
+      const next = exists
+        ? prev.map((th) => (th.tutorId === tutorId ? { ...th, unread: 0 } : th))
+        : [{ tutorId, unread: 0, messages: [] }, ...prev];
+      writeJsonStorage(CHAT_THREADS_KEY, next);
+      return next;
+    });
+    setActiveChatTutorId(tutorId);
+    setActiveTab('chat');
+  };
+
+  const handleSelectThread = (tutorId) => {
+    setChatThreads((prev) => {
+      const next = prev.map((th) => (th.tutorId === tutorId ? { ...th, unread: 0 } : th));
+      writeJsonStorage(CHAT_THREADS_KEY, next);
+      return next;
+    });
+    setActiveChatTutorId(tutorId);
+  };
+
+  const handleSendMessage = (tutorId, text) => {
+    const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const newMsg = { id: `m-${Date.now()}`, from: 'me', text, time };
+    setChatThreads((prev) => {
+      const exists = prev.some((th) => th.tutorId === tutorId);
+      const next = exists
+        ? prev.map((th) =>
+            th.tutorId === tutorId
+              ? { ...th, unread: 0, messages: [...th.messages, newMsg] }
+              : th
+          )
+        : [{ tutorId, unread: 0, messages: [newMsg] }, ...prev];
+      writeJsonStorage(CHAT_THREADS_KEY, next);
+      return next;
+    });
   };
 
   const handleInstallConnect = async () => {
@@ -198,7 +318,6 @@ export default function ConnectApp() {
     }
   };
 
-  // Show Splash first, then First-Time Onboarding before entering the 5-tab App Shell
   if (showSplash) {
     return <ConnectSplashScreen key={splashRunId} onComplete={handleSplashComplete} />;
   }
@@ -209,7 +328,6 @@ export default function ConnectApp() {
 
   return (
     <div className="min-h-screen w-full bg-[#F8FAFC] flex justify-center text-[#0F172A]">
-      {/* Responsive Mobile-First App Container (edge-to-edge on mobile, centered max-w-md on desktop) */}
       <div className="w-full md:max-w-md min-h-screen bg-white md:border-x md:border-slate-200 md:shadow-sm relative flex flex-col">
         {/* Minimal Top App Bar */}
         <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-4 h-14 flex items-center justify-between gap-2">
@@ -253,171 +371,72 @@ export default function ConnectApp() {
           </div>
         </header>
 
-        {/* Scrollable App Body */}
-        <main className="flex-1 overflow-y-auto px-4 py-5 pb-20 space-y-4">
+        {/* Scrollable 5-Tab App Body */}
+        <main className="flex-1 overflow-y-auto px-4 py-4 pb-20 bg-[#F8FAFC]">
           {activeTab === 'home' && (
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-xl bg-[#5B21B6]/10 text-[#5B21B6] flex items-center justify-center">
-                  <Home className="w-5 h-5" />
-                </div>
-                <div>
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#5B21B6]">
-                    Home Feed
-                  </span>
-                  <h2 className="text-base font-black text-[#0F172A]">Welcome to EduNexa Connect</h2>
-                </div>
-              </div>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Step 4 will populate the Home feed with Featured Verified Tutors, 15-Minute Free Demo
-                highlights, Exam Countdown, Daily Quiz Streak card, and Subject Quick-Picks.
-              </p>
-              <button
-                type="button"
-                onClick={() => setActiveTab('search')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0F172A] text-white font-bold text-xs"
-              >
-                <Search className="w-3.5 h-3.5 text-[#F5B700]" />
-                <span>Explore Tutors by District</span>
-              </button>
-            </div>
+            <ConnectHomeTab
+              reservedSeats={reservedSeats}
+              onToggleReserveSeat={handleToggleReserveSeat}
+              savedSheets={savedSheets}
+              onToggleSaveSheet={handleToggleSaveSheet}
+              quizStreak={quizStreak}
+              quizCompletedToday={quizCompletedToday}
+              onCompleteDailyQuiz={handleCompleteDailyQuiz}
+            />
           )}
 
           {activeTab === 'search' && (
-            <div className="space-y-3">
-              {selectedDistrict && (
-                <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-[#F5B700]/15 border border-[#F5B700]/40 text-[#7A5900]">
-                  <div className="inline-flex items-center gap-1.5 text-xs font-extrabold">
-                    <MapPin className="w-3.5 h-3.5 shrink-0" />
-                    <span>Selected District: {selectedDistrict}</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleClearDistrict}
-                    className="p-1 rounded-md hover:bg-[#F5B700]/25 transition-colors"
-                    aria-label="Clear selected district"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              )}
-
-              <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-10 h-10 rounded-xl bg-[#F5B700]/15 text-[#B48200] flex items-center justify-center">
-                    <Search className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#B48200]">
-                      Tutor Discovery
-                    </span>
-                    <h2 className="text-base font-black text-[#0F172A]">
-                      {selectedDistrict ? `Tutors in ${selectedDistrict}` : 'Search Verified Tutors'}
-                    </h2>
-                  </div>
-                </div>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  Step 4 will populate live district, subject, medium (Sinhala / Tamil / English),
-                  class mode (Online / Physical), and rating filters with verified tutor cards.
-                </p>
-              </div>
-            </div>
+            <ConnectSearchTab
+              selectedDistrict={selectedDistrict}
+              onChangeDistrict={handleChangeDistrict}
+              bookedDemos={bookedDemos}
+              onToggleBookDemo={handleToggleBookDemo}
+              onOpenChatWithTutor={handleOpenChatWithTutor}
+            />
           )}
 
           {activeTab === 'chat' && (
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-700 flex items-center justify-center">
-                  <MessageSquare className="w-5 h-5" />
-                </div>
-                <div>
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-700">
-                    Connect Messages
-                  </span>
-                  <h2 className="text-base font-black text-[#0F172A]">Direct Tutor Chat</h2>
-                </div>
-              </div>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Step 4 will populate student-to-tutor inquiries, demo slot confirmations, and quick
-                messages — completely isolated from institute SaaS chat.
-              </p>
-            </div>
+            <ConnectChatTab
+              chatThreads={chatThreads}
+              activeChatTutorId={activeChatTutorId}
+              onSelectThread={handleSelectThread}
+              onCloseThread={() => setActiveChatTutorId(null)}
+              onSendMessage={handleSendMessage}
+            />
           )}
 
           {activeTab === 'bookings' && (
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
-                  <CalendarCheck className="w-5 h-5" />
-                </div>
-                <div>
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">
-                    Sessions &amp; Demos
-                  </span>
-                  <h2 className="text-base font-black text-[#0F172A]">My Bookings</h2>
-                </div>
-              </div>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Step 4 will populate upcoming 15-minute free demos, booked online/physical classes,
-                and session history.
-              </p>
-            </div>
+            <ConnectBookingsTab
+              bookedDemos={bookedDemos}
+              onToggleBookDemo={handleToggleBookDemo}
+              reservedSeats={reservedSeats}
+              onToggleReserveSeat={handleToggleReserveSeat}
+              onGoToSearch={() => setActiveTab('search')}
+              onGoToHome={() => setActiveTab('home')}
+            />
           )}
 
           {activeTab === 'profile' && (
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
-              <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-xl bg-slate-100 text-[#0F172A] flex items-center justify-center">
-                  <User className="w-5 h-5" />
-                </div>
-                <div>
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
-                    Connect Account
-                  </span>
-                  <h2 className="text-base font-black text-[#0F172A]">Student / Tutor Profile</h2>
-                </div>
-              </div>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Step 4 will populate Connect sign-in, student/tutor role switcher, saved districts,
-                and verified tutor badge settings.
-              </p>
-
-              {/* Step 3 Testing Controls */}
-              <div className="pt-3 border-t border-slate-100 space-y-2">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Preview &amp; Testing
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={handleReplayOnboarding}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700 transition-colors"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5 text-[#5B21B6]" />
-                    <span>Replay Onboarding</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleReplaySplash}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700 transition-colors"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5 text-[#D99B00]" />
-                    <span>Replay Splash</span>
-                  </button>
-                </div>
-              </div>
-            </div>
+            <ConnectProfileTab
+              savedSheets={savedSheets}
+              onToggleSaveSheet={handleToggleSaveSheet}
+              quizStreak={quizStreak}
+              bookedDemosCount={bookedDemos.length}
+              reservedSeatsCount={reservedSeats.length}
+              onReplayOnboarding={handleReplayOnboarding}
+              onReplaySplash={handleReplaySplash}
+            />
           )}
-
-          {/* Subtle isolation status footer */}
-          <div className="flex items-center justify-center gap-1.5 pt-2 text-[11px] font-medium text-slate-400">
-            <Sparkles className="w-3 h-3 text-[#D99B00]" />
-            <span>Step 3 Shell Ready • Isolated Connect PWA</span>
-          </div>
         </main>
 
         {/* Fixed 5-Tab Pill Bottom Navigation */}
-        <ConnectBottomNav activeTab={activeTab} onChangeTab={setActiveTab} />
+        <ConnectBottomNav
+          activeTab={activeTab}
+          onChangeTab={(nextTab) => {
+            if (nextTab !== 'chat') setActiveChatTutorId(null);
+            setActiveTab(nextTab);
+          }}
+        />
       </div>
     </div>
   );
