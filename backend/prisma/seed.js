@@ -368,6 +368,7 @@ async function main() {
     { code: 'BULK_MARK_ENTRY', name: 'Bulk Marks Entry Sheet', category: 'Academic', description: 'Fast spreadsheet-style marks entry for entire batches' },
     { code: 'PDF_REPORTS', name: 'PDF Report Cards & Transcripts', category: 'Academic', description: 'Customizable branded academic report cards and student profiles' },
     { code: 'CSV_EXPORT', name: 'CSV & Excel Data Export', category: 'Academic', description: 'One-click full dataset exports for offline reporting' },
+    { code: 'BULK_IMPORT', name: 'Bulk CSV / TXT Import', category: 'Academic', description: 'Bulk import students, MCQ exam questions, and daily quizzes via CSV or TXT files' },
 
     // Learning
     { code: 'STUDY_MATERIALS', name: 'Study Notes & Tutes (Multi-Language)', category: 'Learning', description: 'Digital PDF notes, tutes, and materials in Tamil, English, and Sinhala' },
@@ -385,6 +386,7 @@ async function main() {
     { code: 'ANNOUNCEMENTS', name: 'Notice Board & Announcements', category: 'Communication', description: 'Broadcast urgent circulars to specific classes or entire institute' },
     { code: 'SUPPORT_DESK', name: 'Helpdesk & Support Tickets', category: 'Communication', description: 'In-house ticketing system for student and parent inquiries' },
     { code: 'WHATSAPP', name: 'WhatsApp Business API Integration', category: 'Communication', description: 'Automated WhatsApp alerts for fees, attendance, and exam marks' },
+    { code: 'SMS_NOTIFICATIONS', name: 'SMS Alerts & Notifications', category: 'Communication', description: 'Prepaid SMS alerts for attendance, fee reminders, and exam announcements' },
 
     // Engagement & Administration
     { code: 'STUDENT_MANAGEMENT', name: 'Full Student Lifecycle Management', category: 'Engagement', description: 'Admissions, profiles, parent linkages, and transfer certificates' },
@@ -394,6 +396,8 @@ async function main() {
     { code: 'GALLERY', name: 'Campus Photo Gallery', category: 'Engagement', description: 'Events gallery and campus activity showcase' },
     { code: 'POLLS', name: 'Student & Staff Polls', category: 'Engagement', description: 'Interactive feedback surveys and voting polls' },
     { code: 'MARKETING', name: 'Marketing & Admission Popups', category: 'Engagement', description: 'Promotional popups and new batch registration announcements' },
+    { code: 'COMMUNITY', name: 'Community Workspace (Groups & Stories)', category: 'Engagement', description: 'Tenant-isolated class/subject group chats, voice notes, polls, and 48h stories' },
+    { code: 'DAILY_QUIZ', name: 'Daily Quiz & Streak Challenge', category: 'Engagement', description: 'Daily timed MCQ challenges with anti-cheat lock, streaks, and glowing DP rings' },
 
     // Advanced
     { code: 'ADVANCED_ANALYTICS', name: 'Advanced Performance Analytics', category: 'Advanced', description: 'Deep charts, cohort analysis, and trend projections' },

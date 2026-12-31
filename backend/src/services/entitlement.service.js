@@ -28,6 +28,9 @@ export const FREE_PLAN_FEATURES = {
 export const TRIAL_BONUS_FEATURES = {
   ONLINE_EXAMS: true,
   COMMUNITY: true,
+  DAILY_QUIZ: true,
+  SMS_NOTIFICATIONS: true,
+  BULK_IMPORT: true,
   GALLERY: true,
   ADVANCED_REPORTS: true,
 };
@@ -137,7 +140,10 @@ export const getInstituteEntitlement = async (instituteId) => {
   if (subscription && subscription.status === 'ACTIVE') {
     const featureMap = {
       ...FREE_PLAN_FEATURES,
-      COMMUNITY: true, // Always included on active paid plans
+      COMMUNITY: true,
+      DAILY_QUIZ: true,
+      SMS_NOTIFICATIONS: true,
+      BULK_IMPORT: true,
     };
 
     if (Array.isArray(subscription.featuresSnapshot)) {
@@ -151,12 +157,12 @@ export const getInstituteEntitlement = async (instituteId) => {
     if (subscription.planId) {
       try {
         const planFeatures = await prisma.planFeature.findMany({
-          where: { planId: subscription.planId, isEnabled: true },
+          where: { planId: subscription.planId },
           include: { feature: true },
         });
         for (const pf of planFeatures) {
           if (pf.feature?.code) {
-            featureMap[pf.feature.code] = true;
+            featureMap[pf.feature.code] = Boolean(pf.isEnabled);
           }
         }
       } catch (err) {
