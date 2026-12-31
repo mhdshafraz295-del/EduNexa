@@ -540,6 +540,13 @@ export default function LandingPage({ previewData = null }) {
                   FAQ
                 </a>
               )}
+              <Link
+                to="/connect"
+                className="inline-flex items-center gap-1.5 font-semibold text-[#0F172A] hover:text-slate-700 transition-colors duration-150 ease-out"
+              >
+                <span>Connect</span>
+                <span className="w-1.5 h-1.5 rounded-full bg-[#F5B700]" />
+              </Link>
             </div>
 
             {/* Navbar Actions */}
@@ -589,6 +596,14 @@ export default function LandingPage({ previewData = null }) {
         {mobileMenuOpen && (
           <div className="sm:hidden border-t border-slate-200 bg-white px-4 py-4 shadow-md">
             <div className="flex flex-col gap-1 font-medium text-slate-700 text-sm">
+              <Link
+                to="/connect"
+                onClick={() => setMobileMenuOpen(false)}
+                className="px-3 py-2 rounded-lg hover:bg-slate-50 text-[#0F172A] font-semibold inline-flex items-center gap-1.5 transition-colors"
+              >
+                <span>Connect</span>
+                <span className="w-1.5 h-1.5 rounded-full bg-[#F5B700]" />
+              </Link>
               {isSectionEnabled('features') && (
                 <a
                   href="#features"

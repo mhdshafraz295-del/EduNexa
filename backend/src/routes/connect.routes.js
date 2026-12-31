@@ -52,9 +52,13 @@ import {
   toggleJoinStudyCircle,
   listStudyCircleMessages,
   sendStudyCircleMessage,
+  getConnectPublicStats,
 } from '../controllers/connect.controller.js';
 
 const router = Router();
+
+// Public Landing Page Stats (30s in-memory cache, connect_* tables only)
+router.get('/public-stats', getConnectPublicStats);
 
 // Auth & Profile
 router.post('/auth/register-student', registerStudent);

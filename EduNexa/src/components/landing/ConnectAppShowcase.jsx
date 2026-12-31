@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
   MapPin,
@@ -117,6 +117,23 @@ const SRI_LANKA_DISTRICTS = [
 export default function ConnectAppShowcase() {
   const [selectedName, setSelectedName] = useState('Colombo');
   const [hoveredName, setHoveredName] = useState(null);
+  const [publicStats, setPublicStats] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const apiBase = (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, '');
+    fetch(`${apiBase}/connect/public-stats`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload) => {
+        if (!cancelled && payload?.success && payload?.data) {
+          setPublicStats(payload.data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const sortedDistricts = useMemo(
     () => [...SRI_LANKA_DISTRICTS].sort((a, b) => a.name.localeCompare(b.name)),
@@ -189,6 +206,39 @@ export default function ConnectAppShowcase() {
                   All 25 Districts
                 </span>
               </div>
+
+              {/* Live Connect Usage Stats Strip (Real DB Counts Only) */}
+              {publicStats && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <div className="rounded-xl bg-[#F8FAFC] border border-slate-200 px-3 py-2.5">
+                    <div className="flex items-center gap-1.5">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+                      <span className="text-base font-extrabold text-[#0F172A] tabular-nums">
+                        {Number(publicStats.totalUsers || 0).toLocaleString()}
+                      </span>
+                    </div>
+                    <p className="text-[11px] font-medium text-[#64748B] mt-0.5">Active Users</p>
+                  </div>
+                  <div className="rounded-xl bg-[#F8FAFC] border border-slate-200 px-3 py-2.5">
+                    <p className="text-base font-extrabold text-[#0F172A] tabular-nums">
+                      {Number(publicStats.approvedTeachers || 0).toLocaleString()}
+                    </p>
+                    <p className="text-[11px] font-medium text-[#64748B] mt-0.5">Verified Teachers</p>
+                  </div>
+                  <div className="rounded-xl bg-[#F8FAFC] border border-slate-200 px-3 py-2.5">
+                    <p className="text-base font-extrabold text-[#0F172A] tabular-nums">
+                      {Number(publicStats.studyCirclesCount || 0).toLocaleString()}
+                    </p>
+                    <p className="text-[11px] font-medium text-[#64748B] mt-0.5">Study Circles</p>
+                  </div>
+                  <div className="rounded-xl bg-[#F8FAFC] border border-slate-200 px-3 py-2.5">
+                    <p className="text-base font-extrabold text-[#0F172A] tabular-nums">
+                      {Number(publicStats.postsCount || 0).toLocaleString()}
+                    </p>
+                    <p className="text-[11px] font-medium text-[#64748B] mt-0.5">Q&amp;A Posts</p>
+                  </div>
+                </div>
+              )}
 
               {/* CTAs */}
               <div className="pt-1 flex flex-col sm:flex-row sm:items-center gap-3.5">
