@@ -359,11 +359,13 @@ export default function ParentPortal() {
  return allTabs.filter((tab) => !tab.feature || hasFeature(tab.feature));
  }, [allTabs, hasFeature]);
 
+ const activeParentTabMeta = visibleTabs.find((t) => t.key === activeTab);
+
  return (
  <div className="min-h-screen flex flex-col bg-[#F4F6FA] md:bg-[#F8F7F4] overflow-x-hidden">
- {/* Top Header */}
- <header className="bg-white border-b border-slate-200 px-4 sm:px-6 h-16 flex items-center justify-between sticky top-0 z-30">
- <div className="flex items-center gap-3 min-w-0">
+ {/* Fixed Top Header on Mobile, Static on Desktop */}
+ <header className="fixed top-0 left-0 right-0 z-40 h-14 md:static md:h-16 bg-white/95 backdrop-blur-md border-b border-slate-200 px-3.5 sm:px-6 flex items-center justify-between gap-2">
+ <div className="flex items-center gap-2.5 min-w-0 flex-1">
  <InstituteBrandingHeader
  institute={institute}
  variant="portal"
@@ -371,28 +373,29 @@ export default function ParentPortal() {
  />
  </div>
 
- <div className="flex items-center gap-3 shrink-0">
+ <div className="flex items-center gap-2.5 shrink-0">
  <div className="text-right hidden sm:block">
  <p className="text-xs font-semibold text-slate-900">{parent?.name || user?.name || user?.email}</p>
  <p className="text-[11px] text-slate-500 font-medium">Guardian / Parent</p>
  </div>
  <button
  onClick={logout}
- className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 rounded-lg transition-all duration-150 ease-out cursor-pointer"
+ className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 rounded-lg transition-all duration-150 ease-out cursor-pointer"
  title="Sign Out"
  >
- <LogOut className="w-3.5 h-3.5" />
+ <LogOut className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
  <span className="hidden sm:inline">Sign Out</span>
  </button>
  </div>
  </header>
 
  {/* Main Workspace */}
- <main className={`max-w-6xl mx-auto md:px-6 lg:px-8 md:py-5 flex-1 w-full min-w-0 ${activeTab === 'messages' || activeTab === 'community' ? 'p-0 pb-20 space-y-0 md:space-y-4' : 'p-3.5 sm:p-4 pb-24 space-y-4 sm:space-y-5'}`}>
- {/* Compact Mobile Dark Navy / Desktop Warm Amber Welcome Card */}
+ <main className={`max-w-6xl mx-auto flex-1 w-full min-w-0 ${activeTab === 'messages' || activeTab === 'community' ? 'pt-14 pb-20 md:pt-5 md:pb-5 md:px-6 lg:px-8 space-y-0 md:space-y-4' : 'pt-16 pb-24 px-3.5 sm:px-4 md:px-6 lg:px-8 md:py-5 space-y-4 sm:space-y-5'}`}>
+ {/* Welcome Banner (Home Tab Only) / Compact Sub-Tab Title Bar */}
+ {activeTab === 'overview' ? (
  <GlassCard
  padding="p-4 sm:p-6"
- className={`${activeTab === 'messages' || activeTab === 'community' ? 'hidden md:flex' : 'flex'} bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 text-white border-slate-800 md:bg-gradient-to-r md:from-amber-50/90 md:via-orange-50/40 md:to-white md:text-slate-900 md:border-amber-200/70 flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4`}
+ className="flex bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 text-white border-slate-800 md:bg-gradient-to-r md:from-amber-50/90 md:via-orange-50/40 md:to-white md:text-slate-900 md:border-amber-200/70 flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4"
  >
  <div className="min-w-0">
  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
@@ -425,6 +428,25 @@ export default function ParentPortal() {
  </button>
  </div>
  </GlassCard>
+ ) : activeTab !== 'messages' && activeTab !== 'community' ? (
+ <div className="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 shadow-2xs">
+ <div className="flex items-center gap-2 min-w-0">
+ {activeParentTabMeta?.icon && (
+ <activeParentTabMeta.icon className="w-4 h-4 text-slate-700 shrink-0" />
+ )}
+ <h1 className="text-sm sm:text-base font-bold text-slate-900 tracking-tight truncate">
+ {activeParentTabMeta?.label || 'Parent Portal'}
+ </h1>
+ </div>
+ <button
+ onClick={fetchParentData}
+ className="p-1.5 bg-slate-50 text-slate-600 border border-slate-200 hover:bg-slate-100 rounded-lg transition-all cursor-pointer shrink-0"
+ title="Refresh"
+ >
+ <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+ </button>
+ </div>
+ ) : null}
 
  {error && (
  <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-sm font-medium">
