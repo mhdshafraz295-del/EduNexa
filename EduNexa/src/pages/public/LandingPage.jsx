@@ -543,7 +543,24 @@ export default function LandingPage({ previewData = null }) {
             </div>
 
             {/* Navbar Actions */}
-            <div className="hidden sm:flex items-center gap-2.5">
+            <div className="hidden sm:flex items-center gap-3">
+              {/* EduNexa Connect Quick Shortcut */}
+              <Link
+                to="/connect"
+                className="relative group inline-flex items-center justify-center pt-2 px-1"
+                title="Open EduNexa Connect — Installable Tutor & Student App"
+                aria-label="Open EduNexa Connect App (Install it)"
+              >
+                <span className="absolute -top-1 left-1/2 -translate-x-1/2 bg-[#F5B700] text-[#0F172A] text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap shadow-sm leading-none z-10">
+                  Install it
+                </span>
+                <img
+                  src="/icons/connect-icon-192.png"
+                  alt="EduNexa Connect"
+                  className="w-8 h-8 rounded-xl shadow-sm object-cover border border-[#F5B700]/50 animate-[bounce_2.4s_ease-in-out_infinite] group-hover:scale-105 transition-transform"
+                />
+              </Link>
+
               {user ? (
                 <Link
                   to={getDashboardLink()}
@@ -572,8 +589,24 @@ export default function LandingPage({ previewData = null }) {
               )}
             </div>
 
-            {/* Mobile Hamburger Toggle */}
-            <div className="flex sm:hidden items-center">
+            {/* Mobile Header Shortcut + Hamburger Toggle */}
+            <div className="flex sm:hidden items-center gap-2.5">
+              <Link
+                to="/connect"
+                className="relative inline-flex items-center justify-center pt-2 px-0.5"
+                title="Open EduNexa Connect"
+                aria-label="Open EduNexa Connect App (Install it)"
+              >
+                <span className="absolute -top-1 left-1/2 -translate-x-1/2 bg-[#F5B700] text-[#0F172A] text-[9px] font-bold px-1.5 py-0.5 rounded-full whitespace-nowrap shadow-sm leading-none z-10">
+                  Install it
+                </span>
+                <img
+                  src="/icons/connect-icon-192.png"
+                  alt="EduNexa Connect"
+                  className="w-8 h-8 rounded-xl shadow-sm object-cover border border-[#F5B700]/50 animate-[bounce_2.4s_ease-in-out_infinite]"
+                />
+              </Link>
+
               <button
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
                 className="p-2 rounded-lg text-slate-700 hover:bg-slate-100 transition-colors duration-150 ease-out"
