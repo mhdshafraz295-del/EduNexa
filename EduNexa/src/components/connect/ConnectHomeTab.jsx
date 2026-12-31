@@ -415,68 +415,68 @@ export default function ConnectHomeTab({
         </div>
       )}
 
-      {/* Section Header + Notes Vault + Feed Switcher */}
+      {/* Row 1: Full Learning Community Title + Notes Vault Button */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
-          <h2 className="text-sm font-bold text-[#0F172A] tracking-tight truncate">
+          <h2 className="text-base font-bold text-[#0F172A] tracking-tight whitespace-nowrap">
             Learning Community
           </h2>
           <span className="w-1.5 h-1.5 rounded-full bg-[#F5B700] shrink-0" />
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => onOpenNotesVault?.()}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-slate-300 text-[11px] font-semibold text-[#0F172A] transition-colors"
-          >
-            <BookOpen className="w-3.5 h-3.5 text-[#0F172A]" />
-            <span>Notes Vault</span>
-          </button>
-
-          <div className="inline-flex rounded-xl bg-white border border-slate-200 p-0.5 shrink-0">
-            {[
-              { id: 'all', label: 'All Q&A' },
-              { id: 'following', label: 'Following' },
-            ].map((tab) => {
-              const active = feedFilter === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => onChangeFeedFilter?.(tab.id)}
-                  className={`px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
-                    active ? 'bg-[#0F172A] text-white' : 'text-[#64748B] hover:text-[#0F172A]'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <button
+          type="button"
+          onClick={() => onOpenNotesVault?.()}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-slate-300 text-xs font-semibold text-[#0F172A] transition-colors shrink-0"
+        >
+          <BookOpen className="w-3.5 h-3.5 text-[#0F172A]" />
+          <span>Notes Vault</span>
+        </button>
       </div>
 
-      {/* Compact Feed Search Bar */}
-      <div className="relative">
-        <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-        <input
-          type="text"
-          value={feedSearchQuery}
-          onChange={(e) => setFeedSearchQuery(e.target.value)}
-          placeholder="Search posts, topics, or #subject..."
-          className="w-full pl-9 pr-8 py-2 rounded-xl bg-white border border-slate-200 text-xs font-medium text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:border-[#0F172A]"
-        />
-        {feedSearchQuery && (
-          <button
-            type="button"
-            onClick={() => setFeedSearchQuery('')}
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#64748B] hover:text-[#0F172A]"
-            aria-label="Clear feed search"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        )}
+      {/* Row 2: Full-Width Feed Switcher + Compact Search Bar */}
+      <div className="space-y-2">
+        <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-white border border-slate-200">
+          {[
+            { id: 'all', label: 'All Q&A' },
+            { id: 'following', label: 'Following' },
+          ].map((tab) => {
+            const active = feedFilter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => onChangeFeedFilter?.(tab.id)}
+                className={`py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                  active ? 'bg-[#0F172A] text-white' : 'text-[#64748B] hover:text-[#0F172A]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="relative">
+          <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={feedSearchQuery}
+            onChange={(e) => setFeedSearchQuery(e.target.value)}
+            placeholder="Search posts, topics, or #subject..."
+            className="w-full h-10 pl-9 pr-8 rounded-xl bg-white border border-slate-200 text-xs font-medium text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:border-[#0F172A]"
+          />
+          {feedSearchQuery && (
+            <button
+              type="button"
+              onClick={() => setFeedSearchQuery('')}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#64748B] hover:text-[#0F172A]"
+              aria-label="Clear feed search"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Pending Teacher Banner */}
@@ -668,46 +668,74 @@ export default function ConnectHomeTab({
             </p>
           </div>
         ) : (
-          <div className="flex items-stretch gap-2.5 overflow-x-auto pb-1">
+          <div className="flex items-stretch gap-2.5 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {circles.map((circle) => (
               <div
                 key={circle.id}
-                className="w-52 shrink-0 rounded-2xl bg-white border border-slate-200 p-3.5 flex flex-col justify-between gap-2.5"
+                className="w-72 shrink-0 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-col justify-between gap-3"
               >
                 <div
                   onClick={() => {
                     if (circle.isJoined) setActiveChatCircle(circle);
                   }}
-                  className={`space-y-1 ${circle.isJoined ? 'cursor-pointer' : ''}`}
+                  className={`flex items-start gap-3 ${circle.isJoined ? 'cursor-pointer' : ''}`}
                 >
-                  <div className="flex items-center justify-between gap-1.5">
-                    <span className="px-2 py-0.5 rounded-md bg-[#F8FAFC] border border-slate-200 text-[10px] font-semibold text-[#0F172A] truncate">
-                      #{circle.subject}
-                    </span>
-                    <span className="inline-flex items-center gap-1 text-[10px] font-medium text-[#64748B] shrink-0">
-                      <Users className="w-3 h-3" />
-                      {circle.membersCount || 0}
-                    </span>
+                  {/* Circle Logo / Creator DP */}
+                  <div className="relative w-11 h-11 rounded-xl shrink-0">
+                    {circle.creator?.avatarUrl ? (
+                      <>
+                        <img
+                          src={circle.creator.avatarUrl}
+                          alt={circle.name}
+                          className="w-11 h-11 rounded-xl object-cover border border-slate-200"
+                        />
+                        <span
+                          className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-[#F5B700] ring-2 ring-white"
+                          title="Verified Teacher Circle"
+                        />
+                      </>
+                    ) : (
+                      <div className="w-11 h-11 rounded-xl bg-[#0F172A] text-white font-bold text-sm flex items-center justify-center">
+                        {getInitials(circle.name)}
+                      </div>
+                    )}
                   </div>
-                  <h4 className="text-xs font-bold text-[#0F172A] line-clamp-1">{circle.name}</h4>
-                  <p className="text-[11px] text-[#64748B] truncate">
-                    {circle.district} • {circle.creator?.name || 'Teacher'}
-                  </p>
+
+                  {/* Title, Subtitle & Top-Right Subject + Member Cluster */}
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <h4 className="text-sm font-bold text-[#0F172A] line-clamp-1 leading-tight">
+                        {circle.name}
+                      </h4>
+                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#64748B] shrink-0 pt-0.5">
+                        <Users className="w-3 h-3" />
+                        {circle.membersCount || 0}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#64748B] truncate">
+                      {circle.district} • {circle.creator?.name || 'Teacher'}
+                    </p>
+                    <div className="pt-0.5">
+                      <span className="inline-block px-2 py-0.5 rounded-md bg-[#F8FAFC] border border-slate-200 text-[10px] font-semibold text-[#64748B] max-w-full truncate">
+                        #{circle.subject}
+                      </span>
+                    </div>
+                  </div>
                 </div>
 
                 {circle.isJoined ? (
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => setActiveChatCircle(circle)}
-                      className="flex-1 py-1.5 rounded-xl text-[11px] font-semibold bg-[#0F172A] hover:bg-slate-800 text-white transition-colors"
+                      className="flex-1 h-9 rounded-xl text-xs font-semibold bg-[#0F172A] hover:bg-slate-800 text-white transition-colors"
                     >
                       Open Chat
                     </button>
                     <button
                       type="button"
                       onClick={() => onToggleJoinCircle?.(circle.id)}
-                      className="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200/70 transition-colors"
+                      className="h-9 px-3.5 rounded-xl text-xs font-semibold border border-slate-200 bg-[#F8FAFC] text-[#0F172A] hover:bg-slate-100 transition-colors shrink-0"
                     >
                       Joined
                     </button>
@@ -716,9 +744,9 @@ export default function ConnectHomeTab({
                   <button
                     type="button"
                     onClick={() => onToggleJoinCircle?.(circle.id)}
-                    className="w-full py-1.5 rounded-xl text-xs font-semibold border bg-[#0F172A] text-white border-[#0F172A] hover:bg-slate-800 transition-colors"
+                    className="w-full h-9 rounded-xl text-xs font-semibold bg-[#0F172A] hover:bg-slate-800 text-white transition-colors"
                   >
-                    Join
+                    Join Circle
                   </button>
                 )}
               </div>
