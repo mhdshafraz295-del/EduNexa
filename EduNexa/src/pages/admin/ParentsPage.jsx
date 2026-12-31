@@ -18,6 +18,8 @@ import {
   Edit2,
   ShieldCheck,
   ShieldAlert,
+  Archive,
+  RotateCcw,
 } from 'lucide-react';
 
 export default function ParentsPage() {
@@ -26,6 +28,7 @@ export default function ParentsPage() {
   const [students, setStudents] = useState([]);
   const [statusTab, setStatusTab] = useState('active'); // 'active' | 'archived'
   const [loading, setLoading] = useState(true);
+  const [actionParentId, setActionParentId] = useState(null);
   const [search, setSearch] = useState('');
 
   // Modals
@@ -152,16 +155,44 @@ export default function ParentsPage() {
     }
   };
 
-  const handleToggleStatus = async (parent) => {
-    const newStatus = !parent.user?.isActive;
+  const handleArchiveParent = async (parent) => {
+    if (!window.confirm(`Archive ${parent.name || 'this parent'}? Linked student history stays preserved and an active parent slot will be freed.`)) return;
     try {
-      const res = await apiRequest(`/parents/${parent.id}`, {
-        method: 'PUT',
-        body: JSON.stringify({ isActive: newStatus }),
-      });
-      if (res.success) fetchParents();
+      setActionParentId(parent.id);
+      const res = await apiRequest(`/parents/${parent.id}/archive`, { method: 'PATCH' });
+      if (res.success) {
+        fetchParents(statusTab);
+        refreshSubscription();
+      }
     } catch (err) {
-      console.error('Toggle status error:', err);
+      alert(err.message || 'Failed to archive parent.');
+    } finally {
+      setActionParentId(null);
+    }
+  };
+
+  const handleRestoreParent = async (parent) => {
+    try {
+      setActionParentId(parent.id);
+      const res = await apiRequest(`/parents/${parent.id}/restore`, { method: 'PATCH' });
+      if (res.success) {
+        fetchParents(statusTab);
+        refreshSubscription();
+      }
+    } catch (err) {
+      if (err.code !== 'PLAN_LIMIT_REACHED') {
+        alert(err.message || 'Failed to restore parent.');
+      }
+    } finally {
+      setActionParentId(null);
+    }
+  };
+
+  const handleToggleStatus = async (parent) => {
+    if (parent.user?.isActive !== false) {
+      await handleArchiveParent(parent);
+    } else {
+      await handleRestoreParent(parent);
     }
   };
 
@@ -383,22 +414,47 @@ export default function ParentsPage() {
                       </td>
 
                       <td className="py-4 px-6 text-right">
-                        <button
-                          onClick={() => {
-                            setEditingParent({
-                              id: p.id,
-                              name: p.name || '',
-                              phone: p.phone || '',
-                              occupation: p.occupation || '',
-                              address: p.address || '',
-                            });
-                            setFormError('');
-                          }}
-                          className="p-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
-                          title="Edit parent details"
-                        >
-                          <Edit2 className="w-4 h-4" />
-                        </button>
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          {isActive ? (
+                            <button
+                              type="button"
+                              disabled={actionParentId === p.id}
+                              onClick={() => handleArchiveParent(p)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-amber-700 hover:bg-amber-50 border border-slate-200 transition-colors disabled:opacity-50"
+                              title="Archive parent (frees active slot, keeps history)"
+                            >
+                              <Archive className="w-3.5 h-3.5" />
+                              <span>Archive</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={actionParentId === p.id}
+                              onClick={() => handleRestoreParent(p)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-emerald-700 hover:bg-emerald-50 border border-emerald-200 transition-colors disabled:opacity-50"
+                              title="Restore parent to active guardians"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" />
+                              <span>Restore</span>
+                            </button>
+                          )}
+                          <button
+                            onClick={() => {
+                              setEditingParent({
+                                id: p.id,
+                                name: p.name || '',
+                                phone: p.phone || '',
+                                occupation: p.occupation || '',
+                                address: p.address || '',
+                              });
+                              setFormError('');
+                            }}
+                            className="p-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+                            title="Edit parent details"
+                          >
+                            <Edit2 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );

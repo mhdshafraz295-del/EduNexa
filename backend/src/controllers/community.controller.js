@@ -1574,7 +1574,11 @@ export async function listGroupMembers(req, res) {
     }
 
     const rows = await prisma.groupMember.findMany({
-      where: { groupId, instituteId },
+      where: {
+        groupId,
+        instituteId,
+        user: { isActive: true },
+      },
       include: {
         user: { select: USER_PROFILE_SELECT },
       },

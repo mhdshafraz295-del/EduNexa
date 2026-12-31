@@ -40,6 +40,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import PlanUsageBanner from '../../components/subscription/PlanUsageBanner';
+import { useSubscription } from '../../context/SubscriptionContext';
 
 function getReceiptExpiryInfo(student) {
   if (!student?.registrationReceiptPath) {
@@ -73,6 +74,7 @@ function generateStrongPassword(length = 10) {
 }
 
 export default function StudentsPage() {
+  const { refreshSubscription } = useSubscription();
   const [activeTab, setActiveTab] = useState('directory'); // 'directory' | 'pending' | 'links'
 
   const [students, setStudents] = useState([]);
@@ -320,6 +322,7 @@ export default function StudentsPage() {
         showToast(res.message || `${st.name} archived.`);
         fetchStudents(search, studentIdFilter);
         fetchArchivedStudents(studentIdFilter);
+        refreshSubscription();
       }
     } catch (err) {
       alert(err.message || 'Failed to archive student.');
@@ -336,9 +339,12 @@ export default function StudentsPage() {
         showToast(res.message || `${st.name} restored to Directory.`);
         fetchArchivedStudents(studentIdFilter);
         fetchStudents(search, studentIdFilter);
+        refreshSubscription();
       }
     } catch (err) {
-      alert(err.message || 'Failed to restore student.');
+      if (err.code !== 'PLAN_LIMIT_REACHED') {
+        alert(err.message || 'Failed to restore student.');
+      }
     } finally {
       setLifecycleLoadingId(null);
     }
@@ -354,6 +360,7 @@ export default function StudentsPage() {
         setDeleteConfirmStudent(null);
         fetchStudents(search, studentIdFilter);
         fetchArchivedStudents(studentIdFilter);
+        refreshSubscription();
       }
     } catch (err) {
       alert(err.message || 'Failed to delete student.');
@@ -377,6 +384,7 @@ export default function StudentsPage() {
         showToast(res.message || 'Batch archived successfully.');
         fetchStudents(search, studentIdFilter);
         fetchArchivedStudents(studentIdFilter);
+        refreshSubscription();
       }
     } catch (err) {
       alert(err.message || 'Failed to bulk archive class.');
@@ -400,9 +408,12 @@ export default function StudentsPage() {
         showToast(`${st.name || 'Student'} approved and enrolled!`);
         fetchPendingStudents(studentIdFilter);
         fetchStudents(search, studentIdFilter);
+        refreshSubscription();
       }
     } catch (err) {
-      alert(err.message || 'Failed to approve student.');
+      if (err.code !== 'PLAN_LIMIT_REACHED') {
+        alert(err.message || 'Failed to approve student.');
+      }
     } finally {
       setApprovalActionId(null);
     }
@@ -499,6 +510,7 @@ export default function StudentsPage() {
         setCsvPreviewData(null);
         showToast(res.message || `Imported ${res.data?.importedCount || validRows.length} students!`);
         fetchStudents(search, studentIdFilter);
+        refreshSubscription();
       }
     } catch (err) {
       setCsvError(err.message || 'Failed to confirm CSV import.');
@@ -673,6 +685,7 @@ export default function StudentsPage() {
         setRegisterClassSubjects([]);
         setRegisterSelectedSubjectIds([]);
         fetchStudents();
+        refreshSubscription();
       }
     } catch (err) {
       setFormError(err.message || 'Failed to register student.');
