@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { apiRequest, resolveMediaUrl } from '../../services/api';
 import EduNexaLogo from '../../components/common/EduNexaLogo';
 import ConnectAppShowcase from '../../components/landing/ConnectAppShowcase';
+import WhatsNewShowcase from '../../components/landing/WhatsNewShowcase';
 import {
   Sparkles,
   ArrowRight,
@@ -945,7 +946,8 @@ export default function LandingPage({ previewData = null }) {
                     );
 
               return (
-                <section key="features" id="features" className="py-16 md:py-24 bg-white">
+                <React.Fragment key="features">
+                <section id="features" className="py-16 md:py-24 bg-white">
                   <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                     {featureList.length > 0 && (
                       <>
@@ -1079,6 +1081,8 @@ export default function LandingPage({ previewData = null }) {
                     </Reveal>
                   </div>
                 </section>
+                <WhatsNewShowcase />
+                </React.Fragment>
               );
             }
 
