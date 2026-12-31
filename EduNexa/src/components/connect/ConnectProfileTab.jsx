@@ -310,20 +310,39 @@ export default function ConnectProfileTab({
           </div>
         </div>
 
-        {/* Followers / Posts / Bookings Stats */}
+        {/* Role-Aware Stats: Teacher (Followers/Posts/Bookings) vs Student (Following/Replies/Bookings) */}
         <div className="grid grid-cols-3 gap-2 pt-3 border-t border-slate-100 text-center">
-          <div className="rounded-xl bg-[#F8FAFC] py-2">
-            <p className="text-sm font-bold text-[#0F172A]">{currentUser.followersCount || 0}</p>
-            <p className="text-[10px] font-medium text-[#64748B]">Followers</p>
-          </div>
-          <div className="rounded-xl bg-[#F8FAFC] py-2">
-            <p className="text-sm font-bold text-[#0F172A]">{currentUser.postsCount || 0}</p>
-            <p className="text-[10px] font-medium text-[#64748B]">Posts</p>
-          </div>
-          <div className="rounded-xl bg-[#F8FAFC] py-2">
-            <p className="text-sm font-bold text-[#0F172A]">{currentUser.bookingsCount || 0}</p>
-            <p className="text-[10px] font-medium text-[#64748B]">Bookings</p>
-          </div>
+          {isTeacher ? (
+            <>
+              <div className="rounded-xl bg-[#F8FAFC] py-2">
+                <p className="text-sm font-bold text-[#0F172A]">{currentUser.followersCount || 0}</p>
+                <p className="text-[10px] font-medium text-[#64748B]">Followers</p>
+              </div>
+              <div className="rounded-xl bg-[#F8FAFC] py-2">
+                <p className="text-sm font-bold text-[#0F172A]">{currentUser.postsCount || 0}</p>
+                <p className="text-[10px] font-medium text-[#64748B]">Posts</p>
+              </div>
+              <div className="rounded-xl bg-[#F8FAFC] py-2">
+                <p className="text-sm font-bold text-[#0F172A]">{currentUser.bookingsCount || 0}</p>
+                <p className="text-[10px] font-medium text-[#64748B]">Bookings</p>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="rounded-xl bg-[#F8FAFC] py-2">
+                <p className="text-sm font-bold text-[#0F172A]">{currentUser.followingCount || 0}</p>
+                <p className="text-[10px] font-medium text-[#64748B]">Following</p>
+              </div>
+              <div className="rounded-xl bg-[#F8FAFC] py-2">
+                <p className="text-sm font-bold text-[#0F172A]">{currentUser.repliesCount || 0}</p>
+                <p className="text-[10px] font-medium text-[#64748B]">Replies</p>
+              </div>
+              <div className="rounded-xl bg-[#F8FAFC] py-2">
+                <p className="text-sm font-bold text-[#0F172A]">{currentUser.bookingsCount || 0}</p>
+                <p className="text-[10px] font-medium text-[#64748B]">Bookings</p>
+              </div>
+            </>
+          )}
         </div>
       </div>
 

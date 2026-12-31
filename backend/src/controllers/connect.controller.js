@@ -2,6 +2,19 @@ import bcrypt from 'bcryptjs';
 import prisma from '../config/prisma.js';
 import { signConnectToken } from '../middleware/connectAuth.middleware.js';
 
+const getConnectUserStats = async (userId) => {
+  const [followersCount, followingCount, postsCount, repliesCount, bookingsCount] = await Promise.all([
+    prisma.connectFollow.count({ where: { followingId: userId } }),
+    prisma.connectFollow.count({ where: { followerId: userId } }),
+    prisma.connectPost.count({ where: { authorId: userId } }),
+    prisma.connectPostComment.count({ where: { authorId: userId } }),
+    prisma.connectBooking.count({
+      where: { OR: [{ studentId: userId }, { teacherId: userId }] },
+    }),
+  ]);
+  return { followersCount, followingCount, postsCount, repliesCount, bookingsCount };
+};
+
 const isTeacherFeaturedActive = (user) => {
   if (!user?.isFeatured) return false;
   if (!user.featuredUntil) return true;
@@ -84,7 +97,13 @@ export const registerStudent = async (req, res) => {
     return res.status(201).json({
       success: true,
       token,
-      user: sanitizeConnectUser(created, { followersCount: 0, postsCount: 0, bookingsCount: 0 }),
+      user: sanitizeConnectUser(created, {
+        followersCount: 0,
+        followingCount: 0,
+        postsCount: 0,
+        repliesCount: 0,
+        bookingsCount: 0,
+      }),
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -207,19 +226,13 @@ export const loginConnect = async (req, res) => {
       return res.status(401).json({ success: false, message: 'Invalid credentials.' });
     }
 
-    const [followersCount, postsCount, bookingsCount] = await Promise.all([
-      prisma.connectFollow.count({ where: { followingId: user.id } }),
-      prisma.connectPost.count({ where: { authorId: user.id } }),
-      prisma.connectBooking.count({
-        where: { OR: [{ studentId: user.id }, { teacherId: user.id }] },
-      }),
-    ]);
+    const stats = await getConnectUserStats(user.id);
 
     const token = signConnectToken(user);
     return res.json({
       success: true,
       token,
-      user: sanitizeConnectUser(user, { followersCount, postsCount, bookingsCount }),
+      user: sanitizeConnectUser(user, stats),
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -229,17 +242,11 @@ export const loginConnect = async (req, res) => {
 export const getConnectMe = async (req, res) => {
   try {
     const user = req.connectUser;
-    const [followersCount, postsCount, bookingsCount] = await Promise.all([
-      prisma.connectFollow.count({ where: { followingId: user.id } }),
-      prisma.connectPost.count({ where: { authorId: user.id } }),
-      prisma.connectBooking.count({
-        where: { OR: [{ studentId: user.id }, { teacherId: user.id }] },
-      }),
-    ]);
+    const stats = await getConnectUserStats(user.id);
 
     return res.json({
       success: true,
-      user: sanitizeConnectUser(user, { followersCount, postsCount, bookingsCount }),
+      user: sanitizeConnectUser(user, stats),
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -300,17 +307,11 @@ export const updateConnectProfile = async (req, res) => {
       data,
     });
 
-    const [followersCount, postsCount, bookingsCount] = await Promise.all([
-      prisma.connectFollow.count({ where: { followingId: user.id } }),
-      prisma.connectPost.count({ where: { authorId: user.id } }),
-      prisma.connectBooking.count({
-        where: { OR: [{ studentId: user.id }, { teacherId: user.id }] },
-      }),
-    ]);
+    const stats = await getConnectUserStats(user.id);
 
     return res.json({
       success: true,
-      user: sanitizeConnectUser(updated, { followersCount, postsCount, bookingsCount }),
+      user: sanitizeConnectUser(updated, stats),
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
