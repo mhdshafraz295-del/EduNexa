@@ -695,6 +695,40 @@ export const toggleFollowTeacher = async (req, res) => {
 const ALLOWED_REACTION_EMOJIS = ['👍', '❤️', '💡', '🙏'];
 const VALID_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
+// Lightweight 30-second in-memory cache for public landing page stats
+let publicStatsCache = { data: null, expiresAt: 0 };
+
+export const getConnectPublicStats = async (req, res) => {
+  try {
+    const now = Date.now();
+    if (publicStatsCache.data && publicStatsCache.expiresAt > now) {
+      return res.json({ success: true, data: publicStatsCache.data });
+    }
+
+    const [totalUsers, approvedTeachers, studentsCount, postsCount, studyCirclesCount] =
+      await Promise.all([
+        prisma.connectUser.count(),
+        prisma.connectUser.count({ where: { role: 'TEACHER', status: 'APPROVED' } }),
+        prisma.connectUser.count({ where: { role: 'STUDENT' } }),
+        prisma.connectPost.count(),
+        prisma.connectStudyCircle.count(),
+      ]);
+
+    const data = {
+      totalUsers,
+      approvedTeachers,
+      studentsCount,
+      postsCount,
+      studyCirclesCount,
+    };
+
+    publicStatsCache = { data, expiresAt: now + 30_000 };
+    return res.json({ success: true, data });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
 const buildReactionsSummary = (rows, currentUserId) => {
   const map = new Map();
   for (const r of rows) {
