@@ -18,6 +18,8 @@ import {
   Calendar,
   Clock,
   Plus,
+  Bookmark,
+  Share2,
 } from 'lucide-react';
 
 const MEDIUM_OPTIONS = ['Tamil', 'Sinhala', 'English'];
@@ -69,6 +71,8 @@ export default function ConnectProfileTab({
   onOpenAuth,
   onReplayOnboarding,
   onReplaySplash,
+  onOpenTeacherProfile,
+  onToggleBookmark,
   showToast,
 }) {
   const fileInputRef = useRef(null);
@@ -90,7 +94,13 @@ export default function ConnectProfileTab({
   const [bio, setBio] = useState(currentUser?.bio || '');
   const [whatsappGroupUrl, setWhatsappGroupUrl] = useState(currentUser?.whatsappGroupUrl || '');
   const [studentAppUrl, setStudentAppUrl] = useState(currentUser?.studentAppUrl || '');
+  const [examLabel, setExamLabel] = useState(currentUser?.examLabel || '');
+  const [examDate, setExamDate] = useState(currentUser?.examDate || '');
   const [isOnline, setIsOnline] = useState(Boolean(currentUser?.isOnline ?? true));
+
+  // Saved bookmarks state
+  const [savedData, setSavedData] = useState({ posts: [], teachers: [] });
+  const [loadingSaved, setLoadingSaved] = useState(false);
   const [isPhysical, setIsPhysical] = useState(Boolean(currentUser?.isPhysical ?? true));
   const [availabilityStatus, setAvailabilityStatus] = useState(
     currentUser?.availabilityStatus || 'available'
@@ -155,11 +165,44 @@ export default function ConnectProfileTab({
       setBio(currentUser.bio || '');
       setWhatsappGroupUrl(currentUser.whatsappGroupUrl || '');
       setStudentAppUrl(currentUser.studentAppUrl || '');
+      setExamLabel(currentUser.examLabel || '');
+      setExamDate(currentUser.examDate || '');
       setIsOnline(Boolean(currentUser.isOnline ?? true));
       setIsPhysical(Boolean(currentUser.isPhysical ?? true));
       setAvailabilityStatus(currentUser.availabilityStatus || 'available');
     }
   }, [currentUser]);
+
+  useEffect(() => {
+    if (subTab === 'saved' && currentUser) {
+      setLoadingSaved(true);
+      connectRequest('/bookmarks')
+        .then((res) => {
+          if (res.success && res.data) setSavedData(res.data);
+        })
+        .catch(() => {})
+        .finally(() => setLoadingSaved(false));
+    }
+  }, [subTab, currentUser?.id]);
+
+  const handleShareOwnProfile = async () => {
+    if (!currentUser?.id) return;
+    const url = `${window.location.origin}/connect?teacher=${currentUser.id}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: `${currentUser.name} — EduNexa Connect`,
+          text: `View ${currentUser.name}'s verified teacher profile on EduNexa Connect`,
+          url,
+        });
+        return;
+      }
+      await navigator.clipboard?.writeText(url);
+      showToast?.('Profile link copied!');
+    } catch {
+      showToast?.('Profile link copied!');
+    }
+  };
 
   if (!currentUser) {
     return (
@@ -361,6 +404,8 @@ export default function ConnectProfileTab({
         district,
         medium,
         phone: phone.trim(),
+        examLabel: examLabel.trim(),
+        examDate: examDate.trim(),
         ...(isTeacher
           ? {
               subjects: subjects.trim(),
@@ -485,6 +530,18 @@ export default function ConnectProfileTab({
               <p className="text-[11px] font-semibold text-[#0F172A] mt-0.5">{dpStatus}</p>
             )}
           </div>
+
+          {isApprovedTeacher && (
+            <button
+              type="button"
+              onClick={handleShareOwnProfile}
+              className="p-2 rounded-xl border border-slate-200 bg-[#F8FAFC] hover:bg-slate-100 text-[#0F172A] shrink-0"
+              aria-label="Share profile link"
+              title="Share Profile"
+            >
+              <Share2 className="w-4 h-4" />
+            </button>
+          )}
         </div>
 
         {/* Role-Aware Stats */}
@@ -523,12 +580,13 @@ export default function ConnectProfileTab({
         </div>
       </div>
 
-      {/* Approved Teacher Quick Action Sub-Tabs */}
-      {isApprovedTeacher && (
-        <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-white border border-slate-200">
+      {/* Sub-Tabs: Approved Teacher (Edit | Schedule | Saved | Poster | Boost) vs Student (Edit | Saved) */}
+      {isApprovedTeacher ? (
+        <div className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-white border border-slate-200">
           {[
             { id: 'edit', label: 'Edit' },
             { id: 'schedule', label: 'Schedule' },
+            { id: 'saved', label: 'Saved' },
             { id: 'poster', label: 'Poster' },
             { id: 'boost', label: 'Boost' },
           ].map((tab) => {
@@ -538,7 +596,7 @@ export default function ConnectProfileTab({
                 key={tab.id}
                 type="button"
                 onClick={() => setSubTab(tab.id)}
-                className={`py-2 px-1.5 rounded-lg text-[11px] font-semibold transition-colors inline-flex items-center justify-center gap-1 ${
+                className={`py-2 px-1 rounded-lg text-[10px] font-semibold transition-colors inline-flex items-center justify-center gap-1 ${
                   active
                     ? 'bg-[#0F172A] text-white'
                     : 'text-[#64748B] hover:text-[#0F172A] hover:bg-slate-50'
@@ -552,10 +610,33 @@ export default function ConnectProfileTab({
             );
           })}
         </div>
+      ) : (
+        <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-white border border-slate-200">
+          {[
+            { id: 'edit', label: 'Edit Profile' },
+            { id: 'saved', label: 'Saved' },
+          ].map((tab) => {
+            const active = subTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setSubTab(tab.id)}
+                className={`py-2 px-2 rounded-lg text-xs font-semibold transition-colors ${
+                  active
+                    ? 'bg-[#0F172A] text-white'
+                    : 'text-[#64748B] hover:text-[#0F172A] hover:bg-slate-50'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
       )}
 
       {/* SUB-TAB 1: EDIT PROFILE */}
-      {(!isApprovedTeacher || subTab === 'edit') && (
+      {subTab === 'edit' && (
         <>
           <form onSubmit={handleSubmit} className="rounded-2xl bg-white border border-slate-200 p-4 space-y-3">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
@@ -615,6 +696,31 @@ export default function ConnectProfileTab({
                 placeholder="07X XXX XXXX"
                 className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
               />
+            </div>
+
+            {/* Optional Target Exam Countdown */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold text-[#0F172A]">
+                  Exam Target <span className="font-normal text-[#64748B]">(Optional)</span>
+                </label>
+                <input
+                  type="text"
+                  value={examLabel}
+                  onChange={(e) => setExamLabel(e.target.value)}
+                  placeholder="e.g. 2027 A/L"
+                  className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold text-[#0F172A]">Exam Date</label>
+                <input
+                  type="date"
+                  value={examDate}
+                  onChange={(e) => setExamDate(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
+                />
+              </div>
             </div>
 
             {isTeacher && (
@@ -778,6 +884,123 @@ export default function ConnectProfileTab({
             </div>
           )}
         </>
+      )}
+
+      {/* SUB-TAB: SAVED BOOKMARKS (All Users) */}
+      {subTab === 'saved' && (
+        <div className="space-y-3">
+          {loadingSaved ? (
+            <div className="py-10 flex justify-center">
+              <div className="w-5 h-5 border-2 border-[#0F172A] border-t-transparent rounded-full animate-spin" />
+            </div>
+          ) : savedData.teachers.length === 0 && savedData.posts.length === 0 ? (
+            <div className="rounded-2xl bg-white border border-slate-200 p-7 text-center space-y-2">
+              <div className="w-10 h-10 mx-auto rounded-full bg-[#F8FAFC] border border-slate-200 flex items-center justify-center text-[#64748B]">
+                <Bookmark className="w-4 h-4" />
+              </div>
+              <p className="text-sm font-bold text-[#0F172A]">No saved items yet</p>
+              <p className="text-xs text-[#64748B] max-w-xs mx-auto">
+                Tap the bookmark icon on any teacher card or Q&amp;A post to save it here.
+              </p>
+            </div>
+          ) : (
+            <>
+              {savedData.teachers.length > 0 && (
+                <div className="rounded-2xl bg-white border border-slate-200 p-4 space-y-2.5">
+                  <p className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
+                    Saved Teachers ({savedData.teachers.length})
+                  </p>
+                  <div className="divide-y divide-slate-100">
+                    {savedData.teachers.map((t) => (
+                      <div key={t.id} className="py-2.5 flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => onOpenTeacherProfile?.(t)}
+                          className="flex items-center gap-2.5 min-w-0 text-left hover:opacity-85"
+                        >
+                          {t.avatarUrl ? (
+                            <img
+                              src={t.avatarUrl}
+                              alt={t.name}
+                              className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0"
+                            />
+                          ) : (
+                            <div className="w-9 h-9 rounded-full bg-slate-100 border border-slate-200 text-[#0F172A] flex items-center justify-center text-xs font-bold shrink-0">
+                              {getInitials(t.name)}
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-[#0F172A] truncate">{t.name}</p>
+                            <p className="text-[11px] text-[#64748B] truncate">
+                              {t.subjects || 'Teacher'} • {t.district}
+                            </p>
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await onToggleBookmark?.({ teacherId: t.id });
+                            setSavedData((prev) => ({
+                              ...prev,
+                              teachers: prev.teachers.filter((x) => x.id !== t.id),
+                            }));
+                          }}
+                          className="p-1.5 rounded-lg text-[#0F172A] hover:bg-slate-100"
+                          aria-label="Remove saved teacher"
+                        >
+                          <Bookmark className="w-3.5 h-3.5 fill-[#0F172A]" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {savedData.posts.length > 0 && (
+                <div className="rounded-2xl bg-white border border-slate-200 p-4 space-y-2.5">
+                  <p className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
+                    Saved Q&amp;A Posts ({savedData.posts.length})
+                  </p>
+                  <div className="divide-y divide-slate-100">
+                    {savedData.posts.map((p) => (
+                      <div key={p.id} className="py-2.5 flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-[11px] font-bold text-[#0F172A]">
+                              {p.author?.name || 'User'}
+                            </span>
+                            {p.subjectTag && (
+                              <span className="text-[10px] font-semibold text-[#64748B]">
+                                #{p.subjectTag}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-[#0F172A] leading-relaxed mt-0.5 line-clamp-3">
+                            {p.content}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await onToggleBookmark?.({ postId: p.id });
+                            setSavedData((prev) => ({
+                              ...prev,
+                              posts: prev.posts.filter((x) => x.id !== p.id),
+                            }));
+                          }}
+                          className="p-1.5 rounded-lg text-[#0F172A] hover:bg-slate-100 shrink-0"
+                          aria-label="Remove saved post"
+                        >
+                          <Bookmark className="w-3.5 h-3.5 fill-[#0F172A]" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </div>
       )}
 
       {/* SUB-TAB: WEEKLY SCHEDULE (Approved Teachers) */}

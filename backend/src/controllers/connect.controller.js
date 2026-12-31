@@ -79,6 +79,21 @@ const serializeBooking = (booking, viewerId) => {
   };
 };
 
+const createConnectNotification = ({ userId, type, title, body = null, linkTab = 'home' }) => {
+  if (!userId || !type || !title) return;
+  prisma.connectNotification
+    .create({
+      data: {
+        userId,
+        type: String(type).slice(0, 40),
+        title: String(title).slice(0, 160),
+        body: body ? String(body).slice(0, 280) : null,
+        linkTab: linkTab ? String(linkTab).slice(0, 40) : null,
+      },
+    })
+    .catch(() => {});
+};
+
 const getConnectUserStats = async (userId) => {
   const [followersCount, followingCount, postsCount, repliesCount, bookingsCount] = await Promise.all([
     prisma.connectFollow.count({ where: { followingId: userId } }),
@@ -313,6 +328,8 @@ export const loginConnect = async (req, res) => {
         ...stats,
         whatsappGroupUrl: user.whatsappGroupUrl || '',
         studentAppUrl: user.studentAppUrl || '',
+        examLabel: user.examLabel || '',
+        examDate: user.examDate || '',
       }),
     });
   } catch (error) {
@@ -331,6 +348,8 @@ export const getConnectMe = async (req, res) => {
         ...stats,
         whatsappGroupUrl: user.whatsappGroupUrl || '',
         studentAppUrl: user.studentAppUrl || '',
+        examLabel: user.examLabel || '',
+        examDate: user.examDate || '',
       }),
     });
   } catch (error) {
@@ -357,6 +376,8 @@ export const updateConnectProfile = async (req, res) => {
       posterUrl,
       whatsappGroupUrl,
       studentAppUrl,
+      examLabel,
+      examDate,
     } = req.body || {};
 
     const data = {};
@@ -364,6 +385,11 @@ export const updateConnectProfile = async (req, res) => {
     if (phone !== undefined) data.phone = String(phone || '').trim() || null;
     if (district !== undefined) data.district = String(district || 'Colombo').trim();
     if (medium !== undefined) data.medium = String(medium || 'English').trim();
+    if (examLabel !== undefined) data.examLabel = String(examLabel || '').trim().slice(0, 80) || null;
+    if (examDate !== undefined) {
+      const cleanDate = String(examDate || '').trim().slice(0, 20);
+      data.examDate = /^\d{4}-\d{2}-\d{2}$/.test(cleanDate) ? cleanDate : null;
+    }
     // Only update avatarUrl when explicitly removed (null) or given a valid non-empty string (never wipe on '')
     if (avatarUrl === null) {
       data.avatarUrl = null;
@@ -408,6 +434,8 @@ export const updateConnectProfile = async (req, res) => {
         ...stats,
         whatsappGroupUrl: updated.whatsappGroupUrl || '',
         studentAppUrl: updated.studentAppUrl || '',
+        examLabel: updated.examLabel || '',
+        examDate: updated.examDate || '',
       }),
     });
   } catch (error) {
@@ -511,7 +539,7 @@ export const listApprovedTeachers = async (req, res) => {
     });
 
     const teacherIds = teachers.map((t) => t.id);
-    const [follows, reviewGroups] = await Promise.all([
+    const [follows, reviewGroups, teacherBookmarks] = await Promise.all([
       req.connectUser
         ? prisma.connectFollow.findMany({
             where: { followerId: req.connectUser.id },
@@ -526,9 +554,16 @@ export const listApprovedTeachers = async (req, res) => {
             _count: { id: true },
           })
         : Promise.resolve([]),
+      req.connectUser && teacherIds.length > 0
+        ? prisma.connectBookmark.findMany({
+            where: { userId: req.connectUser.id, teacherId: { in: teacherIds } },
+            select: { teacherId: true },
+          })
+        : Promise.resolve([]),
     ]);
 
     const followingSet = new Set(follows.map((f) => f.followingId));
+    const bookmarkedTeacherSet = new Set(teacherBookmarks.map((b) => b.teacherId));
     const reviewMap = new Map(
       reviewGroups.map((g) => [
         g.teacherId,
@@ -546,6 +581,7 @@ export const listApprovedTeachers = async (req, res) => {
           followersCount: t._count.followers,
           postsCount: t._count.posts,
           isFollowing: followingSet.has(t.id),
+          isBookmarked: bookmarkedTeacherSet.has(t.id),
           avgRating: rev.avgRating,
           reviewsCount: rev.reviewsCount,
         });
@@ -814,7 +850,7 @@ export const listPosts = async (req, res) => {
       new Set(posts.filter((p) => p.author?.role === 'TEACHER').map((p) => p.author.id))
     );
 
-    const [likesRows, reactionRows, authorReviewGroups] = postIds.length
+    const [likesRows, reactionRows, authorReviewGroups, postBookmarks] = postIds.length
       ? await Promise.all([
           req.connectUser
             ? prisma.connectPostLike.findMany({
@@ -834,10 +870,17 @@ export const listPosts = async (req, res) => {
                 _count: { id: true },
               })
             : Promise.resolve([]),
+          req.connectUser
+            ? prisma.connectBookmark.findMany({
+                where: { userId: req.connectUser.id, postId: { in: postIds } },
+                select: { postId: true },
+              })
+            : Promise.resolve([]),
         ])
-      : [[], [], []];
+      : [[], [], [], []];
 
     const likedPostIds = new Set(likesRows.map((l) => l.postId));
+    const bookmarkedPostIds = new Set(postBookmarks.map((b) => b.postId));
     const reactionsByPost = new Map();
     for (const r of reactionRows) {
       if (!reactionsByPost.has(r.postId)) reactionsByPost.set(r.postId, []);
@@ -867,6 +910,7 @@ export const listPosts = async (req, res) => {
         likesCount: p._count.likes,
         commentsCount: p._count.comments,
         isLiked: likedPostIds.has(p.id),
+        isBookmarked: bookmarkedPostIds.has(p.id),
         isFollowingAuthor: followingSet.has(p.authorId),
         isOwnPost: Boolean(req.connectUser && req.connectUser.id === p.authorId),
         reactions: buildReactionsSummary(reactionsByPost.get(p.id) || [], req.connectUser?.id),
@@ -988,7 +1032,7 @@ export const togglePostReaction = async (req, res) => {
       });
     }
 
-    const post = await prisma.connectPost.findUnique({ where: { id: postId }, select: { id: true } });
+    const post = await prisma.connectPost.findUnique({ where: { id: postId }, select: { id: true, authorId: true, content: true } });
     if (!post) {
       return res.status(404).json({ success: false, message: 'Post not found.' });
     }
@@ -1001,6 +1045,15 @@ export const togglePostReaction = async (req, res) => {
       await prisma.connectPostReaction.delete({ where: { id: existing.id } });
     } else {
       await prisma.connectPostReaction.create({ data: { postId, userId, emoji } });
+      if (post.authorId !== userId) {
+        createConnectNotification({
+          userId: post.authorId,
+          type: 'REACTION',
+          title: `${req.connectUser.name} reacted ${emoji} to your post`,
+          body: post.content?.slice(0, 120) || null,
+          linkTab: 'home',
+        });
+      }
     }
 
     const allRows = await prisma.connectPostReaction.findMany({
@@ -1323,7 +1376,7 @@ export const createPostComment = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Valid post ID and reply content are required.' });
     }
 
-    const post = await prisma.connectPost.findUnique({ where: { id: postId }, select: { id: true } });
+    const post = await prisma.connectPost.findUnique({ where: { id: postId }, select: { id: true, authorId: true } });
     if (!post) {
       return res.status(404).json({ success: false, message: 'Post not found.' });
     }
@@ -1348,6 +1401,16 @@ export const createPostComment = async (req, res) => {
     });
 
     const commentsCount = await prisma.connectPostComment.count({ where: { postId } });
+
+    if (post.authorId !== user.id) {
+      createConnectNotification({
+        userId: post.authorId,
+        type: 'REPLY',
+        title: `${user.name} replied to your post`,
+        body: content.slice(0, 140),
+        linkTab: 'home',
+      });
+    }
 
     return res.status(201).json({
       success: true,
@@ -1466,6 +1529,16 @@ export const createBooking = async (req, res) => {
       include: BOOKING_INCLUDE,
     });
 
+    if (initialStatus === 'PENDING_APPROVAL') {
+      createConnectNotification({
+        userId: teacherId,
+        type: 'BOOKING_PENDING',
+        title: `New booking receipt from ${req.connectUser.name}`,
+        body: `${created.subject} (${mode}) — tap to review & approve.`,
+        linkTab: 'bookings',
+      });
+    }
+
     return res.status(201).json({ success: true, data: serializeBooking(created, studentId) });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -1507,6 +1580,14 @@ export const uploadBookingReceipt = async (req, res) => {
       include: BOOKING_INCLUDE,
     });
 
+    createConnectNotification({
+      userId: existing.teacherId,
+      type: 'BOOKING_PENDING',
+      title: `Payment receipt uploaded by ${req.connectUser.name}`,
+      body: `${updated.subject} — review receipt to release class links.`,
+      linkTab: 'bookings',
+    });
+
     return res.json({ success: true, data: serializeBooking(updated, userId) });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -1536,6 +1617,14 @@ export const approveBooking = async (req, res) => {
         approvalNote: null,
       },
       include: BOOKING_INCLUDE,
+    });
+
+    createConnectNotification({
+      userId: existing.studentId,
+      type: 'BOOKING_APPROVED',
+      title: `${req.connectUser.name} approved your booking!`,
+      body: `Your class invite links for ${updated.subject} are now unlocked.`,
+      linkTab: 'bookings',
     });
 
     return res.json({ success: true, data: serializeBooking(updated, userId) });
@@ -1568,6 +1657,14 @@ export const rejectBooking = async (req, res) => {
         approvalNote,
       },
       include: BOOKING_INCLUDE,
+    });
+
+    createConnectNotification({
+      userId: existing.studentId,
+      type: 'BOOKING_REJECTED',
+      title: `Receipt needs attention (${req.connectUser.name})`,
+      body: approvalNote || `Please re-upload your payment receipt for ${updated.subject}.`,
+      linkTab: 'bookings',
     });
 
     return res.json({ success: true, data: serializeBooking(updated, userId) });
@@ -2661,6 +2758,280 @@ export const voteStudyCirclePoll = async (req, res) => {
       success: true,
       data: serializeCirclePoll(refreshed, userId),
     });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// =========================================================================
+// 10. NOTIFICATIONS, BOOKMARKS & NOTES VAULT
+// =========================================================================
+
+export const listConnectNotifications = async (req, res) => {
+  try {
+    const userId = req.connectUser.id;
+    const [notifications, unreadCount] = await Promise.all([
+      prisma.connectNotification.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'desc' },
+        take: 30,
+      }),
+      prisma.connectNotification.count({
+        where: { userId, isRead: false },
+      }),
+    ]);
+
+    return res.json({
+      success: true,
+      data: { notifications, unreadCount },
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const markAllConnectNotificationsRead = async (req, res) => {
+  try {
+    const userId = req.connectUser.id;
+    await prisma.connectNotification.updateMany({
+      where: { userId, isRead: false },
+      data: { isRead: true },
+    });
+
+    return res.json({ success: true, message: 'All notifications marked as read.' });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const listConnectBookmarks = async (req, res) => {
+  try {
+    const userId = req.connectUser.id;
+    const rows = await prisma.connectBookmark.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+      include: {
+        post: {
+          include: {
+            author: {
+              select: {
+                id: true,
+                name: true,
+                avatarUrl: true,
+                district: true,
+                role: true,
+                status: true,
+              },
+            },
+            _count: { select: { likes: true, comments: true } },
+          },
+        },
+        teacher: {
+          include: {
+            _count: { select: { followers: true, posts: true } },
+          },
+        },
+      },
+    });
+
+    const posts = rows
+      .filter((r) => r.post)
+      .map((r) => ({
+        bookmarkId: r.id,
+        id: r.post.id,
+        content: r.post.content,
+        linkUrl: r.post.linkUrl || '',
+        subjectTag: r.post.subjectTag || '',
+        createdAt: r.post.createdAt,
+        likesCount: r.post._count.likes,
+        commentsCount: r.post._count.comments,
+        author: r.post.author,
+      }));
+
+    const teachers = rows
+      .filter((r) => r.teacher && r.teacher.role === 'TEACHER' && r.teacher.status === 'APPROVED')
+      .map((r) =>
+        sanitizeConnectUser(r.teacher, {
+          bookmarkId: r.id,
+          followersCount: r.teacher._count.followers,
+          postsCount: r.teacher._count.posts,
+          isBookmarked: true,
+        })
+      );
+
+    return res.json({ success: true, data: { posts, teachers } });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const toggleConnectBookmark = async (req, res) => {
+  try {
+    const userId = req.connectUser.id;
+    const postId = req.body?.postId ? parseInt(req.body.postId, 10) : null;
+    const teacherId = req.body?.teacherId ? parseInt(req.body.teacherId, 10) : null;
+
+    if ((!postId || isNaN(postId)) && (!teacherId || isNaN(teacherId))) {
+      return res.status(400).json({ success: false, message: 'Valid postId or teacherId is required.' });
+    }
+
+    if (postId && !isNaN(postId)) {
+      const existing = await prisma.connectBookmark.findFirst({
+        where: { userId, postId },
+      });
+      if (existing) {
+        await prisma.connectBookmark.delete({ where: { id: existing.id } });
+        return res.json({ success: true, data: { postId, isBookmarked: false } });
+      }
+      await prisma.connectBookmark.create({ data: { userId, postId } });
+      return res.json({ success: true, data: { postId, isBookmarked: true } });
+    }
+
+    const existing = await prisma.connectBookmark.findFirst({
+      where: { userId, teacherId },
+    });
+    if (existing) {
+      await prisma.connectBookmark.delete({ where: { id: existing.id } });
+      return res.json({ success: true, data: { teacherId, isBookmarked: false } });
+    }
+    await prisma.connectBookmark.create({ data: { userId, teacherId } });
+    return res.json({ success: true, data: { teacherId, isBookmarked: true } });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const listConnectResources = async (req, res) => {
+  try {
+    const { subject, grade, medium, q } = req.query;
+    const where = {};
+
+    if (subject && String(subject).trim() && String(subject).trim() !== 'All') {
+      where.subject = { contains: String(subject).trim() };
+    }
+    if (grade && String(grade).trim() && String(grade).trim() !== 'All') {
+      where.grade = String(grade).trim();
+    }
+    if (medium && String(medium).trim() && String(medium).trim() !== 'All') {
+      where.medium = String(medium).trim();
+    }
+    if (q && String(q).trim()) {
+      const search = String(q).trim();
+      where.OR = [
+        { title: { contains: search } },
+        { subject: { contains: search } },
+        { resourceType: { contains: search } },
+      ];
+    }
+
+    const resources = await prisma.connectResource.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+      include: {
+        uploader: {
+          select: { id: true, name: true, avatarUrl: true, district: true, role: true, status: true },
+        },
+      },
+    });
+
+    const data = resources.map((r) => ({
+      id: r.id,
+      title: r.title,
+      subject: r.subject,
+      grade: r.grade,
+      medium: r.medium,
+      resourceType: r.resourceType,
+      linkUrl: r.linkUrl,
+      createdAt: r.createdAt,
+      isOwn: Boolean(req.connectUser && req.connectUser.id === r.uploaderId),
+      uploader: r.uploader,
+    }));
+
+    return res.json({ success: true, data });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const createConnectResource = async (req, res) => {
+  try {
+    const user = req.connectUser;
+    if (user.role !== 'TEACHER' || user.status !== 'APPROVED') {
+      return res.status(403).json({
+        success: false,
+        message: 'Only approved teachers can upload free past papers and notes.',
+      });
+    }
+
+    const title = String(req.body?.title || '').trim().slice(0, 160);
+    const subject = String(req.body?.subject || '').trim().slice(0, 100);
+    const grade = String(req.body?.grade || 'A/L').trim().slice(0, 40);
+    const medium = String(req.body?.medium || user.medium || 'English').trim().slice(0, 30);
+    const resourceType = String(req.body?.resourceType || 'Short Note').trim().slice(0, 40);
+    const linkUrl = sanitizeSafeHttpUrl(req.body?.linkUrl);
+
+    if (!title || !subject || !linkUrl) {
+      return res.status(400).json({
+        success: false,
+        message: 'Title, subject, and a valid http/https link are required.',
+      });
+    }
+
+    const created = await prisma.connectResource.create({
+      data: {
+        uploaderId: user.id,
+        title,
+        subject,
+        grade,
+        medium,
+        resourceType,
+        linkUrl,
+      },
+      include: {
+        uploader: {
+          select: { id: true, name: true, avatarUrl: true, district: true, role: true, status: true },
+        },
+      },
+    });
+
+    return res.status(201).json({
+      success: true,
+      data: {
+        id: created.id,
+        title: created.title,
+        subject: created.subject,
+        grade: created.grade,
+        medium: created.medium,
+        resourceType: created.resourceType,
+        linkUrl: created.linkUrl,
+        createdAt: created.createdAt,
+        isOwn: true,
+        uploader: created.uploader,
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const deleteConnectResource = async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (isNaN(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid resource ID.' });
+    }
+
+    const existing = await prisma.connectResource.findFirst({
+      where: { id, uploaderId: req.connectUser.id },
+    });
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Resource not found.' });
+    }
+
+    await prisma.connectResource.delete({ where: { id } });
+    return res.json({ success: true, message: 'Resource deleted.' });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }

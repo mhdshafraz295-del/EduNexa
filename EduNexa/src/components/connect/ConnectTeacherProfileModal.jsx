@@ -112,9 +112,7 @@ export default function ConnectTeacherProfileModal({
     !isOwnProfile;
 
   const handleShare = async () => {
-    const shareUrl = `${window.location.origin}/connect?district=${encodeURIComponent(
-      teacher.district || ''
-    )}`;
+    const shareUrl = `${window.location.origin}/connect?teacher=${teacher.id}`;
     try {
       if (navigator.share) {
         await navigator.share({
@@ -125,9 +123,9 @@ export default function ConnectTeacherProfileModal({
         return;
       }
       await navigator.clipboard?.writeText(shareUrl);
-      showToast?.('Profile link copied');
+      showToast?.('Profile link copied!');
     } catch {
-      showToast?.('Profile link copied');
+      showToast?.('Profile link copied!');
     }
   };
 

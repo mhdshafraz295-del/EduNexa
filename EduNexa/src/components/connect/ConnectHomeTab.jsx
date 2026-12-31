@@ -20,6 +20,8 @@ import {
   Globe,
   Search,
   Star,
+  Bookmark,
+  BookOpen,
 } from 'lucide-react';
 
 const DEFAULT_SUBJECTS = [
@@ -184,6 +186,8 @@ export default function ConnectHomeTab({
   onDeletePost,
   onToggleLike,
   onToggleReaction,
+  onToggleBookmark,
+  onOpenNotesVault,
   onToggleFollow,
   onCreateCircle,
   onToggleJoinCircle,
@@ -385,9 +389,33 @@ export default function ConnectHomeTab({
     });
   }, [posts, feedSearchQuery]);
 
+  const examDaysLeft = useMemo(() => {
+    if (!currentUser?.examLabel || !currentUser?.examDate) return null;
+    const target = new Date(`${currentUser.examDate}T00:00:00`).getTime();
+    if (isNaN(target)) return null;
+    return Math.ceil((target - Date.now()) / 86400000);
+  }, [currentUser?.examLabel, currentUser?.examDate]);
+
   return (
     <div className="space-y-4">
-      {/* Section Header + Feed Switcher */}
+      {/* Slim Monochrome Exam Countdown Strip */}
+      {examDaysLeft !== null && (
+        <div className="rounded-xl bg-[#0F172A] text-white px-3.5 py-2 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#F5B700] shrink-0" />
+            <span className="text-xs font-bold truncate">{currentUser.examLabel}</span>
+          </div>
+          <span className="text-[11px] font-semibold text-slate-200 shrink-0 tabular-nums">
+            {examDaysLeft > 0
+              ? `${examDaysLeft} day${examDaysLeft === 1 ? '' : 's'} left`
+              : examDaysLeft === 0
+              ? 'Exam Day!'
+              : 'Completed'}
+          </span>
+        </div>
+      )}
+
+      {/* Section Header + Notes Vault + Feed Switcher */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
           <h2 className="text-sm font-bold text-[#0F172A] tracking-tight truncate">
@@ -396,25 +424,36 @@ export default function ConnectHomeTab({
           <span className="w-1.5 h-1.5 rounded-full bg-[#F5B700] shrink-0" />
         </div>
 
-        <div className="inline-flex rounded-xl bg-white border border-slate-200 p-0.5 shrink-0">
-          {[
-            { id: 'all', label: 'All Q&A' },
-            { id: 'following', label: 'Following' },
-          ].map((tab) => {
-            const active = feedFilter === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => onChangeFeedFilter?.(tab.id)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
-                  active ? 'bg-[#0F172A] text-white' : 'text-[#64748B] hover:text-[#0F172A]'
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => onOpenNotesVault?.()}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-slate-300 text-[11px] font-semibold text-[#0F172A] transition-colors"
+          >
+            <BookOpen className="w-3.5 h-3.5 text-[#0F172A]" />
+            <span>Notes Vault</span>
+          </button>
+
+          <div className="inline-flex rounded-xl bg-white border border-slate-200 p-0.5 shrink-0">
+            {[
+              { id: 'all', label: 'All Q&A' },
+              { id: 'following', label: 'Following' },
+            ].map((tab) => {
+              const active = feedFilter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => onChangeFeedFilter?.(tab.id)}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
+                    active ? 'bg-[#0F172A] text-white' : 'text-[#64748B] hover:text-[#0F172A]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -915,6 +954,22 @@ export default function ConnectHomeTab({
                       <span>{post.commentsCount || 0}</span>
                     </button>
                   </div>
+
+                  <button
+                    type="button"
+                    onClick={() => onToggleBookmark?.({ postId: post.id })}
+                    className={`p-1.5 rounded-full transition-colors ${
+                      post.isBookmarked
+                        ? 'text-[#0F172A] bg-slate-100'
+                        : 'text-[#64748B] hover:text-[#0F172A] hover:bg-slate-100'
+                    }`}
+                    aria-label={post.isBookmarked ? 'Remove bookmark' : 'Save post'}
+                    title={post.isBookmarked ? 'Saved' : 'Save post'}
+                  >
+                    <Bookmark
+                      className={`w-3.5 h-3.5 ${post.isBookmarked ? 'fill-[#0F172A]' : ''}`}
+                    />
+                  </button>
                 </div>
 
                 {/* Inline Chat-Style Threaded Replies */}

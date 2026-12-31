@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { CONNECT_DISTRICTS, CONNECT_MEDIUMS, getInitials } from './connectConstants';
-import { Search, MapPin, X, Users, Star } from 'lucide-react';
+import { Search, MapPin, X, Users, Star, Bookmark } from 'lucide-react';
 
 export default function ConnectSearchTab({
   teachers,
@@ -12,6 +12,7 @@ export default function ConnectSearchTab({
   selectedMedium,
   onChangeMedium,
   onToggleFollow,
+  onToggleBookmark,
   onMessageTeacher,
   onBookTeacher,
   onOpenTeacherProfile,
@@ -235,21 +236,37 @@ export default function ConnectSearchTab({
                   <p className="text-xs text-[#64748B] leading-relaxed line-clamp-2">{t.bio}</p>
                 )}
 
-                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
                   <button
                     type="button"
-                    onClick={() => onMessageTeacher?.(t)}
-                    className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-[#0F172A] hover:bg-slate-50 transition-colors"
+                    onClick={() => onToggleBookmark?.({ teacherId: t.id })}
+                    className={`p-1.5 rounded-lg border transition-colors ${
+                      t.isBookmarked
+                        ? 'bg-slate-100 border-slate-300 text-[#0F172A]'
+                        : 'bg-white border-slate-200 text-[#64748B] hover:text-[#0F172A]'
+                    }`}
+                    aria-label={t.isBookmarked ? 'Remove saved teacher' : 'Save teacher'}
+                    title={t.isBookmarked ? 'Saved' : 'Save teacher'}
                   >
-                    Message
+                    <Bookmark className={`w-3.5 h-3.5 ${t.isBookmarked ? 'fill-[#0F172A]' : ''}`} />
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => onBookTeacher?.(t)}
-                    className="px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold transition-colors"
-                  >
-                    Book
-                  </button>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onMessageTeacher?.(t)}
+                      className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-[#0F172A] hover:bg-slate-50 transition-colors"
+                    >
+                      Message
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onBookTeacher?.(t)}
+                      className="px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold transition-colors"
+                    >
+                      Book
+                    </button>
+                  </div>
                 </div>
               </div>
             );

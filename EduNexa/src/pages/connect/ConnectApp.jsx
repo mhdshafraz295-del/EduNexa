@@ -11,12 +11,13 @@ import ConnectBookingsTab from '../../components/connect/ConnectBookingsTab';
 import ConnectProfileTab from '../../components/connect/ConnectProfileTab';
 import ConnectTeacherProfileModal from '../../components/connect/ConnectTeacherProfileModal';
 import ConnectBookingModal from '../../components/connect/ConnectBookingModal';
+import ConnectNotesVaultModal from '../../components/connect/ConnectNotesVaultModal';
 import {
   connectRequest,
   getConnectToken,
   setConnectToken,
 } from '../../components/connect/connectApi';
-import { Download } from 'lucide-react';
+import { Download, Bell, X } from 'lucide-react';
 
 const SPLASH_SESSION_KEY = 'connect_splash_shown';
 const ONBOARDED_STORAGE_KEY = 'connect_onboarded';
@@ -29,6 +30,7 @@ const ONBOARDED_STORAGE_KEY = 'connect_onboarded';
 export default function ConnectApp() {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialDistrict = (searchParams.get('district') || '').trim();
+  const initialTeacherId = (searchParams.get('teacher') || '').trim();
 
   const [selectedDistrict, setSelectedDistrict] = useState(initialDistrict);
   const [searchQuery, setSearchQuery] = useState('');
@@ -45,7 +47,7 @@ export default function ConnectApp() {
   const [splashRunId, setSplashRunId] = useState(0);
 
   const [showOnboarding, setShowOnboarding] = useState(() => {
-    if (initialDistrict) return false;
+    if (initialDistrict || initialTeacherId) return false;
     try {
       return localStorage.getItem(ONBOARDED_STORAGE_KEY) !== '1';
     } catch {
@@ -60,6 +62,12 @@ export default function ConnectApp() {
   const [loadingTeacherProfile, setLoadingTeacherProfile] = useState(false);
   const [bookingModalTeacher, setBookingModalTeacher] = useState(null);
   const [bookingInitialSlot, setBookingInitialSlot] = useState(null);
+  const [notesVaultOpen, setNotesVaultOpen] = useState(false);
+
+  // Notifications state
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [notifOpen, setNotifOpen] = useState(false);
 
   // Live API Data
   const [feedFilter, setFeedFilter] = useState('all'); // 'all' | 'following'
@@ -105,7 +113,7 @@ export default function ConnectApp() {
     };
   }, []);
 
-  // Sync deep-link ?district=
+  // Sync deep-link ?district= and ?teacher=
   useEffect(() => {
     const paramDistrict = (searchParams.get('district') || '').trim();
     if (paramDistrict) {
@@ -114,6 +122,60 @@ export default function ConnectApp() {
       setShowOnboarding(false);
     }
   }, [searchParams]);
+
+  useEffect(() => {
+    const paramTeacher = (searchParams.get('teacher') || '').trim();
+    if (!paramTeacher) return;
+    const tid = parseInt(paramTeacher, 10);
+    if (isNaN(tid)) return;
+    setShowOnboarding(false);
+    setLoadingTeacherProfile(true);
+    connectRequest(`/teachers/${tid}`)
+      .then((res) => {
+        if (res.success && res.data) {
+          setSelectedTeacherProfile(res.data);
+        }
+      })
+      .catch(() => {})
+      .finally(() => setLoadingTeacherProfile(false));
+  }, [searchParams]);
+
+  // Fetch notifications when logged in
+  const fetchNotifications = useCallback(async () => {
+    if (!currentUser) {
+      setNotifications([]);
+      setUnreadCount(0);
+      return;
+    }
+    try {
+      const res = await connectRequest('/notifications');
+      if (res.success && res.data) {
+        setNotifications(res.data.notifications || []);
+        setUnreadCount(res.data.unreadCount || 0);
+      }
+    } catch {
+      // silent
+    }
+  }, [currentUser?.id]);
+
+  useEffect(() => {
+    fetchNotifications();
+    if (!currentUser) return;
+    const timer = setInterval(() => {
+      if (!document.hidden) fetchNotifications();
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [fetchNotifications, currentUser?.id]);
+
+  const handleMarkAllNotifsRead = async () => {
+    try {
+      await connectRequest('/notifications/read-all', { method: 'PUT' });
+      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+      setUnreadCount(0);
+    } catch {
+      // ignore
+    }
+  };
 
   // Swap manifest, theme-color, apple-touch-icon, and title ONLY while on /connect
   useEffect(() => {
@@ -426,6 +488,32 @@ export default function ConnectApp() {
         }
       } catch (err) {
         showToast(err.message || 'Could not update upvote', 'error');
+      }
+    });
+
+  const handleToggleBookmark = ({ postId, teacherId }) =>
+    requireAuthOr(async () => {
+      try {
+        const res = await connectRequest('/bookmarks/toggle', {
+          method: 'POST',
+          body: JSON.stringify({ postId: postId || null, teacherId: teacherId || null }),
+        });
+        if (res.success && res.data) {
+          const { isBookmarked } = res.data;
+          if (postId) {
+            setPosts((prev) =>
+              prev.map((p) => (p.id === postId ? { ...p, isBookmarked } : p))
+            );
+          }
+          if (teacherId) {
+            setTeachers((prev) =>
+              prev.map((t) => (t.id === teacherId ? { ...t, isBookmarked } : t))
+            );
+          }
+          showToast(isBookmarked ? 'Saved to bookmarks' : 'Removed from saved');
+        }
+      } catch (err) {
+        showToast(err.message || 'Could not update bookmark', 'error');
       }
     });
 
@@ -771,7 +859,22 @@ export default function ConnectApp() {
                 <span>Install</span>
               </button>
             )}
-            {!currentUser && (
+            {currentUser ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setNotifOpen((v) => !v);
+                  if (!notifOpen) fetchNotifications();
+                }}
+                className="relative p-2 rounded-lg border border-slate-200 bg-[#F8FAFC] hover:bg-slate-100 text-[#0F172A] transition-colors"
+                aria-label="Notifications"
+              >
+                <Bell className="w-4 h-4" />
+                {unreadCount > 0 && (
+                  <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#F5B700] ring-2 ring-white" />
+                )}
+              </button>
+            ) : (
               <button
                 type="button"
                 onClick={() => setAuthModalMode('login')}
@@ -782,6 +885,69 @@ export default function ConnectApp() {
             )}
           </div>
         </header>
+
+        {/* Notifications Dropdown Sheet */}
+        {notifOpen && currentUser && (
+          <>
+            <div className="fixed inset-0 z-30" onClick={() => setNotifOpen(false)} />
+            <div className="absolute right-3 top-14 z-40 w-[calc(100%-1.5rem)] max-w-sm rounded-2xl bg-white border border-slate-200 shadow-xl overflow-hidden">
+              <div className="px-4 py-2.5 border-b border-slate-200 flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[#0F172A]">
+                  Notifications {unreadCount > 0 ? `(${unreadCount})` : ''}
+                </span>
+                <div className="flex items-center gap-2">
+                  {unreadCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleMarkAllNotifsRead}
+                      className="text-[11px] font-semibold text-[#0F172A] hover:underline"
+                    >
+                      Mark all read
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setNotifOpen(false)}
+                    className="p-1 rounded text-[#64748B] hover:text-[#0F172A]"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+              <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
+                {notifications.length === 0 ? (
+                  <p className="p-5 text-center text-xs text-[#64748B]">No notifications yet.</p>
+                ) : (
+                  notifications.map((n) => (
+                    <button
+                      key={n.id}
+                      type="button"
+                      onClick={() => {
+                        setNotifOpen(false);
+                        if (n.linkTab) setActiveTab(n.linkTab);
+                      }}
+                      className={`w-full text-left px-4 py-2.5 hover:bg-slate-50 transition-colors flex items-start gap-2.5 ${
+                        !n.isRead ? 'bg-[#F8FAFC]' : 'bg-white'
+                      }`}
+                    >
+                      <span
+                        className={`mt-1.5 w-1.5 h-1.5 rounded-full shrink-0 ${
+                          !n.isRead ? 'bg-[#F5B700]' : 'bg-slate-300'
+                        }`}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-bold text-[#0F172A] leading-snug">{n.title}</p>
+                        {n.body && (
+                          <p className="text-[11px] text-[#64748B] line-clamp-2 mt-0.5">{n.body}</p>
+                        )}
+                      </div>
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+          </>
+        )}
 
         {/* Only Middle Content Scrolls (Full-Viewport when Active Chat is open) */}
         <main
@@ -806,6 +972,8 @@ export default function ConnectApp() {
               onDeletePost={handleDeletePost}
               onToggleLike={handleToggleLike}
               onToggleReaction={handleToggleReaction}
+              onToggleBookmark={handleToggleBookmark}
+              onOpenNotesVault={() => setNotesVaultOpen(true)}
               onToggleFollow={handleToggleFollow}
               onCreateCircle={handleCreateCircle}
               onToggleJoinCircle={handleToggleJoinCircle}
@@ -827,6 +995,7 @@ export default function ConnectApp() {
               selectedMedium={selectedMedium}
               onChangeMedium={setSelectedMedium}
               onToggleFollow={handleToggleFollow}
+              onToggleBookmark={handleToggleBookmark}
               onMessageTeacher={openChatWithPeer}
               onBookTeacher={handleBookTeacher}
               onOpenTeacherProfile={handleOpenTeacherProfile}
@@ -881,6 +1050,8 @@ export default function ConnectApp() {
               onOpenAuth={setAuthModalMode}
               onReplayOnboarding={handleReplayOnboarding}
               onReplaySplash={handleReplaySplash}
+              onOpenTeacherProfile={handleOpenTeacherProfile}
+              onToggleBookmark={handleToggleBookmark}
               showToast={showToast}
             />
           )}
@@ -943,6 +1114,15 @@ export default function ConnectApp() {
             setBookingInitialSlot(null);
           }}
           onConfirmBooking={handleConfirmBooking}
+        />
+      )}
+
+      {/* Free Past Papers & Notes Vault Modal */}
+      {notesVaultOpen && (
+        <ConnectNotesVaultModal
+          currentUser={currentUser}
+          onClose={() => setNotesVaultOpen(false)}
+          showToast={showToast}
         />
       )}
 
