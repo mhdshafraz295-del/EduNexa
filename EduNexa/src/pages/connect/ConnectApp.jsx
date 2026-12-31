@@ -1,17 +1,13 @@
-import React, { useEffect, useState, useCallback, useRef } from 'react';
+import React, { useEffect, useState, useCallback, useRef, lazy, Suspense } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import ConnectSplashScreen from '../../components/connect/ConnectSplashScreen';
 import ConnectOnboarding from '../../components/connect/ConnectOnboarding';
 import ConnectBottomNav from '../../components/connect/ConnectBottomNav';
-import ConnectAuthView from '../../components/connect/ConnectAuthView';
 import ConnectHomeTab from '../../components/connect/ConnectHomeTab';
 import ConnectSearchTab from '../../components/connect/ConnectSearchTab';
 import ConnectChatTab from '../../components/connect/ConnectChatTab';
 import ConnectBookingsTab from '../../components/connect/ConnectBookingsTab';
 import ConnectProfileTab from '../../components/connect/ConnectProfileTab';
-import ConnectTeacherProfileModal from '../../components/connect/ConnectTeacherProfileModal';
-import ConnectBookingModal from '../../components/connect/ConnectBookingModal';
-import ConnectNotesVaultModal from '../../components/connect/ConnectNotesVaultModal';
 import {
   connectRequest,
   getConnectToken,
@@ -19,8 +15,37 @@ import {
 } from '../../components/connect/connectApi';
 import { Download, Bell, X } from 'lucide-react';
 
+// Code-split heavy modals so /connect initial bundle loads fast
+const ConnectAuthView = lazy(() => import('../../components/connect/ConnectAuthView'));
+const ConnectTeacherProfileModal = lazy(() =>
+  import('../../components/connect/ConnectTeacherProfileModal')
+);
+const ConnectBookingModal = lazy(() => import('../../components/connect/ConnectBookingModal'));
+const ConnectNotesVaultModal = lazy(() =>
+  import('../../components/connect/ConnectNotesVaultModal')
+);
+
 const SPLASH_SESSION_KEY = 'connect_splash_shown';
 const ONBOARDED_STORAGE_KEY = 'connect_onboarded';
+
+function readConnectCache(key, fallback = []) {
+  try {
+    const raw = sessionStorage.getItem(key);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeConnectCache(key, value) {
+  try {
+    sessionStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 /**
  * Isolated root shell for EduNexa Connect (/connect).
@@ -69,26 +94,38 @@ export default function ConnectApp() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [notifOpen, setNotifOpen] = useState(false);
 
-  // Live API Data
+  // Live API Data (hydrated from session cache for instant tab rendering)
   const [feedFilter, setFeedFilter] = useState('all'); // 'all' | 'following'
   const [feedSubject, setFeedSubject] = useState('All');
-  const [posts, setPosts] = useState([]);
+  const [posts, setPosts] = useState(() => readConnectCache('connect_cache_posts', []));
   const [loadingPosts, setLoadingPosts] = useState(false);
 
-  const [circles, setCircles] = useState([]);
+  const [circles, setCircles] = useState(() => readConnectCache('connect_cache_circles', []));
   const [loadingCircles, setLoadingCircles] = useState(false);
 
-  const [teachers, setTeachers] = useState([]);
+  const [teachers, setTeachers] = useState(() => readConnectCache('connect_cache_teachers', []));
   const [loadingTeachers, setLoadingTeachers] = useState(false);
 
   const [bookings, setBookings] = useState([]);
   const [loadingBookings, setLoadingBookings] = useState(false);
 
-  const [threads, setThreads] = useState([]);
+  const [threads, setThreads] = useState(() => readConnectCache('connect_cache_threads', []));
   const [loadingThreads, setLoadingThreads] = useState(false);
   const [activePeer, setActivePeer] = useState(null);
   const [messages, setMessages] = useState([]);
   const [loadingMessages, setLoadingMessages] = useState(false);
+
+  // In-flight guards to prevent overlapping background polls
+  const threadsInFlightRef = useRef(false);
+  const notifsInFlightRef = useRef(false);
+  const postsLenRef = useRef(posts.length);
+  const circlesLenRef = useRef(circles.length);
+  const teachersLenRef = useRef(teachers.length);
+  const threadsLenRef = useRef(threads.length);
+  postsLenRef.current = posts.length;
+  circlesLenRef.current = circles.length;
+  teachersLenRef.current = teachers.length;
+  threadsLenRef.current = threads.length;
 
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [isInstalled, setIsInstalled] = useState(false);
@@ -140,13 +177,15 @@ export default function ConnectApp() {
       .finally(() => setLoadingTeacherProfile(false));
   }, [searchParams]);
 
-  // Fetch notifications when logged in
+  // Fetch notifications when logged in (non-overlapping, pauses when tab hidden)
   const fetchNotifications = useCallback(async () => {
     if (!currentUser) {
       setNotifications([]);
       setUnreadCount(0);
       return;
     }
+    if (notifsInFlightRef.current) return;
+    notifsInFlightRef.current = true;
     try {
       const res = await connectRequest('/notifications');
       if (res.success && res.data) {
@@ -155,6 +194,8 @@ export default function ConnectApp() {
       }
     } catch {
       // silent
+    } finally {
+      notifsInFlightRef.current = false;
     }
   }, [currentUser?.id]);
 
@@ -164,7 +205,14 @@ export default function ConnectApp() {
     const timer = setInterval(() => {
       if (!document.hidden) fetchNotifications();
     }, 30000);
-    return () => clearInterval(timer);
+    const onVisible = () => {
+      if (!document.hidden) fetchNotifications();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [fetchNotifications, currentUser?.id]);
 
   const handleMarkAllNotifsRead = async () => {
@@ -266,49 +314,69 @@ export default function ConnectApp() {
     fetchMe();
   }, [fetchMe]);
 
-  // Fetch Posts (Home)
+  // Fetch Posts (Home — silent refresh if cache already populated)
   const fetchPosts = useCallback(async () => {
+    const showSpinner = postsLenRef.current === 0;
     try {
-      setLoadingPosts(true);
+      if (showSpinner) setLoadingPosts(true);
       const params = new URLSearchParams({ filter: feedFilter });
       if (feedSubject && feedSubject !== 'All') params.set('subject', feedSubject);
       const res = await connectRequest(`/posts?${params.toString()}`);
-      if (res.success) setPosts(res.data || []);
+      if (res.success) {
+        const list = res.data || [];
+        setPosts(list);
+        if (feedFilter === 'all' && (!feedSubject || feedSubject === 'All')) {
+          writeConnectCache('connect_cache_posts', list.slice(0, 20));
+        }
+      }
     } catch {
-      setPosts([]);
+      if (showSpinner) setPosts([]);
     } finally {
-      setLoadingPosts(false);
+      if (showSpinner) setLoadingPosts(false);
     }
   }, [feedFilter, feedSubject, currentUser?.id]);
 
-  // Fetch Study Circles (Home)
+  // Fetch Study Circles (Home — silent refresh if cache already populated)
   const fetchCircles = useCallback(async () => {
+    const showSpinner = circlesLenRef.current === 0;
     try {
-      setLoadingCircles(true);
+      if (showSpinner) setLoadingCircles(true);
       const res = await connectRequest('/circles');
-      if (res.success) setCircles(res.data || []);
+      if (res.success) {
+        const list = res.data || [];
+        setCircles(list);
+        writeConnectCache('connect_cache_circles', list.slice(0, 20));
+      }
     } catch {
-      setCircles([]);
+      if (showSpinner) setCircles([]);
     } finally {
-      setLoadingCircles(false);
+      if (showSpinner) setLoadingCircles(false);
     }
   }, [currentUser?.id]);
 
-  // Fetch Approved Teachers (Search)
+  // Fetch Approved Teachers (Search — silent refresh if cache already populated)
   const fetchTeachers = useCallback(async () => {
+    const isUnfiltered = !selectedDistrict && (!selectedMedium || selectedMedium === 'All') && !searchQuery.trim();
+    const showSpinner = teachersLenRef.current === 0;
     try {
-      setLoadingTeachers(true);
+      if (showSpinner) setLoadingTeachers(true);
       const params = new URLSearchParams();
       if (selectedDistrict) params.set('district', selectedDistrict);
       if (selectedMedium && selectedMedium !== 'All') params.set('medium', selectedMedium);
       if (searchQuery.trim()) params.set('q', searchQuery.trim());
       const qs = params.toString();
       const res = await connectRequest(`/teachers${qs ? `?${qs}` : ''}`);
-      if (res.success) setTeachers(res.data || []);
+      if (res.success) {
+        const list = res.data || [];
+        setTeachers(list);
+        if (isUnfiltered) {
+          writeConnectCache('connect_cache_teachers', list.slice(0, 25));
+        }
+      }
     } catch {
-      setTeachers([]);
+      if (showSpinner) setTeachers([]);
     } finally {
-      setLoadingTeachers(false);
+      if (showSpinner) setLoadingTeachers(false);
     }
   }, [selectedDistrict, selectedMedium, searchQuery, currentUser?.id]);
 
@@ -329,7 +397,7 @@ export default function ConnectApp() {
     }
   }, [currentUser]);
 
-  // Fetch Message Threads (supports silent background polling)
+  // Fetch Message Threads (non-overlapping, silent refresh if cache populated)
   const fetchThreads = useCallback(
     async (silent = false) => {
       if (!currentUser) {
@@ -337,26 +405,42 @@ export default function ConnectApp() {
         return;
       }
       if (silent && typeof document !== 'undefined' && document.hidden) return;
+      if (threadsInFlightRef.current) return;
+      threadsInFlightRef.current = true;
+      const showSpinner = !silent && threadsLenRef.current === 0;
       try {
-        if (!silent) setLoadingThreads(true);
+        if (showSpinner) setLoadingThreads(true);
         const res = await connectRequest('/messages/threads');
-        if (res.success) setThreads(res.data || []);
+        if (res.success) {
+          const list = res.data || [];
+          setThreads(list);
+          writeConnectCache('connect_cache_threads', list.slice(0, 20));
+        }
       } catch {
-        if (!silent) setThreads([]);
+        if (showSpinner) setThreads([]);
       } finally {
-        if (!silent) setLoadingThreads(false);
+        threadsInFlightRef.current = false;
+        if (showSpinner) setLoadingThreads(false);
       }
     },
     [currentUser]
   );
 
-  // Poll DM unread counts every 12s while logged in
+  // Smart DM polling: 12s on Chat tab, 20s on other tabs; pauses when tab hidden
   useEffect(() => {
     if (!currentUser) return;
     fetchThreads(true);
-    const timer = setInterval(() => fetchThreads(true), 12000);
-    return () => clearInterval(timer);
-  }, [currentUser, fetchThreads]);
+    const intervalMs = activeTab === 'chat' ? 12000 : 20000;
+    const timer = setInterval(() => fetchThreads(true), intervalMs);
+    const onVisible = () => {
+      if (!document.hidden) fetchThreads(true);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [currentUser, activeTab, fetchThreads]);
 
   useEffect(() => {
     if (activeTab === 'home') {
@@ -1107,56 +1191,59 @@ export default function ConnectApp() {
         />
       </div>
 
-      {/* Public Teacher Profile Modal */}
-      {selectedTeacherProfile && (
-        <ConnectTeacherProfileModal
-          teacher={selectedTeacherProfile}
-          loading={loadingTeacherProfile}
-          currentUser={currentUser}
-          onClose={() => setSelectedTeacherProfile(null)}
-          onToggleFollow={handleToggleFollow}
-          onMessageTeacher={openChatWithPeer}
-          onBookTeacher={handleBookTeacher}
-          onSaveBooking={handleSaveBooking}
-          showToast={showToast}
-        />
-      )}
+      {/* Lazy-Loaded Modals */}
+      <Suspense fallback={null}>
+        {/* Public Teacher Profile Modal */}
+        {selectedTeacherProfile && (
+          <ConnectTeacherProfileModal
+            teacher={selectedTeacherProfile}
+            loading={loadingTeacherProfile}
+            currentUser={currentUser}
+            onClose={() => setSelectedTeacherProfile(null)}
+            onToggleFollow={handleToggleFollow}
+            onMessageTeacher={openChatWithPeer}
+            onBookTeacher={handleBookTeacher}
+            onSaveBooking={handleSaveBooking}
+            showToast={showToast}
+          />
+        )}
 
-      {/* Booking Modal with Optional Bank Slip Upload */}
-      {bookingModalTeacher && (
-        <ConnectBookingModal
-          teacher={bookingModalTeacher}
-          initialSlot={bookingInitialSlot}
-          onClose={() => {
-            setBookingModalTeacher(null);
-            setBookingInitialSlot(null);
-          }}
-          onConfirmBooking={handleConfirmBooking}
-        />
-      )}
+        {/* Booking Modal with Optional Bank Slip Upload */}
+        {bookingModalTeacher && (
+          <ConnectBookingModal
+            teacher={bookingModalTeacher}
+            initialSlot={bookingInitialSlot}
+            onClose={() => {
+              setBookingModalTeacher(null);
+              setBookingInitialSlot(null);
+            }}
+            onConfirmBooking={handleConfirmBooking}
+          />
+        )}
 
-      {/* Free Past Papers & Notes Vault Modal */}
-      {notesVaultOpen && (
-        <ConnectNotesVaultModal
-          currentUser={currentUser}
-          onClose={() => setNotesVaultOpen(false)}
-          showToast={showToast}
-        />
-      )}
+        {/* Free Past Papers & Notes Vault Modal */}
+        {notesVaultOpen && (
+          <ConnectNotesVaultModal
+            currentUser={currentUser}
+            onClose={() => setNotesVaultOpen(false)}
+            showToast={showToast}
+          />
+        )}
 
-      {/* PickMe-Style Connect Auth Modal */}
-      {authModalMode && (
-        <ConnectAuthView
-          initialMode={authModalMode}
-          onClose={() => setAuthModalMode(null)}
-          onAuthSuccess={(user, opts) => {
-            setCurrentUser(user);
-            if (!opts?.keepModalOpen) {
-              setAuthModalMode(null);
-            }
-          }}
-        />
-      )}
+        {/* PickMe-Style Connect Auth Modal */}
+        {authModalMode && (
+          <ConnectAuthView
+            initialMode={authModalMode}
+            onClose={() => setAuthModalMode(null)}
+            onAuthSuccess={(user, opts) => {
+              setCurrentUser(user);
+              if (!opts?.keepModalOpen) {
+                setAuthModalMode(null);
+              }
+            }}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

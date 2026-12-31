@@ -1,7 +1,8 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, lazy, Suspense } from 'react';
 import { CONNECT_DISTRICTS, getInitials } from './connectConstants';
 import { connectRequest } from './connectApi';
-import ConnectCircleChatModal from './ConnectCircleChatModal';
+
+const ConnectCircleChatModal = lazy(() => import('./ConnectCircleChatModal'));
 import {
   ArrowUp,
   Trash2,
@@ -525,6 +526,8 @@ export default function ConnectHomeTab({
               <img
                 src={currentUser.avatarUrl}
                 alt={currentUser.name}
+                loading="lazy"
+                decoding="async"
                 className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0 mt-0.5"
               />
             ) : (
@@ -712,6 +715,8 @@ export default function ConnectHomeTab({
                         <img
                           src={circle.creator.avatarUrl}
                           alt={circle.name}
+                          loading="lazy"
+                          decoding="async"
                           className="w-11 h-11 rounded-xl object-cover border border-slate-200"
                         />
                         <span
@@ -849,6 +854,8 @@ export default function ConnectHomeTab({
                       <img
                         src={post.author.avatarUrl}
                         alt={post.author.name}
+                        loading="lazy"
+                        decoding="async"
                         className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0"
                       />
                     ) : (
@@ -1064,6 +1071,8 @@ export default function ConnectHomeTab({
                                   <img
                                     src={c.author.avatarUrl}
                                     alt={c.author.name}
+                                    loading="lazy"
+                                    decoding="async"
                                     className="w-6 h-6 rounded-full object-cover border border-slate-200 shrink-0 mt-0.5"
                                   />
                                 ) : (
@@ -1143,24 +1152,26 @@ export default function ConnectHomeTab({
         </div>
       )}
 
-      {/* Study Circle Group Chat Modal */}
+      {/* Lazy-Loaded Study Circle Group Chat Modal */}
       {activeChatCircle && (
-        <ConnectCircleChatModal
-          circle={activeChatCircle}
-          currentUser={currentUser}
-          onClose={() => {
-            try {
-              localStorage.setItem(
-                `connect_circle_seen_${activeChatCircle.id}`,
-                new Date().toISOString()
-              );
-            } catch {}
-            setCircleSeenTick((n) => n + 1);
-            setActiveChatCircle(null);
-          }}
-          onOpenTeacherProfile={onOpenTeacherProfile}
-          showToast={showToast}
-        />
+        <Suspense fallback={null}>
+          <ConnectCircleChatModal
+            circle={activeChatCircle}
+            currentUser={currentUser}
+            onClose={() => {
+              try {
+                localStorage.setItem(
+                  `connect_circle_seen_${activeChatCircle.id}`,
+                  new Date().toISOString()
+                );
+              } catch {}
+              setCircleSeenTick((n) => n + 1);
+              setActiveChatCircle(null);
+            }}
+            onOpenTeacherProfile={onOpenTeacherProfile}
+            showToast={showToast}
+          />
+        </Suspense>
       )}
 
       {/* Create Study Circle Modal (Approved Teachers) */}

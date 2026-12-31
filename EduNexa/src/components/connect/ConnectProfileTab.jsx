@@ -456,6 +456,8 @@ export default function ConnectProfileTab({
                 <img
                   src={avatarUrl}
                   alt={currentUser.name}
+                  loading="lazy"
+                  decoding="async"
                   className="w-16 h-16 rounded-full object-cover border border-slate-200"
                 />
               ) : (
@@ -991,6 +993,8 @@ export default function ConnectProfileTab({
                             <img
                               src={t.avatarUrl}
                               alt={t.name}
+                              loading="lazy"
+                              decoding="async"
                               className="w-10 h-10 rounded-full object-cover border border-slate-200 shrink-0"
                             />
                           ) : (
@@ -1079,6 +1083,8 @@ export default function ConnectProfileTab({
                                 <img
                                   src={p.author.avatarUrl}
                                   alt={p.author.name}
+                                  loading="lazy"
+                                  decoding="async"
                                   className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0"
                                 />
                               ) : (

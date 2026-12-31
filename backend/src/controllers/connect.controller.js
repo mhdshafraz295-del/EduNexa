@@ -573,10 +573,28 @@ export const listApprovedTeachers = async (req, res) => {
     const teachers = await prisma.connectUser.findMany({
       where,
       orderBy: { createdAt: 'desc' },
-      include: {
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        status: true,
+        avatarUrl: true,
+        district: true,
+        medium: true,
+        subjects: true,
+        qualification: true,
+        hourlyRate: true,
+        bio: true,
+        isOnline: true,
+        isPhysical: true,
+        availabilityStatus: true,
+        isFeatured: true,
+        featuredUntil: true,
+        createdAt: true,
         _count: { select: { followers: true, posts: true } },
       },
-      take: 100,
+      take: 60,
     });
 
     const teacherIds = teachers.map((t) => t.id);
@@ -868,8 +886,14 @@ export const listPosts = async (req, res) => {
     const posts = await prisma.connectPost.findMany({
       where,
       orderBy: { createdAt: 'desc' },
-      take: 60,
-      include: {
+      take: 30,
+      select: {
+        id: true,
+        authorId: true,
+        content: true,
+        linkUrl: true,
+        subjectTag: true,
+        createdAt: true,
         author: {
           select: {
             id: true,
@@ -1797,7 +1821,14 @@ export const listMessageThreads = async (req, res) => {
           OR: [{ senderId: userId }, { receiverId: userId }],
         },
         orderBy: { createdAt: 'desc' },
-        include: {
+        select: {
+          id: true,
+          senderId: true,
+          receiverId: true,
+          body: true,
+          linkUrl: true,
+          imageExpiresAt: true,
+          createdAt: true,
           sender: {
             select: {
               id: true,
@@ -1823,7 +1854,7 @@ export const listMessageThreads = async (req, res) => {
             },
           },
         },
-        take: 300,
+        take: 150,
       }),
       prisma.connectMessage.groupBy({
         by: ['senderId'],
@@ -1843,7 +1874,7 @@ export const listMessageThreads = async (req, res) => {
         unreadCount: unreadBySender.get(peer.id) || 0,
         lastMessage: {
           id: msg.id,
-          body: msg.body || (msg.imageUrl ? 'Photo' : msg.linkUrl ? 'Link' : ''),
+          body: msg.body || (msg.imageExpiresAt ? 'Photo' : msg.linkUrl ? 'Link' : ''),
           senderId: msg.senderId,
           createdAt: msg.createdAt,
         },
@@ -1925,8 +1956,8 @@ export const getMessagesWithUser = async (req, res) => {
             { senderId: peerId, receiverId: meId },
           ],
         },
-        orderBy: { createdAt: 'asc' },
-        take: 200,
+        orderBy: { createdAt: 'desc' },
+        take: 50,
       }),
     ]);
 
@@ -1940,7 +1971,7 @@ export const getMessagesWithUser = async (req, res) => {
       data: { isRead: true },
     });
 
-    const serialized = messages.map((m) => ({
+    const serialized = messages.reverse().map((m) => ({
       id: m.id,
       senderId: m.senderId,
       receiverId: m.receiverId,
@@ -2535,8 +2566,8 @@ export const listStudyCircleMessages = async (req, res) => {
 
     const messages = await prisma.connectStudyCircleMessage.findMany({
       where: { circleId },
-      orderBy: { createdAt: 'asc' },
-      take: 200,
+      orderBy: { createdAt: 'desc' },
+      take: 50,
       include: {
         sender: {
           select: {
@@ -2559,7 +2590,7 @@ export const listStudyCircleMessages = async (req, res) => {
       },
     });
 
-    const data = messages.map((m) => ({
+    const data = messages.reverse().map((m) => ({
       id: m.id,
       circleId: m.circleId,
       senderId: m.senderId,

@@ -143,6 +143,8 @@ export default function ConnectChatTab({
                 <img
                   src={activePeer.avatarUrl}
                   alt={activePeer.name}
+                  loading="lazy"
+                  decoding="async"
                   className="w-9 h-9 rounded-full object-cover border border-slate-200"
                 />
               ) : (
@@ -195,6 +197,8 @@ export default function ConnectChatTab({
                 <img
                   src={activePeer.avatarUrl}
                   alt={activePeer.name}
+                  loading="lazy"
+                  decoding="async"
                   className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0"
                 />
               ) : (
@@ -207,6 +211,8 @@ export default function ConnectChatTab({
                 <img
                   src={currentUser.avatarUrl}
                   alt={currentUser.name}
+                  loading="lazy"
+                  decoding="async"
                   className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0"
                 />
               ) : (
@@ -254,6 +260,7 @@ export default function ConnectChatTab({
                             alt="Chat attachment"
                             className="w-full max-h-52 object-cover rounded-xl border border-black/10"
                             loading="lazy"
+                            decoding="async"
                           />
                         </button>
                         {formatExpiryRemaining(msg.imageExpiresAt) && (
@@ -481,6 +488,8 @@ export default function ConnectChatTab({
                     <img
                       src={peer.avatarUrl}
                       alt={peer.name}
+                      loading="lazy"
+                      decoding="async"
                       className="w-10 h-10 rounded-full object-cover border border-slate-200"
                     />
                   ) : (

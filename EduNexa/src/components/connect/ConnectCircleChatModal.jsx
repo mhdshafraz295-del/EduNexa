@@ -98,6 +98,8 @@ const CircleMessageRow = React.memo(function CircleMessageRow({
       <img
         src={senderAvatar}
         alt={senderName}
+        loading="lazy"
+        decoding="async"
         className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0"
       />
     ) : (
@@ -226,6 +228,7 @@ const CircleMessageRow = React.memo(function CircleMessageRow({
                   alt="Circle attachment"
                   className="w-full max-h-52 object-cover rounded-xl border border-black/10"
                   loading="lazy"
+                  decoding="async"
                 />
               </button>
               {formatExpiryRemaining(msg.imageExpiresAt) && (
@@ -380,11 +383,14 @@ export default function ConnectCircleChatModal({
   const inputRef = useRef(null);
   const imageInputRef = useRef(null);
   const prevStreamLenRef = useRef(0);
+  const inFlightRef = useRef(false);
 
   const fetchCircleStream = useCallback(
     async (silent = false) => {
       if (!circle?.id) return;
       if (silent && typeof document !== 'undefined' && document.hidden) return;
+      if (inFlightRef.current) return;
+      inFlightRef.current = true;
       try {
         if (!silent) setLoading(true);
         const [msgRes, pollRes] = await Promise.all([
@@ -409,6 +415,7 @@ export default function ConnectCircleChatModal({
           showToast?.(err.message || 'Could not load circle chat', 'error');
         }
       } finally {
+        inFlightRef.current = false;
         if (!silent) setLoading(false);
       }
     },
