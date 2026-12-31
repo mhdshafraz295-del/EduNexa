@@ -543,24 +543,7 @@ export default function LandingPage({ previewData = null }) {
             </div>
 
             {/* Navbar Actions */}
-            <div className="hidden sm:flex items-center gap-3">
-              {/* EduNexa Connect Quick Shortcut */}
-              <Link
-                to="/connect"
-                className="relative group inline-flex items-center justify-center pt-2 px-1"
-                title="Open EduNexa Connect — Installable Tutor & Student App"
-                aria-label="Open EduNexa Connect App (Install it)"
-              >
-                <span className="absolute -top-1 left-1/2 -translate-x-1/2 bg-[#F5B700] text-[#0F172A] text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap shadow-sm leading-none z-10">
-                  Install it
-                </span>
-                <img
-                  src="/icons/connect-icon-192.png"
-                  alt="EduNexa Connect"
-                  className="w-8 h-8 rounded-xl shadow-sm object-cover border border-[#F5B700]/50 animate-[bounce_2.4s_ease-in-out_infinite] group-hover:scale-105 transition-transform"
-                />
-              </Link>
-
+            <div className="hidden sm:flex items-center gap-2.5">
               {user ? (
                 <Link
                   to={getDashboardLink()}
@@ -589,24 +572,8 @@ export default function LandingPage({ previewData = null }) {
               )}
             </div>
 
-            {/* Mobile Header Shortcut + Hamburger Toggle */}
-            <div className="flex sm:hidden items-center gap-2.5">
-              <Link
-                to="/connect"
-                className="relative inline-flex items-center justify-center pt-2 px-0.5"
-                title="Open EduNexa Connect"
-                aria-label="Open EduNexa Connect App (Install it)"
-              >
-                <span className="absolute -top-1 left-1/2 -translate-x-1/2 bg-[#F5B700] text-[#0F172A] text-[9px] font-bold px-1.5 py-0.5 rounded-full whitespace-nowrap shadow-sm leading-none z-10">
-                  Install it
-                </span>
-                <img
-                  src="/icons/connect-icon-192.png"
-                  alt="EduNexa Connect"
-                  className="w-8 h-8 rounded-xl shadow-sm object-cover border border-[#F5B700]/50 animate-[bounce_2.4s_ease-in-out_infinite]"
-                />
-              </Link>
-
+            {/* Mobile Hamburger Toggle */}
+            <div className="flex sm:hidden items-center">
               <button
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
                 className="p-2 rounded-lg text-slate-700 hover:bg-slate-100 transition-colors duration-150 ease-out"
@@ -1982,17 +1949,22 @@ export default function LandingPage({ previewData = null }) {
         </div>
       </footer>
 
-      {/* CLEAN FLOATING WHATSAPP BUTTON */}
-      <a
-        href={REAL_WHATSAPP_HREF}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label="Chat with EduNexa on WhatsApp"
-        className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold border border-emerald-700 shadow-md transition-all duration-150 ease-out active:scale-[0.98]"
+      {/* FLOATING EDUNEXA CONNECT SHORTCUT (BOTTOM-RIGHT) */}
+      <Link
+        to="/connect"
+        aria-label="Install EduNexa Connect App"
+        title="Open & Install EduNexa Connect"
+        className="fixed bottom-6 right-6 z-50 flex flex-col items-center gap-1 group"
       >
-        <MessageCircle className="w-4 h-4 shrink-0" />
-        <span className="hidden sm:inline">WhatsApp</span>
-      </a>
+        <span className="text-[11px] font-bold text-black bg-white/95 border border-slate-200 px-2 py-0.5 rounded-full shadow-sm whitespace-nowrap leading-none">
+          Install it
+        </span>
+        <img
+          src="/icons/connect-icon-192.png"
+          alt="EduNexa Connect"
+          className="w-14 h-14 rounded-2xl shadow-lg object-cover border border-black/10 animate-[bounce_2.4s_ease-in-out_infinite] group-hover:scale-105 transition-transform"
+        />
+      </Link>
 
       {/* LIGHTBOX MODAL */}
       {lightboxImage && (
