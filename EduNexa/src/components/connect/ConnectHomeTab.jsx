@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { CONNECT_DISTRICTS, getInitials } from './connectConstants';
 import { connectRequest } from './connectApi';
 import {
@@ -17,6 +17,8 @@ import {
   Play,
   Video,
   Globe,
+  Search,
+  Star,
 } from 'lucide-react';
 
 const DEFAULT_SUBJECTS = [
@@ -217,10 +219,8 @@ export default function ConnectHomeTab({
     return list;
   }, [currentUser?.subjects, posts, feedSubject]);
 
-  const filterPills = useMemo(
-    () => ['All', ...dynamicSubjects.map((s) => `#${s}`)],
-    [dynamicSubjects]
-  );
+  const replyInputRef = useRef(null);
+  const [feedSearchQuery, setFeedSearchQuery] = useState('');
 
   const [content, setContent] = useState('');
   const [subjectTag, setSubjectTag] = useState(() => dynamicSubjects[0] || 'Maths');
@@ -306,6 +306,12 @@ export default function ConnectHomeTab({
     }
     setOpenCommentsPostId(postId);
     setReplyDraft('');
+    setTimeout(() => {
+      if (replyInputRef.current) {
+        replyInputRef.current.focus();
+        replyInputRef.current.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }
+    }, 80);
     try {
       setLoadingCommentsId(postId);
       const res = await connectRequest(`/posts/${postId}/comments`);
@@ -365,6 +371,18 @@ export default function ConnectHomeTab({
     }
   };
 
+  const filteredPosts = useMemo(() => {
+    const q = feedSearchQuery.trim().toLowerCase().replace(/^#+/, '');
+    if (!q) return posts;
+    return posts.filter((p) => {
+      const contentMatch = (p.content || '').toLowerCase().includes(q);
+      const subjectMatch = (p.subjectTag || '').toLowerCase().includes(q);
+      const authorMatch = (p.author?.name || '').toLowerCase().includes(q);
+      const districtMatch = (p.author?.district || '').toLowerCase().includes(q);
+      return contentMatch || subjectMatch || authorMatch || districtMatch;
+    });
+  }, [posts, feedSearchQuery]);
+
   return (
     <div className="space-y-4">
       {/* Section Header + Feed Switcher */}
@@ -396,6 +414,28 @@ export default function ConnectHomeTab({
             );
           })}
         </div>
+      </div>
+
+      {/* Compact Feed Search Bar */}
+      <div className="relative">
+        <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <input
+          type="text"
+          value={feedSearchQuery}
+          onChange={(e) => setFeedSearchQuery(e.target.value)}
+          placeholder="Search posts, topics, or #subject..."
+          className="w-full pl-9 pr-8 py-2 rounded-xl bg-white border border-slate-200 text-xs font-medium text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:border-[#0F172A]"
+        />
+        {feedSearchQuery && (
+          <button
+            type="button"
+            onClick={() => setFeedSearchQuery('')}
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#64748B] hover:text-[#0F172A]"
+            aria-label="Clear feed search"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        )}
       </div>
 
       {/* Pending Teacher Banner */}
@@ -626,54 +666,34 @@ export default function ConnectHomeTab({
         )}
       </div>
 
-      {/* Dynamic #Subject Hashtag Filter Pills */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-        {filterPills.map((tag) => {
-          const clean = tag === 'All' ? 'All' : tag.replace(/^#/, '');
-          const active = (feedSubject || 'All') === clean;
-          return (
-            <button
-              key={tag}
-              type="button"
-              onClick={() => onChangeFeedSubject?.(clean)}
-              className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition-colors ${
-                active
-                  ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                  : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300 hover:text-[#0F172A]'
-              }`}
-            >
-              {tag}
-            </button>
-          );
-        })}
-      </div>
-
       {/* Text-First Q&A Feed */}
       {loading ? (
         <div className="py-10 flex justify-center">
           <div className="w-6 h-6 border-2 border-[#0F172A] border-t-transparent rounded-full animate-spin" />
         </div>
-      ) : posts.length === 0 ? (
+      ) : filteredPosts.length === 0 ? (
         <div className="rounded-2xl bg-white border border-slate-200 p-7 text-center space-y-2.5">
           <div className="w-10 h-10 mx-auto rounded-full bg-[#F8FAFC] border border-slate-200 flex items-center justify-center text-[#64748B]">
             <FileText className="w-4 h-4" />
           </div>
           <p className="text-sm font-bold text-[#0F172A]">
-            {feedFilter === 'following'
+            {feedSearchQuery.trim()
+              ? `No posts matching "${feedSearchQuery.trim()}"`
+              : feedFilter === 'following'
               ? 'No posts from teachers you follow'
-              : feedSubject && feedSubject !== 'All'
-              ? `No #${feedSubject} discussions yet`
               : 'No questions or tips yet'}
           </p>
           <p className="text-xs text-[#64748B] max-w-xs mx-auto">
-            {feedFilter === 'following'
+            {feedSearchQuery.trim()
+              ? 'Try another keyword or clear your search.'
+              : feedFilter === 'following'
               ? 'Follow approved teachers from Search to see their updates here.'
               : 'Ask a study question or share a helpful tip to start the conversation.'}
           </p>
         </div>
       ) : (
         <div className="space-y-3">
-          {posts.map((post) => {
+          {filteredPosts.map((post) => {
             const isCommentsOpen = openCommentsPostId === post.id;
             const isPickerOpen = openReactionPickerId === post.id;
             const postComments = commentsByPost[post.id] || [];
@@ -720,10 +740,18 @@ export default function ConnectHomeTab({
                           {post.author?.name}
                         </h3>
                         {isAuthorTeacher ? (
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#F8FAFC] border border-slate-200 text-[9px] font-bold uppercase text-[#0F172A]">
-                            <span className="w-1.5 h-1.5 rounded-full bg-[#F5B700]" />
-                            Teacher
-                          </span>
+                          <>
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#F8FAFC] border border-slate-200 text-[9px] font-bold uppercase text-[#0F172A]">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#F5B700]" />
+                              Teacher
+                            </span>
+                            {post.author?.reviewsCount > 0 && post.author?.avgRating && (
+                              <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[#0F172A]">
+                                <Star className="w-2.5 h-2.5 fill-[#F5B700] text-[#F5B700]" />
+                                {Number(post.author.avgRating).toFixed(1)}
+                              </span>
+                            )}
+                          </>
                         ) : (
                           <span className="px-1.5 py-0.5 rounded bg-[#F8FAFC] border border-slate-200 text-[9px] font-semibold uppercase text-[#64748B]">
                             Student
@@ -946,6 +974,7 @@ export default function ConnectHomeTab({
                       className="flex items-center gap-2 pt-1"
                     >
                       <input
+                        ref={replyInputRef}
                         type="text"
                         value={replyDraft}
                         onChange={(e) => setReplyDraft(e.target.value)}

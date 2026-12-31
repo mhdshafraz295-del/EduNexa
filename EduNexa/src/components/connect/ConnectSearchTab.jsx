@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { CONNECT_DISTRICTS, CONNECT_MEDIUMS, getInitials } from './connectConstants';
-import { Search, MapPin, X, Users } from 'lucide-react';
+import { Search, MapPin, X, Users, Star } from 'lucide-react';
 
 export default function ConnectSearchTab({
   teachers,
@@ -207,6 +207,17 @@ export default function ConnectSearchTab({
 
                 {/* Compact Metadata Chips */}
                 <div className="flex items-center gap-1.5 flex-wrap">
+                  {t.reviewsCount > 0 && t.avgRating ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#F8FAFC] border border-slate-200 text-[10px] font-semibold text-[#0F172A]">
+                      <Star className="w-2.5 h-2.5 fill-[#F5B700] text-[#F5B700]" />
+                      <span>{Number(t.avgRating).toFixed(1)}</span>
+                      <span className="text-[#64748B]">({t.reviewsCount})</span>
+                    </span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded-md bg-[#F8FAFC] border border-slate-200 text-[10px] font-semibold text-[#64748B]">
+                      New
+                    </span>
+                  )}
                   <span className="px-2 py-0.5 rounded-md bg-[#F8FAFC] border border-slate-200 text-[10px] font-semibold text-[#0F172A]">
                     {t.medium} Medium
                   </span>

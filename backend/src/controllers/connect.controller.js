@@ -510,26 +510,58 @@ export const listApprovedTeachers = async (req, res) => {
       take: 100,
     });
 
-    let followingSet = new Set();
-    if (req.connectUser) {
-      const follows = await prisma.connectFollow.findMany({
-        where: { followerId: req.connectUser.id },
-        select: { followingId: true },
-      });
-      followingSet = new Set(follows.map((f) => f.followingId));
-    }
+    const teacherIds = teachers.map((t) => t.id);
+    const [follows, reviewGroups] = await Promise.all([
+      req.connectUser
+        ? prisma.connectFollow.findMany({
+            where: { followerId: req.connectUser.id },
+            select: { followingId: true },
+          })
+        : Promise.resolve([]),
+      teacherIds.length > 0
+        ? prisma.connectReview.groupBy({
+            by: ['teacherId'],
+            where: { teacherId: { in: teacherIds } },
+            _avg: { rating: true },
+            _count: { id: true },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const followingSet = new Set(follows.map((f) => f.followingId));
+    const reviewMap = new Map(
+      reviewGroups.map((g) => [
+        g.teacherId,
+        {
+          avgRating: g._avg.rating ? Number(g._avg.rating.toFixed(1)) : null,
+          reviewsCount: g._count.id || 0,
+        },
+      ])
+    );
 
     const data = teachers
-      .map((t) =>
-        sanitizeConnectUser(t, {
+      .map((t) => {
+        const rev = reviewMap.get(t.id) || { avgRating: null, reviewsCount: 0 };
+        return sanitizeConnectUser(t, {
           followersCount: t._count.followers,
           postsCount: t._count.posts,
           isFollowing: followingSet.has(t.id),
-        })
-      )
+          avgRating: rev.avgRating,
+          reviewsCount: rev.reviewsCount,
+        });
+      })
       .sort((a, b) => {
         if (a.isFeaturedActive !== b.isFeaturedActive) {
           return a.isFeaturedActive ? -1 : 1;
+        }
+        const ratingA = a.avgRating ?? 0;
+        const ratingB = b.avgRating ?? 0;
+        if (ratingA !== ratingB) return ratingB - ratingA;
+        if ((a.reviewsCount || 0) !== (b.reviewsCount || 0)) {
+          return (b.reviewsCount || 0) - (a.reviewsCount || 0);
+        }
+        if ((a.followersCount || 0) !== (b.followersCount || 0)) {
+          return (b.followersCount || 0) - (a.followersCount || 0);
         }
         return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
       });
@@ -744,7 +776,11 @@ export const listPosts = async (req, res) => {
     });
 
     const postIds = posts.map((p) => p.id);
-    const [likesRows, reactionRows] = postIds.length
+    const teacherAuthorIds = Array.from(
+      new Set(posts.filter((p) => p.author?.role === 'TEACHER').map((p) => p.author.id))
+    );
+
+    const [likesRows, reactionRows, authorReviewGroups] = postIds.length
       ? await Promise.all([
           req.connectUser
             ? prisma.connectPostLike.findMany({
@@ -756,8 +792,16 @@ export const listPosts = async (req, res) => {
             where: { postId: { in: postIds } },
             select: { postId: true, userId: true, emoji: true },
           }),
+          teacherAuthorIds.length
+            ? prisma.connectReview.groupBy({
+                by: ['teacherId'],
+                where: { teacherId: { in: teacherAuthorIds } },
+                _avg: { rating: true },
+                _count: { id: true },
+              })
+            : Promise.resolve([]),
         ])
-      : [[], []];
+      : [[], [], []];
 
     const likedPostIds = new Set(likesRows.map((l) => l.postId));
     const reactionsByPost = new Map();
@@ -765,22 +809,54 @@ export const listPosts = async (req, res) => {
       if (!reactionsByPost.has(r.postId)) reactionsByPost.set(r.postId, []);
       reactionsByPost.get(r.postId).push(r);
     }
+    const authorReviewMap = new Map(
+      authorReviewGroups.map((g) => [
+        g.teacherId,
+        {
+          avgRating: g._avg.rating ? Number(g._avg.rating.toFixed(1)) : null,
+          reviewsCount: g._count.id || 0,
+        },
+      ])
+    );
 
-    const data = posts.map((p) => ({
-      id: p.id,
-      content: p.content,
-      imageUrl: '',
-      linkUrl: p.linkUrl || '',
-      subjectTag: p.subjectTag || '',
-      createdAt: p.createdAt,
-      likesCount: p._count.likes,
-      commentsCount: p._count.comments,
-      isLiked: likedPostIds.has(p.id),
-      isFollowingAuthor: followingSet.has(p.authorId),
-      isOwnPost: Boolean(req.connectUser && req.connectUser.id === p.authorId),
-      reactions: buildReactionsSummary(reactionsByPost.get(p.id) || [], req.connectUser?.id),
-      author: p.author,
-    }));
+    let data = posts.map((p) => {
+      const rev = p.author?.role === 'TEACHER'
+        ? authorReviewMap.get(p.author.id) || { avgRating: null, reviewsCount: 0 }
+        : { avgRating: null, reviewsCount: 0 };
+      return {
+        id: p.id,
+        content: p.content,
+        imageUrl: '',
+        linkUrl: p.linkUrl || '',
+        subjectTag: p.subjectTag || '',
+        createdAt: p.createdAt,
+        likesCount: p._count.likes,
+        commentsCount: p._count.comments,
+        isLiked: likedPostIds.has(p.id),
+        isFollowingAuthor: followingSet.has(p.authorId),
+        isOwnPost: Boolean(req.connectUser && req.connectUser.id === p.authorId),
+        reactions: buildReactionsSummary(reactionsByPost.get(p.id) || [], req.connectUser?.id),
+        author: {
+          ...p.author,
+          avgRating: rev.avgRating,
+          reviewsCount: rev.reviewsCount,
+        },
+      };
+    });
+
+    // Balanced ranking for All Q&A: recency + verified teacher rating boost
+    if (filter === 'all' && !authorIdParam) {
+      const nowMs = Date.now();
+      const scorePost = (p) => {
+        const ageHours = Math.max(0, (nowMs - new Date(p.createdAt).getTime()) / 3600000);
+        const ratingBoostHours =
+          p.author?.role === 'TEACHER' && p.author.reviewsCount > 0 && p.author.avgRating
+            ? (p.author.avgRating - 3) * 12
+            : 0;
+        return ratingBoostHours - ageHours;
+      };
+      data = data.sort((a, b) => scorePost(b) - scorePost(a));
+    }
 
     return res.json({ success: true, data });
   } catch (error) {
