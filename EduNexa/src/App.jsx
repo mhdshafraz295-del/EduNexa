@@ -11,6 +11,8 @@ import PwaInstallPrompt from './components/common/PwaInstallPrompt';
 // Dynamic Public Landing Page & Super Admin Landing CMS (Lazy Loaded)
 const LandingPage = lazy(() => import('./pages/public/LandingPage'));
 const LandingCmsPage = lazy(() => import('./pages/super-admin/landing/LandingCmsPage'));
+// Isolated EduNexa Connect PWA (Completely decoupled from SaaS providers)
+const ConnectApp = lazy(() => import('./pages/connect/ConnectApp'));
 
 function PageLoader() {
   return (
@@ -118,12 +120,11 @@ import TeacherPortal from './pages/portals/TeacherPortal';
 import StudentPortal from './pages/portals/StudentPortal';
 import ParentPortal from './pages/portals/ParentPortal';
 
-export default function App() {
+function SaaSAppShell() {
   return (
     <AuthProvider>
       <PwaProvider>
         <SubscriptionProvider>
-          <Router>
           <Routes>
             {/* Public Routes */}
             <Route path="/" element={<RootLandingRoute />} />
@@ -378,10 +379,29 @@ export default function App() {
 
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
-            <PwaInstallPrompt />
-          </Router>
+          <PwaInstallPrompt />
         </SubscriptionProvider>
       </PwaProvider>
     </AuthProvider>
+  );
+}
+
+export default function App() {
+  return (
+    <Router>
+      <Routes>
+        {/* Isolated EduNexa Connect App — zero SaaS Auth/Tenant/Subscription coupling */}
+        <Route
+          path="/connect/*"
+          element={
+            <Suspense fallback={<PageLoader />}>
+              <ConnectApp />
+            </Suspense>
+          }
+        />
+        {/* Existing Multi-Tenant EduNexa SaaS Platform (Unchanged) */}
+        <Route path="/*" element={<SaaSAppShell />} />
+      </Routes>
+    </Router>
   );
 }

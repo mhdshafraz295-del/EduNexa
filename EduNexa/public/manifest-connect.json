@@ -1,0 +1,25 @@
+{
+  "name": "EduNexa Connect",
+  "short_name": "EduNexa Connect",
+  "description": "Connect with verified tutors and students across all 25 districts of Sri Lanka.",
+  "start_url": "/connect",
+  "scope": "/connect",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#F5B700",
+  "background_color": "#FFFFFF",
+  "icons": [
+    {
+      "src": "/icons/connect-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/connect-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
