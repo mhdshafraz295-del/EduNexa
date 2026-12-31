@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useRef } from 'react';
 import { CONNECT_DISTRICTS, getInitials } from './connectConstants';
 import { connectRequest } from './connectApi';
+import ConnectCircleChatModal from './ConnectCircleChatModal';
 import {
   ArrowUp,
   Trash2,
@@ -229,8 +230,9 @@ export default function ConnectHomeTab({
   const [linkUrl, setLinkUrl] = useState('');
   const [posting, setPosting] = useState(false);
 
-  // Study Circle creation modal (Approved Teachers)
+  // Study Circle creation & group chat modal
   const [circleModalOpen, setCircleModalOpen] = useState(false);
+  const [activeChatCircle, setActiveChatCircle] = useState(null);
   const [circleName, setCircleName] = useState('');
   const [circleSubject, setCircleSubject] = useState(() => dynamicSubjects[0] || 'Maths');
   const [circleDistrict, setCircleDistrict] = useState(currentUser?.district || 'Colombo');
@@ -633,7 +635,12 @@ export default function ConnectHomeTab({
                 key={circle.id}
                 className="w-52 shrink-0 rounded-2xl bg-white border border-slate-200 p-3.5 flex flex-col justify-between gap-2.5"
               >
-                <div className="space-y-1">
+                <div
+                  onClick={() => {
+                    if (circle.isJoined) setActiveChatCircle(circle);
+                  }}
+                  className={`space-y-1 ${circle.isJoined ? 'cursor-pointer' : ''}`}
+                >
                   <div className="flex items-center justify-between gap-1.5">
                     <span className="px-2 py-0.5 rounded-md bg-[#F8FAFC] border border-slate-200 text-[10px] font-semibold text-[#0F172A] truncate">
                       #{circle.subject}
@@ -649,17 +656,32 @@ export default function ConnectHomeTab({
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => onToggleJoinCircle?.(circle.id)}
-                  className={`w-full py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
-                    circle.isJoined
-                      ? 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200/70'
-                      : 'bg-[#0F172A] text-white border-[#0F172A] hover:bg-slate-800'
-                  }`}
-                >
-                  {circle.isJoined ? 'Joined' : 'Join'}
-                </button>
+                {circle.isJoined ? (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setActiveChatCircle(circle)}
+                      className="flex-1 py-1.5 rounded-xl text-[11px] font-semibold bg-[#0F172A] hover:bg-slate-800 text-white transition-colors"
+                    >
+                      Open Chat
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onToggleJoinCircle?.(circle.id)}
+                      className="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200/70 transition-colors"
+                    >
+                      Joined
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onToggleJoinCircle?.(circle.id)}
+                    className="w-full py-1.5 rounded-xl text-xs font-semibold border bg-[#0F172A] text-white border-[#0F172A] hover:bg-slate-800 transition-colors"
+                  >
+                    Join
+                  </button>
+                )}
               </div>
             ))}
           </div>
@@ -999,6 +1021,16 @@ export default function ConnectHomeTab({
             );
           })}
         </div>
+      )}
+
+      {/* Study Circle Group Chat Modal */}
+      {activeChatCircle && (
+        <ConnectCircleChatModal
+          circle={activeChatCircle}
+          currentUser={currentUser}
+          onClose={() => setActiveChatCircle(null)}
+          showToast={showToast}
+        />
       )}
 
       {/* Create Study Circle Modal (Approved Teachers) */}

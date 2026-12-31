@@ -2188,3 +2188,125 @@ export const toggleJoinStudyCircle = async (req, res) => {
     return res.status(500).json({ success: false, message: error.message });
   }
 };
+
+export const listStudyCircleMessages = async (req, res) => {
+  try {
+    const circleId = parseInt(req.params.id, 10);
+    const userId = req.connectUser.id;
+    if (isNaN(circleId)) {
+      return res.status(400).json({ success: false, message: 'Invalid study circle ID.' });
+    }
+
+    const membership = await prisma.connectStudyCircleMember.findUnique({
+      where: { circleId_userId: { circleId, userId } },
+      select: { id: true },
+    });
+    if (!membership) {
+      return res.status(403).json({
+        success: false,
+        message: 'Join this study circle to view group messages.',
+      });
+    }
+
+    const messages = await prisma.connectStudyCircleMessage.findMany({
+      where: { circleId },
+      orderBy: { createdAt: 'asc' },
+      take: 200,
+      include: {
+        sender: {
+          select: {
+            id: true,
+            name: true,
+            avatarUrl: true,
+            role: true,
+            status: true,
+          },
+        },
+      },
+    });
+
+    const data = messages.map((m) => ({
+      id: m.id,
+      circleId: m.circleId,
+      senderId: m.senderId,
+      body: m.body,
+      createdAt: m.createdAt,
+      sender: {
+        id: m.sender.id,
+        name: m.sender.name,
+        avatarUrl: m.sender.avatarUrl || '',
+        role: m.sender.role,
+        teacherApprovalStatus: m.sender.status,
+      },
+    }));
+
+    return res.json({ success: true, data });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const sendStudyCircleMessage = async (req, res) => {
+  try {
+    const circleId = parseInt(req.params.id, 10);
+    const userId = req.connectUser.id;
+    const body = String(req.body?.body || '').trim();
+
+    if (isNaN(circleId) || !body) {
+      return res.status(400).json({
+        success: false,
+        message: 'Valid study circle ID and message text are required.',
+      });
+    }
+
+    const membership = await prisma.connectStudyCircleMember.findUnique({
+      where: { circleId_userId: { circleId, userId } },
+      select: { id: true },
+    });
+    if (!membership) {
+      return res.status(403).json({
+        success: false,
+        message: 'Join this study circle to send messages.',
+      });
+    }
+
+    const created = await prisma.connectStudyCircleMessage.create({
+      data: {
+        circleId,
+        senderId: userId,
+        body: body.slice(0, 2000),
+      },
+      include: {
+        sender: {
+          select: {
+            id: true,
+            name: true,
+            avatarUrl: true,
+            role: true,
+            status: true,
+          },
+        },
+      },
+    });
+
+    return res.status(201).json({
+      success: true,
+      data: {
+        id: created.id,
+        circleId: created.circleId,
+        senderId: created.senderId,
+        body: created.body,
+        createdAt: created.createdAt,
+        sender: {
+          id: created.sender.id,
+          name: created.sender.name,
+          avatarUrl: created.sender.avatarUrl || '',
+          role: created.sender.role,
+          teacherApprovalStatus: created.sender.status,
+        },
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};

@@ -50,6 +50,8 @@ import {
   listStudyCircles,
   createStudyCircle,
   toggleJoinStudyCircle,
+  listStudyCircleMessages,
+  sendStudyCircleMessage,
 } from '../controllers/connect.controller.js';
 
 const router = Router();
@@ -87,10 +89,12 @@ router.get('/posts/:id/comments', connectAuthOptional, listPostComments);
 router.post('/posts/:id/comments', connectAuthRequired, createPostComment);
 router.delete('/comments/:commentId', connectAuthRequired, deletePostComment);
 
-// Study Circles
+// Study Circles & Circle Group Chat
 router.get('/circles', connectAuthOptional, listStudyCircles);
 router.post('/circles', connectAuthRequired, createStudyCircle);
 router.post('/circles/:id/toggle-join', connectAuthRequired, toggleJoinStudyCircle);
+router.get('/circles/:id/messages', connectAuthRequired, listStudyCircleMessages);
+router.post('/circles/:id/messages', connectAuthRequired, sendStudyCircleMessage);
 
 // Bookings & Payment Receipt Approval
 router.get('/bookings', connectAuthRequired, listBookings);

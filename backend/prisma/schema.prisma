@@ -2972,6 +2972,7 @@ model ConnectUser {
   reviewsReceived        ConnectReview[]            @relation("ConnectTeacherReviews")
   reviewsAuthored        ConnectReview[]            @relation("ConnectStudentReviews")
   teacherSchedules       ConnectTeacherSchedule[]   @relation("ConnectTeacherSchedules")
+  circleMessages         ConnectStudyCircleMessage[] @relation("ConnectCircleMessageSender")
 
   @@index([role, status])
   @@index([role, status, isFeatured])
@@ -3099,6 +3100,7 @@ model ConnectStudyCircle {
   createdAt DateTime                   @default(now())
 
   members   ConnectStudyCircleMember[]
+  messages  ConnectStudyCircleMessage[]
 
   @@index([subject, district])
   @@index([creatorId])
@@ -3116,6 +3118,20 @@ model ConnectStudyCircleMember {
   @@unique([circleId, userId])
   @@index([userId])
   @@map("connect_study_circle_member")
+}
+
+model ConnectStudyCircleMessage {
+  id        Int                @id @default(autoincrement())
+  circleId  Int
+  circle    ConnectStudyCircle @relation(fields: [circleId], references: [id], onDelete: Cascade)
+  senderId  Int
+  sender    ConnectUser        @relation("ConnectCircleMessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  body      String             @db.Text
+  createdAt DateTime           @default(now())
+
+  @@index([circleId, createdAt])
+  @@index([senderId])
+  @@map("connect_study_circle_message")
 }
 
 model ConnectPostReaction {
