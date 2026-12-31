@@ -9,6 +9,8 @@ import {
   ArrowLeft,
   CheckCircle2,
   User,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 
 const MEDIUM_OPTIONS = ['Tamil', 'Sinhala', 'English'];
@@ -26,11 +28,13 @@ export default function ConnectAuthView({
   // Login state
   const [loginIdentifier, setLoginIdentifier] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
+  const [showLoginPwd, setShowLoginPwd] = useState(false);
 
   // Student register state (fast 5 fields)
   const [stuName, setStuName] = useState('');
   const [stuEmailOrPhone, setStuEmailOrPhone] = useState('');
   const [stuPassword, setStuPassword] = useState('');
+  const [showStuPwd, setShowStuPwd] = useState(false);
   const [stuDistrict, setStuDistrict] = useState('Colombo');
   const [stuMedium, setStuMedium] = useState('English');
 
@@ -42,6 +46,7 @@ export default function ConnectAuthView({
   const [tName, setTName] = useState('');
   const [tEmailOrPhone, setTEmailOrPhone] = useState('');
   const [tPassword, setTPassword] = useState('');
+  const [showTeacherPwd, setShowTeacherPwd] = useState(false);
   const [tDistrict, setTDistrict] = useState('Colombo');
   const [tMedium, setTMedium] = useState('English');
   const [tSubjects, setTSubjects] = useState('');
@@ -293,14 +298,24 @@ export default function ConnectAuthView({
                   </div>
                   <div className="space-y-1">
                     <label className="block text-xs font-semibold text-[#0F172A]">Password</label>
-                    <input
-                      type="password"
-                      required
-                      value={loginPassword}
-                      onChange={(e) => setLoginPassword(e.target.value)}
-                      placeholder="Enter your password"
-                      className="w-full px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F172A]"
-                    />
+                    <div className="relative">
+                      <input
+                        type={showLoginPwd ? 'text' : 'password'}
+                        required
+                        value={loginPassword}
+                        onChange={(e) => setLoginPassword(e.target.value)}
+                        placeholder="Enter your password"
+                        className="w-full px-3 pr-10 py-2.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F172A]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowLoginPwd((v) => !v)}
+                        aria-label={showLoginPwd ? 'Hide password' : 'Show password'}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-[#0F172A] transition-colors"
+                      >
+                        {showLoginPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
                   </div>
                   <button
                     type="submit"
@@ -340,15 +355,25 @@ export default function ConnectAuthView({
                     </div>
                     <div className="space-y-1">
                       <label className="block text-xs font-semibold text-[#0F172A]">Password *</label>
-                      <input
-                        type="password"
-                        required
-                        minLength={6}
-                        value={stuPassword}
-                        onChange={(e) => setStuPassword(e.target.value)}
-                        placeholder="Min 6 characters"
-                        className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F172A]"
-                      />
+                      <div className="relative">
+                        <input
+                          type={showStuPwd ? 'text' : 'password'}
+                          required
+                          minLength={6}
+                          value={stuPassword}
+                          onChange={(e) => setStuPassword(e.target.value)}
+                          placeholder="Min 6 characters"
+                          className="w-full px-3 pr-10 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F172A]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowStuPwd((v) => !v)}
+                          aria-label={showStuPwd ? 'Hide password' : 'Show password'}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-[#0F172A] transition-colors"
+                        >
+                          {showStuPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
                     </div>
                     <div className="grid grid-cols-2 gap-2.5">
                       <div className="space-y-1">
@@ -464,15 +489,25 @@ export default function ConnectAuthView({
                     </div>
                     <div className="space-y-1">
                       <label className="block text-xs font-semibold text-[#0F172A]">Password *</label>
-                      <input
-                        type="password"
-                        required
-                        minLength={6}
-                        value={tPassword}
-                        onChange={(e) => setTPassword(e.target.value)}
-                        placeholder="Min 6 chars"
-                        className="w-full px-3 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F172A]"
-                      />
+                      <div className="relative">
+                        <input
+                          type={showTeacherPwd ? 'text' : 'password'}
+                          required
+                          minLength={6}
+                          value={tPassword}
+                          onChange={(e) => setTPassword(e.target.value)}
+                          placeholder="Min 6 chars"
+                          className="w-full px-3 pr-10 py-2 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] focus:outline-none focus:bg-white focus:border-[#0F172A]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowTeacherPwd((v) => !v)}
+                          aria-label={showTeacherPwd ? 'Hide password' : 'Show password'}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-[#0F172A] transition-colors"
+                        >
+                          {showTeacherPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
                     </div>
                   </div>
 

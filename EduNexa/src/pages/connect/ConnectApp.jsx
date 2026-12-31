@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import ConnectSplashScreen from '../../components/connect/ConnectSplashScreen';
 import ConnectOnboarding from '../../components/connect/ConnectOnboarding';
@@ -78,6 +78,26 @@ export default function ConnectApp() {
 
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [isInstalled, setIsInstalled] = useState(false);
+
+  // Bottom floating monochrome toast
+  const [toast, setToast] = useState(null); // { message, type: 'success' | 'error' }
+  const toastTimerRef = useRef(null);
+
+  const showToast = useCallback((message, type = 'success') => {
+    if (!message) return;
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setToast({ message, type });
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 2200);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   // Sync deep-link ?district=
   useEffect(() => {
@@ -309,42 +329,61 @@ export default function ConnectApp() {
   };
 
   const handleCreatePost = async (content, subjectTag, imageUrl = '', linkUrl = '') => {
-    const res = await connectRequest('/posts', {
-      method: 'POST',
-      body: JSON.stringify({
-        content,
-        subjectTag,
-        imageUrl: imageUrl || null,
-        linkUrl: linkUrl || null,
-      }),
-    });
-    if (res.success && res.data) {
-      setPosts((prev) => [res.data, ...prev]);
-      fetchMe();
+    try {
+      const res = await connectRequest('/posts', {
+        method: 'POST',
+        body: JSON.stringify({
+          content,
+          subjectTag,
+          imageUrl: imageUrl || null,
+          linkUrl: linkUrl || null,
+        }),
+      });
+      if (res.success && res.data) {
+        setPosts((prev) => [res.data, ...prev]);
+        fetchMe();
+        showToast('Post published');
+      }
+    } catch (err) {
+      showToast(err.message || 'Could not publish post', 'error');
+      throw err;
     }
   };
 
   const handleCreateCircle = async ({ name, subject, district }) => {
-    const res = await connectRequest('/circles', {
-      method: 'POST',
-      body: JSON.stringify({ name, subject, district }),
-    });
-    if (res.success && res.data) {
-      setCircles((prev) => [res.data, ...prev]);
+    try {
+      const res = await connectRequest('/circles', {
+        method: 'POST',
+        body: JSON.stringify({ name, subject, district }),
+      });
+      if (res.success && res.data) {
+        setCircles((prev) => [res.data, ...prev]);
+        showToast(`Created ${res.data.name}`);
+      }
+    } catch (err) {
+      showToast(err.message || 'Could not create study circle', 'error');
+      throw err;
     }
   };
 
   const handleToggleJoinCircle = (circleId) =>
     requireAuthOr(async () => {
-      const res = await connectRequest(`/circles/${circleId}/toggle-join`, { method: 'POST' });
-      if (res.success && res.data) {
-        setCircles((prev) =>
-          prev.map((c) =>
-            c.id === circleId
-              ? { ...c, isJoined: res.data.isJoined, membersCount: res.data.membersCount }
-              : c
-          )
-        );
+      try {
+        const target = circles.find((c) => c.id === circleId);
+        const res = await connectRequest(`/circles/${circleId}/toggle-join`, { method: 'POST' });
+        if (res.success && res.data) {
+          setCircles((prev) =>
+            prev.map((c) =>
+              c.id === circleId
+                ? { ...c, isJoined: res.data.isJoined, membersCount: res.data.membersCount }
+                : c
+            )
+          );
+          const label = target?.name || 'Study Circle';
+          showToast(res.data.isJoined ? `Joined ${label}` : `Left ${label}`);
+        }
+      } catch (err) {
+        showToast(err.message || 'Action failed', 'error');
       }
     });
 
@@ -355,79 +394,112 @@ export default function ConnectApp() {
   };
 
   const handleDeletePost = async (postId) => {
-    const res = await connectRequest(`/posts/${postId}`, { method: 'DELETE' });
-    if (res.success) {
-      setPosts((prev) => prev.filter((p) => p.id !== postId));
-      fetchMe();
+    try {
+      const res = await connectRequest(`/posts/${postId}`, { method: 'DELETE' });
+      if (res.success) {
+        setPosts((prev) => prev.filter((p) => p.id !== postId));
+        fetchMe();
+        showToast('Post deleted');
+      }
+    } catch (err) {
+      showToast(err.message || 'Could not delete post', 'error');
     }
   };
 
   const handleToggleLike = (postId) =>
     requireAuthOr(async () => {
-      const res = await connectRequest(`/posts/${postId}/like`, { method: 'POST' });
-      if (res.success && res.data) {
-        setPosts((prev) =>
-          prev.map((p) =>
-            p.id === postId
-              ? { ...p, isLiked: res.data.isLiked, likesCount: res.data.likesCount }
-              : p
-          )
-        );
+      try {
+        const res = await connectRequest(`/posts/${postId}/like`, { method: 'POST' });
+        if (res.success && res.data) {
+          setPosts((prev) =>
+            prev.map((p) =>
+              p.id === postId
+                ? { ...p, isLiked: res.data.isLiked, likesCount: res.data.likesCount }
+                : p
+            )
+          );
+        }
+      } catch (err) {
+        showToast(err.message || 'Could not update upvote', 'error');
       }
     });
 
   const handleToggleFollow = (teacherId) =>
     requireAuthOr(async () => {
       if (!teacherId) return;
-      const res = await connectRequest(`/teachers/${teacherId}/follow`, { method: 'POST' });
-      if (res.success && res.data) {
-        const { isFollowing, followersCount } = res.data;
-        setTeachers((prev) =>
-          prev.map((t) => (t.id === teacherId ? { ...t, isFollowing, followersCount } : t))
-        );
-        setPosts((prev) =>
-          prev.map((p) =>
-            p.author?.id === teacherId ? { ...p, isFollowingAuthor: isFollowing } : p
-          )
-        );
+      try {
+        const targetTeacher =
+          teachers.find((t) => t.id === teacherId) ||
+          posts.find((p) => p.author?.id === teacherId)?.author;
+        const res = await connectRequest(`/teachers/${teacherId}/follow`, { method: 'POST' });
+        if (res.success && res.data) {
+          const { isFollowing, followersCount } = res.data;
+          setTeachers((prev) =>
+            prev.map((t) => (t.id === teacherId ? { ...t, isFollowing, followersCount } : t))
+          );
+          setPosts((prev) =>
+            prev.map((p) =>
+              p.author?.id === teacherId ? { ...p, isFollowingAuthor: isFollowing } : p
+            )
+          );
+          const name = targetTeacher?.name || 'Teacher';
+          showToast(isFollowing ? `Following ${name}` : `Unfollowed ${name}`);
+        }
+      } catch (err) {
+        showToast(err.message || 'Could not update follow status', 'error');
       }
     });
 
   const handleBookTeacher = (teacher) =>
     requireAuthOr(async () => {
-      const res = await connectRequest('/bookings', {
-        method: 'POST',
-        body: JSON.stringify({
-          teacherId: teacher.id,
-          subject: teacher.subjects || 'General Session',
-          mode: teacher.isOnline ? 'ONLINE' : 'PHYSICAL',
-        }),
-      });
-      if (res.success && res.data) {
-        setBookings((prev) => [res.data, ...prev]);
-        setActiveTab('bookings');
-        fetchMe();
+      try {
+        const res = await connectRequest('/bookings', {
+          method: 'POST',
+          body: JSON.stringify({
+            teacherId: teacher.id,
+            subject: teacher.subjects || 'General Session',
+            mode: teacher.isOnline ? 'ONLINE' : 'PHYSICAL',
+          }),
+        });
+        if (res.success && res.data) {
+          setBookings((prev) => [res.data, ...prev]);
+          setActiveTab('bookings');
+          fetchMe();
+          showToast('Booking request sent');
+        }
+      } catch (err) {
+        showToast(err.message || 'Could not create booking', 'error');
       }
     });
 
   const handleUpdateBookingStatus = async (bookingId, status) => {
-    const res = await connectRequest(`/bookings/${bookingId}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status }),
-    });
-    if (res.success && res.data) {
-      setBookings((prev) => prev.map((b) => (b.id === bookingId ? res.data : b)));
+    try {
+      const res = await connectRequest(`/bookings/${bookingId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      });
+      if (res.success && res.data) {
+        setBookings((prev) => prev.map((b) => (b.id === bookingId ? res.data : b)));
+        showToast('Booking updated');
+      }
+    } catch (err) {
+      showToast(err.message || 'Could not update booking', 'error');
     }
   };
 
   const handleSendMessage = async (receiverId, body) => {
-    const res = await connectRequest('/messages', {
-      method: 'POST',
-      body: JSON.stringify({ receiverId, body }),
-    });
-    if (res.success && res.data) {
-      setMessages((prev) => [...prev, res.data]);
-      fetchThreads();
+    try {
+      const res = await connectRequest('/messages', {
+        method: 'POST',
+        body: JSON.stringify({ receiverId, body }),
+      });
+      if (res.success && res.data) {
+        setMessages((prev) => [...prev, res.data]);
+        fetchThreads();
+      }
+    } catch (err) {
+      showToast(err.message || 'Failed to send message', 'error');
+      throw err;
     }
   };
 
@@ -575,6 +647,7 @@ export default function ConnectApp() {
               onToggleJoinCircle={handleToggleJoinCircle}
               onPostCommentsCountChange={handlePostCommentsCountChange}
               onOpenAuth={setAuthModalMode}
+              showToast={showToast}
             />
           )}
 
@@ -591,6 +664,7 @@ export default function ConnectApp() {
               onToggleFollow={handleToggleFollow}
               onMessageTeacher={openChatWithPeer}
               onBookTeacher={handleBookTeacher}
+              showToast={showToast}
             />
           )}
 
@@ -610,6 +684,7 @@ export default function ConnectApp() {
               onSendMessage={handleSendMessage}
               onOpenAuth={setAuthModalMode}
               onGoToSearch={() => setActiveTab('search')}
+              showToast={showToast}
             />
           )}
 
@@ -622,6 +697,7 @@ export default function ConnectApp() {
               onUpdateBookingStatus={handleUpdateBookingStatus}
               onOpenAuth={setAuthModalMode}
               onGoToSearch={() => setActiveTab('search')}
+              showToast={showToast}
             />
           )}
 
@@ -635,9 +711,32 @@ export default function ConnectApp() {
               onOpenAuth={setAuthModalMode}
               onReplayOnboarding={handleReplayOnboarding}
               onReplaySplash={handleReplaySplash}
+              showToast={showToast}
             />
           )}
         </main>
+
+        {/* Bottom Floating Monochrome Toast */}
+        {toast && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 max-w-[90%]"
+          >
+            <div
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold shadow-lg whitespace-nowrap ${
+                toast.type === 'error'
+                  ? 'bg-red-600 text-white'
+                  : 'bg-[#0F172A] text-white'
+              }`}
+            >
+              {toast.type !== 'error' && (
+                <span className="w-1.5 h-1.5 rounded-full bg-[#F5B700] shrink-0" />
+              )}
+              <span className="truncate">{toast.message}</span>
+            </div>
+          </div>
+        )}
 
         {/* Sticky 5-Tab Bottom Navigation */}
         <ConnectBottomNav

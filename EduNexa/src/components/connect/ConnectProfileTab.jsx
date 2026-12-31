@@ -56,6 +56,7 @@ export default function ConnectProfileTab({
   onOpenAuth,
   onReplayOnboarding,
   onReplaySplash,
+  showToast,
 }) {
   const fileInputRef = useRef(null);
   const slipInputRef = useRef(null);
@@ -175,9 +176,11 @@ export default function ConnectProfileTab({
       setAvatarUrl(compressedBase64);
       await onSaveProfile?.({ avatarUrl: compressedBase64 });
       setDpStatus('DP updated');
+      showToast?.('DP updated');
       setTimeout(() => setDpStatus(''), 2500);
     } catch (err) {
       setDpStatus(err.message || 'Failed to save DP.');
+      showToast?.(err.message || 'Failed to save DP', 'error');
     } finally {
       e.target.value = '';
     }
@@ -218,11 +221,13 @@ export default function ConnectProfileTab({
         setSlipUrl('');
         setBoostNote('');
         setBoostFeedback('Boost request submitted — pending Super Admin review.');
+        showToast?.('Boost request submitted');
         const refreshed = await connectRequest('/featured-requests/me');
         if (refreshed.success) setBoostInfo(refreshed.data);
       }
     } catch (err) {
       setBoostFeedback(err.message || 'Could not submit boost request.');
+      showToast?.(err.message || 'Could not submit boost request', 'error');
     } finally {
       setBoostSubmitting(false);
     }
@@ -249,7 +254,10 @@ export default function ConnectProfileTab({
           : {}),
       });
       setSavedToast(true);
+      showToast?.('Profile saved');
       setTimeout(() => setSavedToast(false), 2000);
+    } catch (err) {
+      showToast?.(err.message || 'Could not save profile', 'error');
     } finally {
       setSaving(false);
     }

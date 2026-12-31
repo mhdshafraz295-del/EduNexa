@@ -95,6 +95,7 @@ export default function ConnectHomeTab({
   onToggleJoinCircle,
   onPostCommentsCountChange,
   onOpenAuth,
+  showToast,
 }) {
   const imageInputRef = useRef(null);
   const [content, setContent] = useState('');
@@ -207,9 +208,10 @@ export default function ConnectHomeTab({
         }));
         onPostCommentsCountChange?.(postId, res.data.commentsCount);
         setReplyDraft('');
+        showToast?.('Reply posted');
       }
     } catch (err) {
-      alert(err.message || 'Could not post reply.');
+      showToast?.(err.message || 'Could not post reply', 'error');
     } finally {
       setSendingReply(false);
     }
@@ -226,9 +228,10 @@ export default function ConnectHomeTab({
         if (typeof res.data?.commentsCount === 'number') {
           onPostCommentsCountChange?.(postId, res.data.commentsCount);
         }
+        showToast?.('Reply deleted');
       }
     } catch (err) {
-      alert(err.message || 'Could not delete comment.');
+      showToast?.(err.message || 'Could not delete comment', 'error');
     }
   };
 
