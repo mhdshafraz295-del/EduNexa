@@ -982,7 +982,11 @@ export default function ConnectProfileTab({
                       className="rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] space-y-3"
                     >
                       <div className="flex items-start justify-between gap-2.5">
-                        <div className="flex items-center gap-3 min-w-0">
+                        <button
+                          type="button"
+                          onClick={() => onOpenTeacherProfile?.(t)}
+                          className="flex items-center gap-3 min-w-0 text-left cursor-pointer hover:opacity-85 transition-opacity"
+                        >
                           {t.avatarUrl ? (
                             <img
                               src={t.avatarUrl}
@@ -990,13 +994,15 @@ export default function ConnectProfileTab({
                               className="w-10 h-10 rounded-full object-cover border border-slate-200 shrink-0"
                             />
                           ) : (
-                            <div className="w-10 h-10 rounded-full bg-slate-100 border border-slate-200 text-[#0F172A] flex items-center justify-center text-xs font-bold shrink-0">
+                            <div className="w-10 h-10 rounded-full bg-slate-200 border border-slate-200 text-[#0F172A] flex items-center justify-center text-xs font-bold shrink-0">
                               {getInitials(t.name)}
                             </div>
                           )}
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5">
-                              <h4 className="text-xs font-bold text-[#0F172A] truncate">{t.name}</h4>
+                              <h4 className="text-xs font-bold text-[#0F172A] truncate hover:underline">
+                                {t.name}
+                              </h4>
                               <span
                                 className="w-1.5 h-1.5 rounded-full bg-[#F5B700] shrink-0"
                                 title="Verified Teacher"
@@ -1006,7 +1012,7 @@ export default function ConnectProfileTab({
                               {t.subjects || 'Teacher'} • {t.district}
                             </p>
                           </div>
-                        </div>
+                        </button>
 
                         <button
                           type="button"
@@ -1043,85 +1049,112 @@ export default function ConnectProfileTab({
 
                 {/* Saved Q&A Post Cards */}
                 {showPosts &&
-                  savedData.posts.map((p) => (
-                    <article
-                      key={`saved-p-${p.id}`}
-                      className="rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] space-y-2.5"
-                    >
-                      <div className="flex items-start justify-between gap-2.5">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          {p.author?.avatarUrl ? (
-                            <img
-                              src={p.author.avatarUrl}
-                              alt={p.author.name}
-                              className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0"
-                            />
-                          ) : (
-                            <div className="w-9 h-9 rounded-full bg-slate-100 border border-slate-200 text-[#0F172A] flex items-center justify-center text-xs font-bold shrink-0">
-                              {getInitials(p.author?.name)}
-                            </div>
-                          )}
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="text-xs font-bold text-[#0F172A] truncate">
-                                {p.author?.name || 'User'}
-                              </span>
-                              <span className="w-1.5 h-1.5 rounded-full bg-[#F5B700] shrink-0" />
-                              {p.subjectTag && (
-                                <span className="px-2 py-0.5 rounded-md bg-[#F8FAFC] border border-slate-200 text-[10px] font-semibold text-[#0F172A]">
-                                  #{p.subjectTag}
-                                </span>
+                  savedData.posts.map((p) => {
+                    const isAuthorApprovedTeacher =
+                      p.author?.role === 'TEACHER' &&
+                      (p.author?.teacherApprovalStatus === 'APPROVED' ||
+                        p.author?.status === 'APPROVED');
+
+                    return (
+                      <article
+                        key={`saved-p-${p.id}`}
+                        className="rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] space-y-2.5"
+                      >
+                        <div className="flex items-start justify-between gap-2.5">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (isAuthorApprovedTeacher && p.author?.id) {
+                                  onOpenTeacherProfile?.(p.author);
+                                }
+                              }}
+                              className={`flex items-center gap-2.5 min-w-0 text-left ${
+                                isAuthorApprovedTeacher
+                                  ? 'cursor-pointer hover:opacity-85 transition-opacity'
+                                  : 'cursor-default'
+                              }`}
+                            >
+                              {p.author?.avatarUrl ? (
+                                <img
+                                  src={p.author.avatarUrl}
+                                  alt={p.author.name}
+                                  className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0"
+                                />
+                              ) : (
+                                <div className="w-9 h-9 rounded-full bg-slate-200 border border-slate-200 text-[#0F172A] flex items-center justify-center text-xs font-bold shrink-0">
+                                  {getInitials(p.author?.name)}
+                                </div>
                               )}
-                            </div>
-                            <p className="text-[10px] text-[#64748B] mt-0.5">
-                              {p.createdAt ? new Date(p.createdAt).toLocaleDateString() : ''}
-                            </p>
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span
+                                    className={`text-xs font-bold text-[#0F172A] truncate ${
+                                      isAuthorApprovedTeacher ? 'hover:underline' : ''
+                                    }`}
+                                  >
+                                    {p.author?.name || 'User'}
+                                  </span>
+                                  {isAuthorApprovedTeacher && (
+                                    <span className="w-1.5 h-1.5 rounded-full bg-[#F5B700] shrink-0" />
+                                  )}
+                                  {p.subjectTag && (
+                                    <span className="px-2 py-0.5 rounded-md bg-[#F8FAFC] border border-slate-200 text-[10px] font-semibold text-[#0F172A]">
+                                      #{p.subjectTag}
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-[10px] text-[#64748B] mt-0.5">
+                                  {p.createdAt ? new Date(p.createdAt).toLocaleDateString() : ''}
+                                </p>
+                              </div>
+                            </button>
                           </div>
+
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await onToggleBookmark?.({ postId: p.id });
+                              setSavedData((prev) => ({
+                                ...prev,
+                                posts: prev.posts.filter((x) => x.id !== p.id),
+                              }));
+                            }}
+                            className="p-1.5 rounded-lg text-[#0F172A] hover:bg-slate-100 shrink-0"
+                            aria-label="Remove saved post"
+                            title="Unsave"
+                          >
+                            <Bookmark className="w-3.5 h-3.5 fill-[#0F172A]" />
+                          </button>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await onToggleBookmark?.({ postId: p.id });
-                            setSavedData((prev) => ({
-                              ...prev,
-                              posts: prev.posts.filter((x) => x.id !== p.id),
-                            }));
-                          }}
-                          className="p-1.5 rounded-lg text-[#0F172A] hover:bg-slate-100 shrink-0"
-                          aria-label="Remove saved post"
-                          title="Unsave"
-                        >
-                          <Bookmark className="w-3.5 h-3.5 fill-[#0F172A]" />
-                        </button>
-                      </div>
+                        <p className="text-xs text-[#0F172A] leading-relaxed line-clamp-3">
+                          {p.content}
+                        </p>
 
-                      <p className="text-xs text-[#0F172A] leading-relaxed line-clamp-3">
-                        {p.content}
-                      </p>
-
-                      <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-3 text-[11px] font-medium text-[#64748B]">
-                          <span className="inline-flex items-center gap-1">
-                            <ArrowUp className="w-3 h-3" />
-                            {p.likesCount || 0}
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            <MessageCircle className="w-3 h-3" />
-                            {p.commentsCount || 0}
-                          </span>
+                        <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-3 text-[11px] font-medium text-[#64748B]">
+                            <span className="inline-flex items-center gap-1">
+                              <ArrowUp className="w-3 h-3" />
+                              {p.likesCount || 0}
+                            </span>
+                            <span className="inline-flex items-center gap-1">
+                              <MessageCircle className="w-3 h-3" />
+                              {p.commentsCount || 0}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => onGoToHome?.()}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F172A] hover:underline"
+                          >
+                            <span>View Post</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </button>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => onGoToHome?.()}
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F172A] hover:underline"
-                        >
-                          <span>View Post</span>
-                          <ArrowRight className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </article>
-                  ))}
+                      </article>
+                    );
+                  })}
               </div>
             )}
           </div>

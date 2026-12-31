@@ -2846,7 +2846,17 @@ export const listConnectBookmarks = async (req, res) => {
         createdAt: r.post.createdAt,
         likesCount: r.post._count.likes,
         commentsCount: r.post._count.comments,
-        author: r.post.author,
+        author: r.post.author
+          ? {
+              id: r.post.author.id,
+              name: r.post.author.name,
+              avatarUrl: r.post.author.avatarUrl || '',
+              district: r.post.author.district || '',
+              role: r.post.author.role,
+              status: r.post.author.status,
+              teacherApprovalStatus: r.post.author.status,
+            }
+          : null,
       }));
 
     const teachers = rows
