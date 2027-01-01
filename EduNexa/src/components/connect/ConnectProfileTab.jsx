@@ -420,6 +420,16 @@ export default function ConnectProfileTab({
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!name.trim() || saving) return;
+    if (!isTeacher) {
+      const cleanedStudentSubjects = subjects
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (cleanedStudentSubjects.length === 0) {
+        showToast?.('Please select or add at least one subject to save your profile', 'error');
+        return;
+      }
+    }
     try {
       setSaving(true);
       await onSaveProfile?.({
