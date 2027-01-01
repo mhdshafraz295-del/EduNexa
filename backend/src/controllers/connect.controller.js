@@ -207,15 +207,31 @@ const sanitizeConnectUser = (user, extras = {}) => {
 
 export const registerStudent = async (req, res) => {
   try {
-    const { name, email, phone, password, district, medium } = req.body || {};
+    const { name, email, phone, password, district, medium, subjects, preferredSubjects } = req.body || {};
     const cleanName = String(name || '').trim();
     const rawIdentifier = String(email || phone || '').trim().toLowerCase();
     const cleanPhone = String(phone || '').trim();
+
+    // Parse mandatory student subjects (accepts array or comma-separated string)
+    const rawSubj = preferredSubjects !== undefined ? preferredSubjects : subjects;
+    const parsedSubjects = (
+      Array.isArray(rawSubj) ? rawSubj : String(rawSubj || '').split(',')
+    )
+      .map((s) => String(s || '').trim())
+      .filter(Boolean);
+    const uniqueSubjects = Array.from(new Set(parsedSubjects));
 
     if (!cleanName || !rawIdentifier || !password || String(password).length < 6) {
       return res.status(400).json({
         success: false,
         message: 'Full name, email or phone, and a password (min 6 chars) are required.',
+      });
+    }
+
+    if (uniqueSubjects.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please select at least one subject you are looking for to create your account.',
       });
     }
 
@@ -242,6 +258,7 @@ export const registerStudent = async (req, res) => {
         status: 'APPROVED',
         district: String(district || 'Colombo').trim(),
         medium: String(medium || 'English').trim(),
+        subjects: uniqueSubjects.join(', ').slice(0, 500),
       },
     });
 
@@ -272,6 +289,7 @@ export const applyTeacher = async (req, res) => {
       district,
       medium,
       subjects,
+      preferredSubjects,
       qualification,
       experience,
       hourlyRate,
@@ -431,6 +449,7 @@ export const updateConnectProfile = async (req, res) => {
       district,
       medium,
       subjects,
+      preferredSubjects,
       qualification,
       experience,
       hourlyRate,
@@ -463,7 +482,13 @@ export const updateConnectProfile = async (req, res) => {
       data.avatarUrl = avatarUrl.trim();
     }
 
-    if (subjects !== undefined) data.subjects = String(subjects || '').trim() || null;
+    const incomingSubjects = preferredSubjects !== undefined ? preferredSubjects : subjects;
+    if (incomingSubjects !== undefined) {
+      const normalized = Array.isArray(incomingSubjects)
+        ? incomingSubjects.map((s) => String(s || '').trim()).filter(Boolean).join(', ')
+        : String(incomingSubjects || '').trim();
+      data.subjects = normalized ? normalized.slice(0, 500) : null;
+    }
     if (bio !== undefined) data.bio = String(bio || '').trim() || null;
 
     if (user.role === 'TEACHER') {

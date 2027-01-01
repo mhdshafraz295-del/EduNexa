@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { CONNECT_DISTRICTS, getInitials } from './connectConstants';
 import { connectRequest, setConnectToken } from './connectApi';
+import ConnectSubjectPicker from './ConnectSubjectPicker';
 import {
   X,
   Camera,
@@ -37,6 +38,8 @@ export default function ConnectAuthView({
   const [showStuPwd, setShowStuPwd] = useState(false);
   const [stuDistrict, setStuDistrict] = useState('Colombo');
   const [stuMedium, setStuMedium] = useState('English');
+  const [stuSubjects, setStuSubjects] = useState([]);
+  const [stuSubjectError, setStuSubjectError] = useState('');
 
   // Teacher application state
   const dpInputRef = useRef(null);
@@ -111,6 +114,11 @@ export default function ConnectAuthView({
   const handleRegisterStudent = async (e) => {
     e.preventDefault();
     setError('');
+    setStuSubjectError('');
+    if (!Array.isArray(stuSubjects) || stuSubjects.length === 0) {
+      setStuSubjectError('Please select at least one subject to continue');
+      return;
+    }
     try {
       setLoading(true);
       const res = await connectRequest('/auth/register-student', {
@@ -121,6 +129,7 @@ export default function ConnectAuthView({
           password: stuPassword,
           district: stuDistrict,
           medium: stuMedium,
+          subjects: stuSubjects,
         }),
       });
       if (res.success && res.token) {
@@ -401,9 +410,19 @@ export default function ConnectAuthView({
                         </select>
                       </div>
                     </div>
+                    <ConnectSubjectPicker
+                      selected={stuSubjects}
+                      onChange={(next) => {
+                        setStuSubjects(next);
+                        if (next.length > 0 && stuSubjectError) setStuSubjectError('');
+                      }}
+                      label="Subjects you are looking for *"
+                      helperText="Select at least 1 subject so institutes & AI can match you with the right classes"
+                      error={stuSubjectError}
+                    />
                     <button
                       type="submit"
-                      disabled={loading}
+                      disabled={loading || stuSubjects.length === 0}
                       className="w-full py-2.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold disabled:opacity-50"
                     >
                       {loading ? 'Creating account...' : 'Join as a Student'}

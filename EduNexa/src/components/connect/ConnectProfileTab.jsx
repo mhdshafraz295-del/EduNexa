@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { CONNECT_DISTRICTS, getInitials } from './connectConstants';
 import { connectRequest } from './connectApi';
+import ConnectSubjectPicker from './ConnectSubjectPicker';
 import {
   Camera,
   Check,
@@ -1190,18 +1191,15 @@ export default function ConnectProfileTab({
 
               {!isTeacher && (
                 <>
-                  <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold text-[#0F172A]">
-                      Subjects / Stream <span className="font-normal text-[#64748B]">(Optional)</span>
-                    </label>
-                    <input
-                      type="text"
-                      value={subjects}
-                      onChange={(e) => setSubjects(e.target.value)}
-                      placeholder="e.g. Combined Maths, Physics, ICT"
-                      className="w-full px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A]"
-                    />
-                  </div>
+                  <ConnectSubjectPicker
+                    selected={subjects
+                      .split(',')
+                      .map((s) => s.trim())
+                      .filter(Boolean)}
+                    onChange={(nextList) => setSubjects(nextList.join(', '))}
+                    label="Subjects you are looking for"
+                    helperText="Select subjects so institutes & AI can match you with the right classes"
+                  />
                   <div className="space-y-1.5">
                     <label className="block text-xs font-semibold text-[#0F172A]">
                       About / Learning Goals <span className="font-normal text-[#64748B]">(Optional)</span>

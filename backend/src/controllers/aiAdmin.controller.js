@@ -263,14 +263,21 @@ async function toolSearchConnectStudents(district = '', medium = '', subject = '
 
   return {
     count: students.length,
-    students: students.map((st) => ({
-      id: st.id,
-      name: st.name,
-      district: st.district || 'Sri Lanka',
-      medium: st.medium || 'English',
-      subject: st.subjects || st.examLabel || 'General',
-      profileUrl: `/connect?district=${encodeURIComponent(st.district || '')}`,
-    })),
+    students: students.map((st) => {
+      const subjectsList = String(st.subjects || '')
+        .split(',')
+        .map((x) => x.trim())
+        .filter(Boolean);
+      return {
+        id: st.id,
+        name: st.name,
+        district: st.district || 'Sri Lanka',
+        medium: st.medium || 'English',
+        subject: subjectsList.length > 0 ? subjectsList.join(', ') : st.examLabel || 'General',
+        subjectsList,
+        profileUrl: `/connect?district=${encodeURIComponent(st.district || '')}`,
+      };
+    }),
   };
 }
 

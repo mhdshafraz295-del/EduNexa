@@ -861,8 +861,22 @@ export default function AdminAiWidget() {
                                           {st.name}
                                         </p>
                                         <p className="text-[10px] text-slate-500 truncate">
-                                          {st.district} · {st.subject}
+                                          {st.district} · {st.medium || 'English'}
                                         </p>
+                                        {Array.isArray(st.subjectsList) && st.subjectsList.length > 0 ? (
+                                          <div className="flex flex-wrap gap-1 mt-1">
+                                            {st.subjectsList.slice(0, 3).map((subj) => (
+                                              <span
+                                                key={subj}
+                                                className="px-1.5 py-0.5 rounded bg-[#F5F3FF] border border-[#DDD6FE] text-[9.5px] font-semibold text-[#5B21B6]"
+                                              >
+                                                {subj}
+                                              </span>
+                                            ))}
+                                          </div>
+                                        ) : (
+                                          <p className="text-[10px] text-slate-500 truncate">{st.subject}</p>
+                                        )}
                                       </div>
                                       <div className="flex items-center gap-1 shrink-0">
                                         {invState.stage === 'done' ? (
