@@ -788,38 +788,43 @@ export default function LandingPage({ previewData = null }) {
 
                           {/* Slide Media Display / Peeking Agent Bhai + Electric SVG Lines + Floating Feature Badges */}
                           <div className="lg:col-span-5 min-w-0">
-                            <div className="relative mx-auto max-w-md lg:max-w-none pt-20 sm:pt-24 md:pb-11 overflow-visible">
-                              {/* Animated Electric SVG Connector Lines (Desktop/Tablet) */}
+                            <div className="relative mx-auto max-w-md lg:max-w-none pt-20 sm:pt-24 md:pb-16 overflow-visible">
+                              {/* Animated Electric SVG Connector Lines (100% Locked Coordinates, Desktop/Tablet Only) */}
                               <svg
-                                viewBox="0 0 560 430"
+                                viewBox="0 0 600 460"
+                                preserveAspectRatio="none"
                                 fill="none"
                                 aria-hidden="true"
-                                className="hidden md:block pointer-events-none absolute -inset-x-10 -top-2 bottom-0 w-[calc(100%+5rem)] h-[calc(100%+0.5rem)] z-0 overflow-visible"
+                                className="hidden md:block pointer-events-none absolute inset-0 w-full h-full z-0 overflow-visible"
                               >
                                 <defs>
-                                  <linearGradient id="bhaiElectricAmber" x1="0%" y1="0%" x2="100%" y2="100%">
-                                    <stop offset="0%" stopColor="#F59E0B" />
-                                    <stop offset="55%" stopColor="#A78BFA" />
-                                    <stop offset="100%" stopColor="#8B5CF6" />
-                                  </linearGradient>
-                                  <linearGradient id="bhaiElectricPurple" x1="100%" y1="0%" x2="0%" y2="100%">
+                                  <linearGradient id="bhaiElectricPurple" x1="0%" y1="0%" x2="100%" y2="0%">
                                     <stop offset="0%" stopColor="#8B5CF6" />
-                                    <stop offset="55%" stopColor="#F59E0B" />
-                                    <stop offset="100%" stopColor="#FBBF24" />
+                                    <stop offset="65%" stopColor="#A78BFA" />
+                                    <stop offset="100%" stopColor="#C4B5FD" />
+                                  </linearGradient>
+                                  <linearGradient id="bhaiElectricAmber" x1="0%" y1="0%" x2="100%" y2="0%">
+                                    <stop offset="0%" stopColor="#F59E0B" />
+                                    <stop offset="65%" stopColor="#FBBF24" />
+                                    <stop offset="100%" stopColor="#FDE68A" />
                                   </linearGradient>
                                 </defs>
 
-                                {/* Soft Base Tracks */}
-                                <path d="M 255 68 C 195 30, 120 26, 48 42" stroke="url(#bhaiElectricAmber)" strokeWidth="2" strokeOpacity="0.22" strokeLinecap="round" />
-                                <path d="M 305 68 C 365 30, 440 26, 512 42" stroke="url(#bhaiElectricPurple)" strokeWidth="2" strokeOpacity="0.22" strokeLinecap="round" />
-                                <path d="M 240 105 C 80 130, 20 260, 56 392" stroke="url(#bhaiElectricPurple)" strokeWidth="2" strokeOpacity="0.2" strokeLinecap="round" />
-                                <path d="M 320 105 C 480 130, 540 260, 504 392" stroke="url(#bhaiElectricAmber)" strokeWidth="2" strokeOpacity="0.2" strokeLinecap="round" />
+                                {/* Soft Static Base Tracks */}
+                                {/* Top-Left (Purple): Mascot Left -> Badge Right */}
+                                <path d="M 262 64 C 215 26, 175 26, 138 30" stroke="url(#bhaiElectricPurple)" strokeWidth="2.2" strokeOpacity="0.24" strokeLinecap="round" />
+                                {/* Top-Right (Amber): Mascot Right -> Badge Left */}
+                                <path d="M 338 64 C 385 26, 425 26, 462 30" stroke="url(#bhaiElectricAmber)" strokeWidth="2.2" strokeOpacity="0.24" strokeLinecap="round" />
+                                {/* Bottom-Left (Amber): Card Bottom-Left -> Badge Top */}
+                                <path d="M 150 378 C 122 396, 112 412, 110 432" stroke="url(#bhaiElectricAmber)" strokeWidth="2.2" strokeOpacity="0.24" strokeLinecap="round" />
+                                {/* Bottom-Right (Purple): Card Bottom-Right -> Badge Top */}
+                                <path d="M 450 378 C 468 396, 474 412, 476 432" stroke="url(#bhaiElectricPurple)" strokeWidth="2.2" strokeOpacity="0.24" strokeLinecap="round" />
 
                                 {/* Animated Electric Pulses Flowing Outward */}
-                                <path d="M 255 68 C 195 30, 120 26, 48 42" stroke="url(#bhaiElectricAmber)" strokeWidth="2.5" strokeLinecap="round" className="hero-electric-pulse" />
-                                <path d="M 305 68 C 365 30, 440 26, 512 42" stroke="url(#bhaiElectricPurple)" strokeWidth="2.5" strokeLinecap="round" className="hero-electric-pulse hero-electric-delay-1" />
-                                <path d="M 240 105 C 80 130, 20 260, 56 392" stroke="url(#bhaiElectricPurple)" strokeWidth="2.5" strokeLinecap="round" className="hero-electric-pulse hero-electric-delay-2" />
-                                <path d="M 320 105 C 480 130, 540 260, 504 392" stroke="url(#bhaiElectricAmber)" strokeWidth="2.5" strokeLinecap="round" className="hero-electric-pulse hero-electric-delay-3" />
+                                <path d="M 262 64 C 215 26, 175 26, 138 30" stroke="url(#bhaiElectricPurple)" strokeWidth="2.6" strokeLinecap="round" className="hero-electric-pulse" />
+                                <path d="M 338 64 C 385 26, 425 26, 462 30" stroke="url(#bhaiElectricAmber)" strokeWidth="2.6" strokeLinecap="round" className="hero-electric-pulse hero-electric-delay-1" />
+                                <path d="M 150 378 C 122 396, 112 412, 110 432" stroke="url(#bhaiElectricAmber)" strokeWidth="2.6" strokeLinecap="round" className="hero-electric-pulse hero-electric-delay-2" />
+                                <path d="M 450 378 C 468 396, 474 412, 476 432" stroke="url(#bhaiElectricPurple)" strokeWidth="2.6" strokeLinecap="round" className="hero-electric-pulse hero-electric-delay-3" />
                               </svg>
 
                               {/* Peeking Agent Bhai Mascot (Behind the Card) */}
@@ -830,23 +835,23 @@ export default function LandingPage({ previewData = null }) {
                                 </div>
                               </div>
 
-                              {/* Floating Feature Badges at SVG Endpoints (Desktop / Tablet) */}
-                              <div className="hidden md:flex items-center gap-1.5 absolute -left-5 top-4 z-20 px-3 py-1.5 rounded-full bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-[0_8px_22px_rgba(15,23,42,0.12)] text-[11px] font-bold text-[#0F172A] whitespace-nowrap hero-float-1">
+                              {/* 4 Floating Feature Badges at Exact SVG Endpoints (Desktop / Tablet) */}
+                              <div className="hidden md:flex items-center gap-1.5 absolute left-0 top-3 z-20 px-3.5 py-1.5 rounded-full bg-white shadow-md border border-slate-100 text-xs font-semibold text-[#0F172A] whitespace-nowrap hero-float-1">
                                 <span className="w-2 h-2 rounded-full bg-[#8B5CF6] shadow-[0_0_8px_#8B5CF6]" />
                                 <span>24/7 AI Auto-Pilot</span>
                               </div>
 
-                              <div className="hidden md:flex items-center gap-1.5 absolute -right-5 top-4 z-20 px-3 py-1.5 rounded-full bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-[0_8px_22px_rgba(15,23,42,0.12)] text-[11px] font-bold text-[#0F172A] whitespace-nowrap hero-float-2">
+                              <div className="hidden md:flex items-center gap-1.5 absolute right-0 top-3 z-20 px-3.5 py-1.5 rounded-full bg-white shadow-md border border-slate-100 text-xs font-semibold text-[#0F172A] whitespace-nowrap hero-float-2">
                                 <span className="w-2 h-2 rounded-full bg-[#F59E0B] shadow-[0_0_8px_#F59E0B]" />
                                 <span>Pending Fees AI</span>
                               </div>
 
-                              <div className="hidden md:flex items-center gap-1.5 absolute -left-5 bottom-0 z-20 px-3 py-1.5 rounded-full bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-[0_8px_22px_rgba(15,23,42,0.12)] text-[11px] font-bold text-[#0F172A] whitespace-nowrap hero-float-3">
+                              <div className="hidden md:flex items-center gap-1.5 absolute left-0 bottom-1.5 z-20 px-3.5 py-1.5 rounded-full bg-white shadow-md border border-slate-100 text-xs font-semibold text-[#0F172A] whitespace-nowrap hero-float-3">
                                 <span className="w-2 h-2 rounded-full bg-[#F59E0B] shadow-[0_0_8px_#F59E0B]" />
                                 <span>Free Marketing (Connect)</span>
                               </div>
 
-                              <div className="hidden md:flex items-center gap-1.5 absolute -right-5 bottom-0 z-20 px-3 py-1.5 rounded-full bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-[0_8px_22px_rgba(15,23,42,0.12)] text-[11px] font-bold text-[#0F172A] whitespace-nowrap hero-float-4">
+                              <div className="hidden md:flex items-center gap-1.5 absolute right-6 bottom-1.5 z-20 px-3.5 py-1.5 rounded-full bg-white shadow-md border border-slate-100 text-xs font-semibold text-[#0F172A] whitespace-nowrap hero-float-4">
                                 <span className="w-2 h-2 rounded-full bg-[#8B5CF6] shadow-[0_0_8px_#8B5CF6]" />
                                 <span>Instant SMS &amp; Alerts</span>
                               </div>
@@ -867,84 +872,94 @@ export default function LandingPage({ previewData = null }) {
                                   <span className="w-3 h-1 rounded-full bg-white/45 -mt-0.5" />
                                 </span>
 
-                                <div className="p-2 sm:p-3 rounded-xl bg-slate-50 border border-slate-200 shadow-lg">
-                                  <div className="rounded-lg overflow-hidden bg-slate-900 aspect-4/3 flex items-center justify-center relative">
-                                    {activeHeroSlide.mediaUrl && !failedHeroMedia[activeHeroSlide.mediaUrl] ? (
-                                      activeHeroSlide.mediaType === 'video' ? (
-                                        <video
-                                          src={resolveMediaUrl(activeHeroSlide.mediaUrl)}
-                                          poster={resolveMediaUrl(activeHeroSlide.posterUrl) || undefined}
-                                          autoPlay
-                                          muted
-                                          loop
-                                          playsInline
-                                          className="w-full h-full object-cover"
-                                        />
-                                      ) : (
-                                        <img
-                                          src={resolveMediaUrl(activeHeroSlide.mediaUrl)}
-                                          alt={activeHeroSlide.mediaAlt || activeHeroSlide.headline}
-                                          className="w-full h-full object-cover"
-                                          loading="eager"
-                                          onError={() =>
-                                            setFailedHeroMedia((prev) => ({
-                                              ...prev,
-                                              [activeHeroSlide.mediaUrl]: true,
-                                            }))
-                                          }
-                                        />
-                                      )
+                                <div className="rounded-2xl overflow-hidden bg-[#0B1221] border border-slate-800 shadow-2xl relative">
+                                  {activeHeroSlide.mediaUrl && !failedHeroMedia[activeHeroSlide.mediaUrl] ? (
+                                    activeHeroSlide.mediaType === 'video' ? (
+                                      <video
+                                        src={resolveMediaUrl(activeHeroSlide.mediaUrl)}
+                                        poster={resolveMediaUrl(activeHeroSlide.posterUrl) || undefined}
+                                        autoPlay
+                                        muted
+                                        loop
+                                        playsInline
+                                        className="w-full aspect-4/3 object-cover"
+                                      />
                                     ) : (
-                                      <div className="w-full h-full p-7 flex flex-col justify-between bg-slate-900 text-white">
-                                        <div className="flex items-center justify-between">
-                                          <EduNexaLogo size="sm" />
-                                          <span className="text-[10px] font-semibold uppercase tracking-wider text-[#FFD978] bg-slate-800 px-2.5 py-1 rounded-md border border-slate-700">
-                                            Multi-Institute SaaS
-                                          </span>
+                                      <img
+                                        src={resolveMediaUrl(activeHeroSlide.mediaUrl)}
+                                        alt={activeHeroSlide.mediaAlt || activeHeroSlide.headline}
+                                        className="w-full aspect-4/3 object-cover"
+                                        loading="eager"
+                                        onError={() =>
+                                          setFailedHeroMedia((prev) => ({
+                                            ...prev,
+                                            [activeHeroSlide.mediaUrl]: true,
+                                          }))
+                                        }
+                                      />
+                                    )
+                                  ) : (
+                                    <div className="w-full p-5 sm:p-6 flex flex-col justify-between gap-4 bg-[#0B1221] text-white">
+                                      {/* Top Bar */}
+                                      <div className="flex items-center justify-between gap-2">
+                                        <EduNexaLogo size="sm" />
+                                        <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300 bg-slate-800/90 px-2.5 py-1 rounded-full border border-slate-700/80 whitespace-nowrap">
+                                          AI OPERATIONS AGENT
+                                        </span>
+                                      </div>
+
+                                      {/* Agent Bhai Headline & Subtext */}
+                                      <div className="space-y-1.5">
+                                        <p className="text-[11px] font-extrabold text-[#F5B700] uppercase tracking-wider">
+                                          AGENT BHAI • 24/7 AUTO-PILOT
+                                        </p>
+                                        <h3 className="text-lg sm:text-xl font-bold text-white leading-snug tracking-tight">
+                                          Automate Your Institute &amp; Get More Students
+                                        </h3>
+                                        <p className="text-xs text-slate-300 leading-relaxed">
+                                          Ask in English, Tamil, or Tanglish — Agent Bhai handles daily operations and replies to student leads automatically.
+                                        </p>
+                                      </div>
+
+                                      {/* 4 Mini Aligned Feature Tiles (2x2 Grid) */}
+                                      <div className="grid grid-cols-2 gap-2.5 pt-3 border-t border-slate-800/90">
+                                        <div className="p-2.5 rounded-xl bg-slate-800/75 border border-slate-700/60">
+                                          <p className="text-xs font-bold text-white leading-tight">Pending Fees AI</p>
+                                          <p className="text-[10px] text-slate-400 mt-0.5 leading-snug">Paid, Review &amp; Unpaid</p>
                                         </div>
-                                        <div className="space-y-2">
-                                          <p className="text-xs font-semibold text-amber-300 uppercase tracking-wider">
-                                            Cloud Platform Active
-                                          </p>
-                                          <h3 className="text-xl font-semibold text-white leading-snug tracking-tight">
-                                            {activeHeroSlide.headline}
-                                          </h3>
+                                        <div className="p-2.5 rounded-xl bg-slate-800/75 border border-slate-700/60">
+                                          <p className="text-xs font-bold text-white leading-tight">Connect Auto-Pilot</p>
+                                          <p className="text-[10px] text-slate-400 mt-0.5 leading-snug">24/7 Student Replies</p>
                                         </div>
-                                        <div className="grid grid-cols-3 gap-2 text-center pt-4 border-t border-slate-800 text-xs">
-                                          <div className="p-2 rounded-lg bg-slate-800/80 border border-slate-700/60">
-                                            <p className="font-semibold text-white">Live Exams</p>
-                                            <p className="text-[10px] text-slate-400">MCQ &amp; Written</p>
-                                          </div>
-                                          <div className="p-2 rounded-lg bg-slate-800/80 border border-slate-700/60">
-                                            <p className="font-semibold text-white">Portals</p>
-                                            <p className="text-[10px] text-slate-400">4 Roles</p>
-                                          </div>
-                                          <div className="p-2 rounded-lg bg-slate-800/80 border border-slate-700/60">
-                                            <p className="font-semibold text-white">Finance</p>
-                                            <p className="text-[10px] text-slate-400">Invoices &amp; Fees</p>
-                                          </div>
+                                        <div className="p-2.5 rounded-xl bg-slate-800/75 border border-slate-700/60">
+                                          <p className="text-xs font-bold text-white leading-tight">Smart Handoff</p>
+                                          <p className="text-[10px] text-slate-400 mt-0.5 leading-snug">Needs Admin Reply Alerts</p>
+                                        </div>
+                                        <div className="p-2.5 rounded-xl bg-slate-800/75 border border-slate-700/60">
+                                          <p className="text-xs font-bold text-white leading-tight">SMS &amp; Push Alerts</p>
+                                          <p className="text-[10px] text-slate-400 mt-0.5 leading-snug">1-Click Fee &amp; Demo SMS</p>
                                         </div>
                                       </div>
-                                    )}
-                                  </div>
+                                    </div>
+                                  )}
                                 </div>
                               </div>
 
                               {/* Compact 2x2 Feature Badges Grid on Mobile (< md) */}
                               <div className="grid grid-cols-2 gap-2 mt-3 md:hidden">
-                                <div className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white border border-slate-200 shadow-2xs text-[11px] font-bold text-[#0F172A]">
+                                <div className="flex items-center gap-1.5 px-3 py-2 rounded-full bg-white shadow-sm border border-slate-100 text-[11px] font-semibold text-[#0F172A]">
                                   <span className="w-2 h-2 rounded-full bg-[#8B5CF6] shrink-0" />
                                   <span className="truncate">24/7 AI Auto-Pilot</span>
                                 </div>
-                                <div className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white border border-slate-200 shadow-2xs text-[11px] font-bold text-[#0F172A]">
+                                <div className="flex items-center gap-1.5 px-3 py-2 rounded-full bg-white shadow-sm border border-slate-100 text-[11px] font-semibold text-[#0F172A]">
                                   <span className="w-2 h-2 rounded-full bg-[#F59E0B] shrink-0" />
                                   <span className="truncate">Pending Fees AI</span>
                                 </div>
-                                <div className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white border border-slate-200 shadow-2xs text-[11px] font-bold text-[#0F172A]">
+                                <div className="flex items-center gap-1.5 px-3 py-2 rounded-full bg-white shadow-sm border border-slate-100 text-[11px] font-semibold text-[#0F172A]">
                                   <span className="w-2 h-2 rounded-full bg-[#F59E0B] shrink-0" />
                                   <span className="truncate">Free Marketing (Connect)</span>
                                 </div>
-                                <div className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white border border-slate-200 shadow-2xs text-[11px] font-bold text-[#0F172A]">
+                                <div className="flex items-center gap-1.5 px-3 py-2 rounded-full bg-white shadow-sm border border-slate-100 text-[11px] font-semibold text-[#0F172A]">
                                   <span className="w-2 h-2 rounded-full bg-[#8B5CF6] shrink-0" />
                                   <span className="truncate">Instant SMS &amp; Alerts</span>
                                 </div>
@@ -957,7 +972,7 @@ export default function LandingPage({ previewData = null }) {
                                 }
                                 @keyframes heroBadgeFloat {
                                   0%, 100% { transform: translateY(0px); }
-                                  50% { transform: translateY(-5px); }
+                                  50% { transform: translateY(-4px); }
                                 }
                                 .hero-electric-pulse {
                                   stroke-dasharray: 12 32;
