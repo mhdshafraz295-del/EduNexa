@@ -19,6 +19,8 @@ import {
   RotateCcw,
   Copy,
   Flame,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 
 const QUICK_PROMPTS = [
@@ -80,6 +82,7 @@ export default function AdminAiWidget() {
   const { user, institute } = useAuth();
 
   const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [mascotState, setMascotState] = useState('idle'); // 'idle' | 'thinking' | 'sending' | 'celebrating'
@@ -378,7 +381,13 @@ export default function AdminAiWidget() {
 
       {/* Slide-Up Chat Drawer */}
       {open && (
-        <div className="fixed inset-x-3 bottom-3 sm:inset-x-auto sm:right-5 sm:bottom-5 z-50 sm:w-[410px] max-h-[85dvh] flex flex-col bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden pb-[env(safe-area-inset-bottom)]">
+        <div
+          className={`fixed inset-x-4 bottom-3 sm:inset-x-auto sm:right-5 sm:bottom-5 z-50 w-[calc(100vw-2rem)] flex flex-col bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden pb-[env(safe-area-inset-bottom)] transition-all duration-200 ${
+            expanded
+              ? 'sm:w-[620px] h-[760px] max-h-[90vh]'
+              : 'sm:w-[480px] h-[640px] max-h-[85vh]'
+          }`}
+        >
           {/* Deep-Navy Header (#0B132B) */}
           <div className="shrink-0 bg-[#0B132B] text-white px-4 py-3 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -386,21 +395,32 @@ export default function AdminAiWidget() {
                 <AgentBhaiMascot state={mascotState} size="sm" />
               </div>
               <div className="min-w-0">
-                <h3 className="text-sm font-bold text-white truncate leading-tight">Agent Bhai</h3>
-                <p className="text-[11px] text-slate-300 truncate">EduNexa AI Operations Agent</p>
+                <h3 className="text-sm font-bold text-white truncate leading-tight">
+                  EduNexa Agent Bhai
+                </h3>
+                <p className="text-[11px] text-slate-300 truncate">AI Operations Agent</p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F59E0B]/20 border border-[#F59E0B]/50 text-[#FCD34D] text-[10px] font-bold whitespace-nowrap">
                 <Flame className="w-3 h-3 text-[#F59E0B]" />
                 {usage.remaining}/{usage.limit} left today
               </span>
               <button
                 type="button"
+                onClick={() => setExpanded((v) => !v)}
+                className="hidden sm:inline-flex p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
+                aria-label={expanded ? 'Compact view' : 'Expand view'}
+                title={expanded ? 'Compact view' : 'Expand view'}
+              >
+                {expanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+              </button>
+              <button
+                type="button"
                 onClick={() => setOpen(false)}
                 className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
-                aria-label="Close Agent Bhai"
+                aria-label="Close EduNexa Agent Bhai"
               >
                 <X className="w-4 h-4" />
               </button>
