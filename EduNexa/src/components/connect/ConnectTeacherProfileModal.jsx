@@ -157,10 +157,16 @@ export default function ConnectTeacherProfileModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex justify-center">
-      <div className="w-full md:max-w-md h-[100dvh] bg-[#F8FAFC] flex flex-col overflow-hidden md:border-x md:border-slate-200">
+    <div
+      className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex items-center justify-center md:p-4"
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full h-[100dvh] md:h-auto md:max-h-[88vh] md:max-w-2xl md:rounded-2xl md:shadow-2xl md:border md:border-slate-200 bg-[#F8FAFC] flex flex-col overflow-hidden"
+      >
         {/* Monochrome Hero Header */}
-        <div className="shrink-0 bg-[#0F172A] text-white px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-4 space-y-4">
+        <div className="shrink-0 bg-[#0F172A] text-white px-4 md:px-6 pt-[max(0.75rem,env(safe-area-inset-top))] md:pt-5 pb-4 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
@@ -262,7 +268,7 @@ export default function ConnectTeacherProfileModal({
         </div>
 
         {/* 3 Underline Tabs */}
-        <div className="shrink-0 bg-white border-b border-slate-200 grid grid-cols-3">
+        <div className="shrink-0 bg-white border-b border-slate-200 md:px-6 grid grid-cols-3">
           {[
             { id: 'about', label: 'About' },
             { id: 'reviews', label: reviewsCount > 0 ? `Reviews (${reviewsCount})` : 'Reviews' },
@@ -287,7 +293,7 @@ export default function ConnectTeacherProfileModal({
         </div>
 
         {/* Scrollable Tab Body */}
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-3">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 md:p-6 space-y-3">
           {loading && (
             <div className="flex items-center justify-center py-2">
               <div className="w-4 h-4 border-2 border-[#0F172A] border-t-transparent rounded-full animate-spin" />
@@ -682,7 +688,7 @@ export default function ConnectTeacherProfileModal({
         </div>
 
         {/* Sticky Bottom Action Bar */}
-        <div className="shrink-0 bg-white border-t border-slate-200 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-3">
+        <div className="shrink-0 bg-white border-t border-slate-200 px-4 md:px-6 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:pb-3.5 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
               Hourly Fee

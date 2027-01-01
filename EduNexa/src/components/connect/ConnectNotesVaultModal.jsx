@@ -134,10 +134,16 @@ export default function ConnectNotesVaultModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex justify-center">
-      <div className="w-full md:max-w-md h-[100dvh] bg-[#F8FAFC] md:border-x md:border-slate-200 flex flex-col overflow-hidden">
+    <div
+      className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex items-center justify-center md:p-4"
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full h-[100dvh] md:h-auto md:max-h-[85vh] md:max-w-3xl md:rounded-2xl md:shadow-2xl md:border md:border-slate-200 bg-[#F8FAFC] flex flex-col overflow-hidden"
+      >
         {/* Crisp Sticky Header */}
-        <div className="shrink-0 bg-white border-b border-slate-200 px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] flex items-center justify-between gap-2">
+        <div className="shrink-0 bg-white border-b border-slate-200 px-4 md:px-6 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] md:pt-3.5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
@@ -173,7 +179,7 @@ export default function ConnectNotesVaultModal({
         </div>
 
         {/* Tight Monochrome Filter Controls */}
-        <div className="shrink-0 bg-white border-b border-slate-200 px-4 py-3 space-y-2.5">
+        <div className="shrink-0 bg-white border-b border-slate-200 px-4 md:px-6 py-3 space-y-2.5">
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -230,7 +236,7 @@ export default function ConnectNotesVaultModal({
           </div>
 
           {/* Slim Resource Type Filter Chips */}
-          <div className="-mx-4 px-4 flex items-center gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div className="-mx-4 md:-mx-6 px-4 md:px-6 flex items-center gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {TYPE_FILTER_CHIPS.map((typeChip) => {
               const active = selectedType === typeChip;
               return (
@@ -253,7 +259,7 @@ export default function ConnectNotesVaultModal({
         </div>
 
         {/* Scrollable Resource List */}
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-3">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 md:p-6 space-y-3">
           {/* Muted Count Row */}
           {!loading && (
             <div className="px-0.5 text-[11px] font-semibold text-[#64748B]">
@@ -281,93 +287,97 @@ export default function ConnectNotesVaultModal({
               </p>
             </div>
           ) : (
-            visibleResources.map((r) => {
-              const linkInfo = classifyLink(r.linkUrl);
-              const Icon =
-                linkInfo?.type === 'youtube'
-                  ? Play
-                  : linkInfo?.type === 'live' || r.resourceType === 'Video'
-                  ? Video
-                  : linkInfo?.type === 'document'
-                  ? FileText
-                  : Globe;
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
+              {visibleResources.map((r) => {
+                const linkInfo = classifyLink(r.linkUrl);
+                const Icon =
+                  linkInfo?.type === 'youtube'
+                    ? Play
+                    : linkInfo?.type === 'live' || r.resourceType === 'Video'
+                    ? Video
+                    : linkInfo?.type === 'document'
+                    ? FileText
+                    : Globe;
 
-              return (
-                <article
-                  key={r.id}
-                  className="rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
-                >
-                  {/* Row 1: Header (Icon Box + Title & Author + Optional Delete) */}
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-3 min-w-0">
-                      <div className="w-11 h-11 rounded-xl bg-[#F8FAFC] border border-slate-200 flex items-center justify-center text-[#0F172A] shrink-0">
-                        <Icon className="w-4 h-4" />
+                return (
+                  <article
+                    key={r.id}
+                    className="rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-col justify-between"
+                  >
+                    <div>
+                      {/* Row 1: Header (Icon Box + Title & Author + Optional Delete) */}
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-3 min-w-0">
+                          <div className="w-11 h-11 rounded-xl bg-[#F8FAFC] border border-slate-200 flex items-center justify-center text-[#0F172A] shrink-0">
+                            <Icon className="w-4 h-4" />
+                          </div>
+                          <div className="min-w-0 pt-0.5">
+                            <h3 className="text-xs font-bold text-[#0F172A] leading-snug line-clamp-2">
+                              {r.title}
+                            </h3>
+                            <p className="text-[11px] text-[#64748B] mt-1 inline-flex items-center gap-1.5 max-w-full">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#F5B700] shrink-0" />
+                              <span className="truncate">
+                                Shared by {r.uploader?.name || 'Verified Teacher'}
+                              </span>
+                            </p>
+                          </div>
+                        </div>
+
+                        {r.isOwn && (
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(r.id)}
+                            className="p-1.5 -mr-1 -mt-1 rounded-lg text-[#64748B] hover:text-[#0F172A] hover:bg-slate-100 shrink-0 transition-colors"
+                            aria-label="Delete resource"
+                            title="Delete"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
-                      <div className="min-w-0 pt-0.5">
-                        <h3 className="text-xs font-bold text-[#0F172A] leading-snug line-clamp-2">
-                          {r.title}
-                        </h3>
-                        <p className="text-[11px] text-[#64748B] mt-1 inline-flex items-center gap-1.5 max-w-full">
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#F5B700] shrink-0" />
-                          <span className="truncate">
-                            Shared by {r.uploader?.name || 'Verified Teacher'}
-                          </span>
-                        </p>
+
+                      {/* Row 2: Full-Width Metadata Pills */}
+                      <div className="flex flex-wrap items-center gap-1.5 mt-3">
+                        <span className="px-2.5 py-0.5 rounded-md bg-slate-900/5 text-[10px] font-bold text-[#0F172A]">
+                          {r.resourceType}
+                        </span>
+                        <span className="px-2.5 py-0.5 rounded-md bg-[#F8FAFC] border border-slate-200 text-[10px] font-semibold text-[#64748B]">
+                          {r.subject}
+                        </span>
+                        <span className="px-2.5 py-0.5 rounded-md bg-[#F8FAFC] border border-slate-200 text-[10px] font-semibold text-[#64748B]">
+                          {r.grade} • {r.medium}
+                        </span>
                       </div>
                     </div>
 
-                    {r.isOwn && (
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(r.id)}
-                        className="p-1.5 -mr-1 -mt-1 rounded-lg text-[#64748B] hover:text-[#0F172A] hover:bg-slate-100 shrink-0 transition-colors"
-                        aria-label="Delete resource"
-                        title="Delete"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                    {/* Row 3: Action Bar */}
+                    {linkInfo && (
+                      <div className="flex items-center justify-end gap-2 mt-3 pt-3 border-t border-slate-100">
+                        <button
+                          type="button"
+                          onClick={() => handleCopyLink(r.linkUrl)}
+                          className="p-2 rounded-xl border border-slate-200 bg-[#F8FAFC] hover:bg-slate-100 text-[#0F172A] transition-colors"
+                          aria-label="Copy link"
+                          title="Copy link"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                        </button>
+                        <a
+                          href={linkInfo.href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold shrink-0 transition-colors"
+                        >
+                          <span>Open</span>
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      </div>
                     )}
-                  </div>
-
-                  {/* Row 2: Full-Width Metadata Pills */}
-                  <div className="flex flex-wrap items-center gap-1.5 mt-3">
-                    <span className="px-2.5 py-0.5 rounded-md bg-slate-900/5 text-[10px] font-bold text-[#0F172A]">
-                      {r.resourceType}
-                    </span>
-                    <span className="px-2.5 py-0.5 rounded-md bg-[#F8FAFC] border border-slate-200 text-[10px] font-semibold text-[#64748B]">
-                      {r.subject}
-                    </span>
-                    <span className="px-2.5 py-0.5 rounded-md bg-[#F8FAFC] border border-slate-200 text-[10px] font-semibold text-[#64748B]">
-                      {r.grade} • {r.medium}
-                    </span>
-                  </div>
-
-                  {/* Row 3: Action Bar */}
-                  {linkInfo && (
-                    <div className="flex items-center justify-end gap-2 mt-3 pt-3 border-t border-slate-100">
-                      <button
-                        type="button"
-                        onClick={() => handleCopyLink(r.linkUrl)}
-                        className="p-2 rounded-xl border border-slate-200 bg-[#F8FAFC] hover:bg-slate-100 text-[#0F172A] transition-colors"
-                        aria-label="Copy link"
-                        title="Copy link"
-                      >
-                        <Copy className="w-3.5 h-3.5" />
-                      </button>
-                      <a
-                        href={linkInfo.href}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold shrink-0 transition-colors"
-                      >
-                        <span>Open</span>
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </a>
-                    </div>
-                  )}
-                </article>
-              );
-            })
+                  </article>
+                );
+              })}
+            </div>
           )}
         </div>
       </div>

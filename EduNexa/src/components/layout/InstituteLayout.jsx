@@ -7,6 +7,7 @@ import { updateAppBadge } from '../../utils/appBadge';
 import EduNexaLogo from '../common/EduNexaLogo';
 import InstituteBrandingHeader from '../common/InstituteBrandingHeader';
 import AdminAiWidget from '../admin/AdminAiWidget';
+import AgentBhaiMascot from '../admin/AgentBhaiMascot';
 import NotificationToggleButton from '../common/NotificationToggleButton';
 import {
   LayoutDashboard,
@@ -30,7 +31,6 @@ import {
   BookOpen,
   Vote,
   Send,
-  Sparkles,
 } from 'lucide-react';
 
 export default function InstituteLayout() {
@@ -145,7 +145,7 @@ export default function InstituteLayout() {
     { label: 'Gallery Management', path: '/admin/gallery', icon: GalleryIcon, feature: 'GALLERY' },
     { label: 'Messages', path: '/admin/messages', icon: MessageSquare, feature: 'INTERNAL_MESSAGES', badge: unreadMessages },
     { label: 'SMS Broadcast', path: '/admin/sms', icon: Send },
-    { label: 'Connect Auto-Pilot', path: '/admin/connect-autopilot', icon: Sparkles },
+    { label: 'Connect Auto-Pilot', path: '/admin/connect-autopilot', isMascot: true },
     { label: 'Community & Stories', path: '/admin/community', icon: Users, badge: unreadCommunity },
     { label: 'Students Directory', path: '/admin/students', icon: Users, feature: 'STUDENT_MANAGEMENT' },
     { label: 'Teachers & Faculty', path: '/admin/teachers', icon: Users, feature: 'TEACHER_MANAGEMENT' },
@@ -239,7 +239,13 @@ export default function InstituteLayout() {
                   }
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <Icon className="w-4 h-4 shrink-0" />
+                    {item.isMascot ? (
+                      <span className="w-5 h-5 -ml-0.5 inline-flex items-center justify-center shrink-0 overflow-hidden">
+                        <AgentBhaiMascot state="idle" size="xs" />
+                      </span>
+                    ) : (
+                      <Icon className="w-4 h-4 shrink-0" />
+                    )}
                     <span className="truncate">{item.label}</span>
                   </div>
                   {Boolean(item.badge && item.badge > 0) && (
