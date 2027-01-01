@@ -478,22 +478,57 @@ export default function AdminAiWidget() {
     }
   };
 
-  // 5. Direct Connect Student Invite
-  const executeInviteConnectStudent = async (actionKey, student) => {
-    setMascotState('thinking');
-    setCardAction(actionKey, { stage: 'loading' });
-    try {
-      await apiRequest('/ai/admin/actions/invite-connect-student', {
-        method: 'POST',
-        body: JSON.stringify({ connectStudentId: student.id }),
+  // 5. Direct Connect Student Invite (with editable inline message box + optional SMS)
+  const buildDefaultInviteMessage = (st) => {
+    const subj =
+      Array.isArray(st.subjectsList) && st.subjectsList.length > 0
+        ? st.subjectsList[0]
+        : st.subject || 'your';
+    const dist = st.district || 'Sri Lanka';
+    const instName = institute?.name || 'our institute';
+    return `Assalamu Alaikum / Hello ${st.name}, we saw you're looking for ${subj} classes in ${dist}. Join ${instName} on EduNexa Connect!`;
+  };
+
+  const openInviteComposer = (actionKey, student) => {
+    setCardAction(actionKey, {
+      stage: 'composing',
+      draft: buildDefaultInviteMessage(student),
+      sendSms: false,
+      error: '',
+    });
+  };
+
+  const executeInviteConnectStudent = async (actionKey, student, messageText, sendSms = false) => {
+    const cleanMsg = String(messageText || '').trim();
+    if (!cleanMsg) {
+      setCardAction(actionKey, {
+        stage: 'composing',
+        draft: messageText || '',
+        sendSms,
+        error: 'Please enter an invite message.',
       });
-      setCardAction(actionKey, { stage: 'done', text: 'Sent!' });
+      return;
+    }
+    setMascotState('thinking');
+    setCardAction(actionKey, { stage: 'loading', draft: cleanMsg, sendSms });
+    try {
+      await apiRequest('/ai/admin/connect-invite', {
+        method: 'POST',
+        body: JSON.stringify({
+          connectStudentId: student.id,
+          message: cleanMsg,
+          sendSms: Boolean(sendSms),
+        }),
+      });
+      setCardAction(actionKey, { stage: 'done', text: 'Invited ✓' });
       triggerCelebrate();
     } catch (err) {
       setMascotState('idle');
       setCardAction(actionKey, {
-        stage: 'error',
-        text: err?.message || 'Invite failed',
+        stage: 'composing',
+        draft: cleanMsg,
+        sendSms,
+        error: err?.message || 'Invite failed',
       });
     }
   };
@@ -1185,63 +1220,138 @@ export default function AdminAiWidget() {
                                 {msg.connectStudents.students.map((st) => {
                                   const invKey = `invite-${idx}-${st.id}`;
                                   const invState = actionStates[invKey] || { stage: 'idle' };
+                                  const isComposing = invState.stage === 'composing' || invState.stage === 'loading';
                                   return (
-                                    <div
-                                      key={st.id}
-                                      className="py-2 flex items-center justify-between gap-2"
-                                    >
-                                      <div className="min-w-0">
-                                        <p className="text-xs font-semibold text-slate-900 truncate">
-                                          {st.name}
-                                        </p>
-                                        <p className="text-[10px] text-slate-500 truncate">
-                                          {st.district} · {st.medium || 'English'}
-                                        </p>
-                                        {Array.isArray(st.subjectsList) && st.subjectsList.length > 0 ? (
-                                          <div className="flex flex-wrap gap-1 mt-1">
-                                            {st.subjectsList.slice(0, 3).map((subj) => (
-                                              <span
-                                                key={subj}
-                                                className="px-1.5 py-0.5 rounded bg-[#F5F3FF] border border-[#DDD6FE] text-[9.5px] font-semibold text-[#5B21B6]"
-                                              >
-                                                {subj}
-                                              </span>
-                                            ))}
-                                          </div>
-                                        ) : (
-                                          <p className="text-[10px] text-slate-500 truncate">{st.subject}</p>
-                                        )}
-                                      </div>
-                                      <div className="flex items-center gap-1 shrink-0">
-                                        {invState.stage === 'done' ? (
-                                          <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">
-                                            Sent!
-                                          </span>
-                                        ) : (
-                                          <button
-                                            type="button"
-                                            disabled={invState.stage === 'loading'}
-                                            onClick={() => executeInviteConnectStudent(invKey, st)}
-                                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold disabled:opacity-50 cursor-pointer"
-                                          >
-                                            {invState.stage === 'loading' ? (
-                                              <Loader2 className="w-2.5 h-2.5 animate-spin" />
-                                            ) : (
+                                    <div key={st.id} className="py-2 space-y-2">
+                                      <div className="flex items-center justify-between gap-2">
+                                        <div className="min-w-0">
+                                          <p className="text-xs font-semibold text-slate-900 truncate">
+                                            {st.name}
+                                          </p>
+                                          <p className="text-[10px] text-slate-500 truncate">
+                                            {st.district} · {st.medium || 'English'}
+                                          </p>
+                                          {Array.isArray(st.subjectsList) && st.subjectsList.length > 0 ? (
+                                            <div className="flex flex-wrap gap-1 mt-1">
+                                              {st.subjectsList.slice(0, 3).map((subj) => (
+                                                <span
+                                                  key={subj}
+                                                  className="px-1.5 py-0.5 rounded bg-[#F5F3FF] border border-[#DDD6FE] text-[9.5px] font-semibold text-[#5B21B6]"
+                                                >
+                                                  {subj}
+                                                </span>
+                                              ))}
+                                            </div>
+                                          ) : (
+                                            <p className="text-[10px] text-slate-500 truncate">{st.subject}</p>
+                                          )}
+                                        </div>
+                                        <div className="flex items-center gap-1 shrink-0">
+                                          {invState.stage === 'done' ? (
+                                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">
+                                              <Check className="w-2.5 h-2.5" />
+                                              Invited ✓
+                                            </span>
+                                          ) : (
+                                            <button
+                                              type="button"
+                                              disabled={invState.stage === 'loading'}
+                                              onClick={() =>
+                                                isComposing
+                                                  ? setCardAction(invKey, { stage: 'idle' })
+                                                  : openInviteComposer(invKey, st)
+                                              }
+                                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold disabled:opacity-50 cursor-pointer"
+                                            >
                                               <Send className="w-2.5 h-2.5" />
-                                            )}
-                                            Invite
-                                          </button>
-                                        )}
-                                        <a
-                                          href={st.profileUrl || '/connect'}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          className="p-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700"
-                                          title="Open in EduNexa Connect"
-                                        >
-                                          <ExternalLink className="w-3 h-3" />
-                                        </a>
+                                              Invite
+                                            </button>
+                                          )}
+                                          <a
+                                            href={st.profileUrl || '/connect'}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="p-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700"
+                                            title="Open in EduNexa Connect"
+                                          >
+                                            <ExternalLink className="w-3 h-3" />
+                                          </a>
+                                        </div>
                                       </div>
+
+                                      {/* Inline Editable Connect Invite Message Box */}
+                                      {isComposing && (
+                                        <div className="rounded-xl bg-slate-50 border border-purple-100 p-2.5 space-y-2">
+                                          <textarea
+                                            rows={3}
+                                            value={invState.draft ?? ''}
+                                            disabled={invState.stage === 'loading'}
+                                            onChange={(e) =>
+                                              setCardAction(invKey, {
+                                                ...invState,
+                                                draft: e.target.value,
+                                                error: '',
+                                              })
+                                            }
+                                            className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] text-slate-800 leading-relaxed focus:outline-none focus:border-purple-400 resize-none"
+                                          />
+                                          <label className="inline-flex items-center gap-1.5 text-[10px] font-medium text-slate-600 cursor-pointer select-none">
+                                            <input
+                                              type="checkbox"
+                                              checked={Boolean(invState.sendSms)}
+                                              disabled={invState.stage === 'loading'}
+                                              onChange={(e) =>
+                                                setCardAction(invKey, {
+                                                  ...invState,
+                                                  sendSms: e.target.checked,
+                                                })
+                                              }
+                                              className="rounded border-slate-300 text-[#0B1221] focus:ring-0"
+                                            />
+                                            <span>Also send SMS (if verified phone on file)</span>
+                                          </label>
+                                          {invState.error && (
+                                            <p className="text-[10px] font-semibold text-rose-600">
+                                              {invState.error}
+                                            </p>
+                                          )}
+                                          <div className="flex items-center justify-end gap-1.5">
+                                            <button
+                                              type="button"
+                                              disabled={invState.stage === 'loading'}
+                                              onClick={() => setCardAction(invKey, { stage: 'idle' })}
+                                              className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                                            >
+                                              Cancel
+                                            </button>
+                                            <button
+                                              type="button"
+                                              disabled={invState.stage === 'loading'}
+                                              onClick={() =>
+                                                executeInviteConnectStudent(
+                                                  invKey,
+                                                  st,
+                                                  invState.draft,
+                                                  invState.sendSms
+                                                )
+                                              }
+                                              className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[#0B1221] hover:bg-slate-800 text-white text-[10px] font-bold disabled:opacity-50 cursor-pointer"
+                                            >
+                                              {invState.stage === 'loading' ? (
+                                                <>
+                                                  <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                                                  Sending...
+                                                </>
+                                              ) : (
+                                                <>
+                                                  <Send className="w-2.5 h-2.5 text-[#F59E0B]" />
+                                                  Send Invite
+                                                </>
+                                              )}
+                                            </button>
+                                          </div>
+                                        </div>
+                                      )}
                                     </div>
                                   );
                                 })}

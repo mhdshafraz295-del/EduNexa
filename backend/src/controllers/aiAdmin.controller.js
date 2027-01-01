@@ -930,7 +930,8 @@ export const aiActionAlertAbsent = async (req, res) => {
   }
 };
 
-// POST /api/ai/admin/actions/invite-connect-student
+// POST /api/ai/admin/connect-invite (and legacy alias /actions/invite-connect-student)
+// Strictly tenant-isolated by req.user.instituteId; never leaks student's raw phone number
 export const aiActionInviteConnectStudent = async (req, res) => {
   try {
     const instituteId =
@@ -946,11 +947,15 @@ export const aiActionInviteConnectStudent = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Valid connectStudentId is required.' });
     }
 
-    const [inst, connectStudent] = await Promise.all([
+    const [inst, connectStudent, linkedTeacher] = await Promise.all([
       prisma.institute.findUnique({ where: { id: instituteId }, select: { name: true } }),
       prisma.connectUser.findFirst({
         where: { id: studentId, role: 'STUDENT' },
-        select: { id: true, name: true, phone: true },
+        select: { id: true, name: true, phone: true, district: true, subjects: true },
+      }),
+      prisma.connectUser.findFirst({
+        where: { linkedInstituteId: instituteId, role: 'TEACHER' },
+        select: { id: true, name: true },
       }),
     ]);
 
@@ -959,32 +964,67 @@ export const aiActionInviteConnectStudent = async (req, res) => {
     }
 
     const instituteName = inst?.name || 'EduNexa';
-    const customMsg = stripToGsm7Ascii(req.body?.message || '');
-    const bodyText =
-      customMsg ||
-      `Hi ${connectStudent.name}, ${instituteName} invites you to join our upcoming classes on EduNexa. Visit https://edunexa.lk/connect`;
+    const inviteTitle = `Class Invite from ${instituteName}`;
 
-    // Record in-app Connect Notification
+    // Duplicate spam guard (10-minute cooldown per institute -> student)
+    const tenMinsAgo = new Date(Date.now() - 10 * 60 * 1000);
+    const recentInvite = await prisma.connectNotification.findFirst({
+      where: {
+        userId: connectStudent.id,
+        type: 'INVITE',
+        title: inviteTitle,
+        createdAt: { gte: tenMinsAgo },
+      },
+      select: { id: true },
+    });
+    if (recentInvite) {
+      return res.status(429).json({
+        success: false,
+        message: 'You already sent an invite to this student recently. Please wait a few minutes.',
+      });
+    }
+
+    const rawMsg = String(req.body?.message || '').trim().slice(0, 600);
+    const defaultMsg = `Assalamu Alaikum / Hello ${connectStudent.name}, we saw you're looking for ${
+      connectStudent.subjects || 'classes'
+    } in ${connectStudent.district || 'Sri Lanka'}. Join ${instituteName} on EduNexa Connect!`;
+    const bodyText = rawMsg || defaultMsg;
+
+    // 1) If institute has a linked Connect teacher profile, deliver a real in-app Connect chat message
+    let sentChatMessage = false;
+    if (linkedTeacher && linkedTeacher.id !== connectStudent.id) {
+      await prisma.connectMessage.create({
+        data: {
+          senderId: linkedTeacher.id,
+          receiverId: connectStudent.id,
+          body: bodyText,
+        },
+      });
+      sentChatMessage = true;
+    }
+
+    // 2) Record in-app Connect Notification
     await prisma.connectNotification.create({
       data: {
         userId: connectStudent.id,
         type: 'INVITE',
-        title: `Class Invite from ${instituteName}`,
+        title: inviteTitle,
         body: bodyText.slice(0, 260),
-        linkTab: 'search',
+        linkTab: sentChatMessage ? 'chat' : 'search',
       },
     });
 
-    // Also send SMS if student provided a phone number (logged under instituteId in sms_log)
+    // 3) Optional SMS via backend (only if admin opted in & phone exists — never exposing phone to AI/client)
     let smsStatus = 'SKIPPED';
-    if (connectStudent.phone) {
+    if (Boolean(req.body?.sendSms) && connectStudent.phone) {
+      const gsmBody = stripToGsm7Ascii(bodyText) || stripToGsm7Ascii(defaultMsg);
       const out = await sendAndLogInstituteSms({
         instituteId,
         instituteName,
         phone: connectStudent.phone,
         recipientName: connectStudent.name,
         triggerType: 'MANUAL',
-        body: bodyText,
+        body: gsmBody,
       });
       smsStatus = out.status;
     }
@@ -994,6 +1034,7 @@ export const aiActionInviteConnectStudent = async (req, res) => {
       data: {
         studentName: connectStudent.name,
         notifiedInApp: true,
+        sentChatMessage,
         smsStatus,
       },
     });

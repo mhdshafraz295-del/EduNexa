@@ -30,6 +30,7 @@ router.post('/chat', chatWithAdminAi);
 router.post('/actions/notify-class', aiActionNotifyClass);
 router.post('/actions/alert-absent', aiActionAlertAbsent);
 router.post('/actions/invite-connect-student', aiActionInviteConnectStudent);
+router.post('/connect-invite', aiActionInviteConnectStudent);
 router.post('/actions/send-fee-reminders', aiActionSendFeeReminders);
 router.post('/actions/followup-lead', aiActionFollowUpLead);
 
