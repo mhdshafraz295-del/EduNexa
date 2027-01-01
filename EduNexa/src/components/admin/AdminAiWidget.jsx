@@ -27,10 +27,10 @@ import {
 } from 'lucide-react';
 
 const QUICK_PROMPTS = [
-  "Today's classes",
-  'Pending fees summary',
-  'Draft SMS',
-  'Find students',
+  { label: "Today's classes", icon: Calendar, tint: 'text-indigo-500' },
+  { label: 'Pending fees summary', icon: Receipt, tint: 'text-amber-500' },
+  { label: 'Draft SMS', icon: Send, tint: 'text-violet-500' },
+  { label: 'Find students', icon: Users, tint: 'text-sky-500' },
 ];
 
 function formatTimeLabel(ts) {
@@ -528,10 +528,10 @@ export default function AdminAiWidget() {
               : 'sm:w-[480px] h-[640px] max-h-[85vh]'
           }`}
         >
-          {/* Deep-Navy Header (#0B132B) */}
-          <div className="shrink-0 bg-[#0B132B] text-white px-4 py-3 flex items-center justify-between gap-2">
+          {/* Deep-Navy Header (#0B1221) with Animated 2px Purple-Gold Shimmer Bottom Border */}
+          <div className="shrink-0 relative bg-gradient-to-r from-[#0B1221] via-[#111936] to-[#0B1221] text-white px-4 py-3 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-full bg-[#A78BFA]/20 border border-[#A78BFA]/50 flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-full bg-[#A78BFA]/20 border border-[#A78BFA]/50 shadow-[0_0_12px_rgba(167,139,250,0.35)] flex items-center justify-center shrink-0">
                 <AgentBhaiMascot state={mascotState} size="sm" />
               </div>
               <div className="min-w-0">
@@ -566,30 +566,43 @@ export default function AdminAiWidget() {
                 <X className="w-4 h-4" />
               </button>
             </div>
+            {/* 2px Animated Purple-Gold Shimmer Border */}
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bhai-shimmer-bar"
+            />
           </div>
 
           {/* State 2: Subtle Top Status Strip while Thinking */}
           {sending && (
-            <div className="shrink-0 px-4 py-1.5 bg-[#F5F3FF] border-b border-[#DDD6FE] flex items-center justify-center gap-2 text-[11px] font-semibold text-[#5B21B6]">
+            <div className="shrink-0 px-4 py-1.5 bg-[#F5F3FF]/90 backdrop-blur-sm border-b border-[#DDD6FE] flex items-center justify-center gap-2 text-[11px] font-semibold text-[#5B21B6]">
               <Loader2 className="w-3 h-3 animate-spin text-[#7C3AED]" />
               <span>Analyzing...</span>
             </div>
           )}
 
-          {/* Chat Feed */}
+          {/* Chat Feed with Subtle Cosmic Aurora Mesh Gradient */}
           <div
             ref={scrollRef}
-            className="flex-1 min-h-[290px] overflow-y-auto overscroll-contain p-3.5 space-y-3 bg-[#F8FAFC]"
+            className="flex-1 min-h-[290px] overflow-y-auto overscroll-contain p-3.5 space-y-3 bhai-aurora-bg"
           >
-            {/* State 1: Large Centered Hero Mascot with Smooth Collapse on Chat Start */}
+            {/* State 1: Large Centered Hero Mascot with Breathing Halo + Levitating Float + Smooth Collapse */}
             <div
               className={`flex flex-col items-center justify-center overflow-hidden transition-all duration-500 ease-out origin-top ${
                 showWelcomeHero
-                  ? 'max-h-48 opacity-100 scale-100 translate-y-0 pt-3 pb-2'
+                  ? 'max-h-52 opacity-100 scale-100 translate-y-0 pt-3.5 pb-2'
                   : 'max-h-0 opacity-0 scale-75 -translate-y-4 pointer-events-none py-0'
               }`}
             >
-              <AgentBhaiMascot state={mascotState} size="hero" />
+              <div className="relative flex items-center justify-center bhai-hero-levitate">
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute w-32 h-32 rounded-full bg-gradient-to-tr from-[#8B5CF6]/30 via-[#C084FC]/20 to-[#F59E0B]/30 blur-2xl bhai-halo-breathe"
+                />
+                <div className="relative z-10">
+                  <AgentBhaiMascot state={mascotState} size="hero" />
+                </div>
+              </div>
             </div>
 
             {messages.map((msg, idx) => {
@@ -608,7 +621,7 @@ export default function AdminAiWidget() {
                   } space-y-2 bhai-msg-in`}
                 >
                   {msg.role === 'user' ? (
-                    <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-[#0B132B] text-white px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-wrap shadow-xs">
+                    <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-gradient-to-r from-[#0B1221] to-indigo-950 text-white px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-wrap shadow-sm border border-indigo-900/40">
                       {msg.text}
                     </div>
                   ) : (
@@ -623,8 +636,8 @@ export default function AdminAiWidget() {
                         <div
                           className={`rounded-2xl rounded-tl-sm px-3.5 py-2.5 text-xs leading-relaxed ${
                             msg.isError
-                              ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                              : 'bg-white text-slate-800 border border-slate-200 shadow-2xs'
+                              ? 'bg-rose-50/90 backdrop-blur-sm text-rose-700 border border-rose-200'
+                              : 'bg-white/85 backdrop-blur-md text-slate-800 border border-purple-100 shadow-sm'
                           }`}
                         >
                           <div>
@@ -1337,35 +1350,40 @@ export default function AdminAiWidget() {
               </div>
             )}
 
-            {/* State 1 Quick-Prompts Grid on Welcome Screen */}
+            {/* State 1 Quick-Prompts Grid on Welcome Screen (Staggered Entrance + Glass Hover Lift) */}
             {showWelcomeHero && !limitReached && (
-              <div className="pt-1 space-y-1.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-1">
-                  Quick Prompts
+              <div className="pt-1 space-y-2 bhai-stagger-2">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500/90 px-1 flex items-center gap-1.5">
+                  <Sparkles className="w-3 h-3 text-violet-500" />
+                  <span>Quick Prompts</span>
                 </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {QUICK_PROMPTS.map((prompt) => (
-                    <button
-                      key={prompt}
-                      type="button"
-                      disabled={sending}
-                      onClick={() => sendMessage(prompt)}
-                      className="px-3 py-1.5 rounded-full bg-white hover:bg-[#0B132B] hover:text-white border border-slate-200 text-[11px] font-semibold text-slate-700 shadow-2xs transition-colors cursor-pointer"
-                    >
-                      {prompt}
-                    </button>
-                  ))}
+                <div className="flex flex-wrap gap-2">
+                  {QUICK_PROMPTS.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        key={item.label}
+                        type="button"
+                        disabled={sending}
+                        onClick={() => sendMessage(item.label)}
+                        className="group inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/85 backdrop-blur-md hover:bg-white border border-purple-100/90 hover:border-purple-300 text-[11px] font-semibold text-slate-700 hover:text-[#0B1221] shadow-xs hover:shadow-[0_6px_16px_rgba(139,92,246,0.16)] hover:-translate-y-0.5 transition-all duration-150 cursor-pointer"
+                      >
+                        <Icon className={`w-3.5 h-3.5 shrink-0 ${item.tint} transition-transform group-hover:scale-110`} />
+                        <span>{item.label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
 
-            {/* State 2: Thinking Mascot + White Typing Bubble with 3 Glowing Purple/Amber Dots */}
+            {/* State 2: Thinking Mascot + Frosted Typing Bubble with 3 Glowing Purple/Amber Dots */}
             {sending && (
               <div className="flex items-start gap-2 bhai-msg-in">
                 <div className="w-8 h-8 rounded-full bg-[#EDE9FE] border border-[#C4B5FD] shadow-xs flex items-center justify-center shrink-0 overflow-hidden">
                   <AgentBhaiMascot state="thinking" size="sm" />
                 </div>
-                <div className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-2xl rounded-tl-sm bg-white border border-slate-200 shadow-2xs">
+                <div className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-2xl rounded-tl-sm bg-white/85 backdrop-blur-md border border-purple-100 shadow-sm">
                   <span className="text-xs font-medium text-slate-600">Thinking</span>
                   <span className="inline-flex items-center gap-1">
                     <span className="w-1.5 h-1.5 rounded-full bg-[#A78BFA] animate-bounce [animation-delay:0ms]" />
@@ -1378,7 +1396,7 @@ export default function AdminAiWidget() {
 
             {/* Paywall Card on HTTP 429 */}
             {limitReached && (
-              <div className="rounded-2xl bg-[#0B132B] text-white p-4 space-y-3 border border-[#F59E0B]/40">
+              <div className="rounded-2xl bg-[#0B132B] text-white p-4 space-y-3 border border-[#F59E0B]/40 shadow-md">
                 <div className="flex items-center gap-2">
                   <Crown className="w-4 h-4 text-[#F59E0B]" />
                   <h4 className="text-xs font-bold">Daily Free AI Limit Reached</h4>
@@ -1392,7 +1410,7 @@ export default function AdminAiWidget() {
                     setOpen(false);
                     navigate('/admin/subscription#ai-credits');
                   }}
-                  className="w-full py-2 rounded-xl bg-[#F59E0B] hover:bg-amber-400 text-[#0B132B] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="w-full py-2 rounded-xl bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500 hover:brightness-105 text-[#0B1221] text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
                   Buy AI Credits
@@ -1403,57 +1421,92 @@ export default function AdminAiWidget() {
 
           {/* Compact Quick-Prompt Strip (when chat is already active) */}
           {!showWelcomeHero && !limitReached && (
-            <div className="shrink-0 px-3 py-1.5 bg-slate-50 border-t border-slate-100 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-              {QUICK_PROMPTS.map((prompt) => (
-                <button
-                  key={prompt}
-                  type="button"
-                  disabled={sending}
-                  onClick={() => sendMessage(prompt)}
-                  className="px-2.5 py-1 rounded-full bg-white hover:bg-[#0B132B] hover:text-white border border-slate-200 text-[10px] font-semibold text-slate-600 whitespace-nowrap shrink-0 transition-colors disabled:opacity-50 cursor-pointer"
-                >
-                  {prompt}
-                </button>
-              ))}
+            <div className="shrink-0 px-3 py-1.5 bg-white/80 backdrop-blur-md border-t border-purple-100/80 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              {QUICK_PROMPTS.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.label}
+                    type="button"
+                    disabled={sending}
+                    onClick={() => sendMessage(item.label)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/90 hover:bg-purple-50 border border-purple-100 hover:border-purple-300 text-[10px] font-semibold text-slate-700 hover:text-[#0B1221] whitespace-nowrap shrink-0 transition-all hover:-translate-y-0.5 disabled:opacity-50 cursor-pointer"
+                  >
+                    <Icon className={`w-3 h-3 shrink-0 ${item.tint}`} />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
             </div>
           )}
 
-          {/* Input Composer with State 3 Amber Send Swoosh Button */}
+          {/* Frosted Magic Input Bar & Vibrant Gradient Send Button */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
               sendMessage();
             }}
-            className="shrink-0 p-2.5 bg-white border-t border-slate-200 flex items-center gap-2"
+            className="shrink-0 p-2.5 bg-white/85 backdrop-blur-md border-t border-purple-100/80"
           >
-            <input
-              type="text"
-              value={input}
-              disabled={sending || limitReached}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder={
-                limitReached ? 'Daily AI limit reached' : 'Type a message (English, Tamil, Tanglish)...'
-              }
-              className="flex-1 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900 focus:outline-none focus:bg-white focus:border-[#0B132B] disabled:opacity-60"
-            />
-            <button
-              type="submit"
-              disabled={sending || limitReached || !input.trim()}
-              className={`p-2.5 rounded-xl bg-[#F59E0B] hover:bg-amber-500 text-[#0B132B] disabled:opacity-40 cursor-pointer shrink-0 transition-transform duration-200 ${
-                sendSwoosh ? 'scale-110 -translate-y-0.5 rotate-12' : 'scale-100'
-              }`}
-              aria-label="Send message"
-            >
-              <Send className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-2 p-1 rounded-2xl bg-slate-50/90 border border-slate-200/90 transition-all duration-200 focus-within:bg-white focus-within:border-purple-400 focus-within:ring-2 focus-within:ring-purple-400/25 focus-within:shadow-[0_0_0_3px_rgba(245,158,11,0.12)]">
+              <input
+                type="text"
+                value={input}
+                disabled={sending || limitReached}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder={
+                  limitReached ? 'Daily AI limit reached' : 'Ask Agent Bhai (English, Tamil, Tanglish)...'
+                }
+                className="flex-1 px-2.5 py-1.5 bg-transparent text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none disabled:opacity-60"
+              />
+              <button
+                type="submit"
+                disabled={sending || limitReached || !input.trim()}
+                className={`p-2 rounded-xl shrink-0 transition-all duration-200 cursor-pointer disabled:cursor-not-allowed ${
+                  input.trim() && !sending && !limitReached
+                    ? 'bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500 text-[#0B1221] shadow-[0_4px_14px_rgba(245,158,11,0.4)] hover:scale-105 active:scale-95'
+                    : 'bg-slate-200 text-slate-400 opacity-70'
+                } ${sendSwoosh ? 'scale-110 -translate-y-0.5 rotate-12' : ''}`}
+                aria-label="Send message"
+              >
+                <Send className="w-4 h-4" />
+              </button>
+            </div>
           </form>
 
           <style>{`
             @keyframes bhaiMsgIn {
-              from { opacity: 0; transform: translateY(6px); }
+              from { opacity: 0; transform: translateY(8px); }
               to { opacity: 1; transform: translateY(0); }
             }
-            .bhai-msg-in { animation: bhaiMsgIn 0.22s ease-out; }
+            @keyframes bhaiShimmer {
+              0% { background-position: 0% 50%; }
+              100% { background-position: 200% 50%; }
+            }
+            @keyframes bhaiLevitate {
+              0%, 100% { transform: translateY(0px); }
+              50% { transform: translateY(-6px); }
+            }
+            @keyframes bhaiHaloBreathe {
+              0%, 100% { opacity: 0.55; transform: scale(0.95); }
+              50% { opacity: 0.9; transform: scale(1.08); }
+            }
+            .bhai-msg-in { animation: bhaiMsgIn 0.26s ease-out both; }
+            .bhai-stagger-2 { animation: bhaiMsgIn 0.36s ease-out 0.1s both; }
+            .bhai-shimmer-bar {
+              background: linear-gradient(90deg, #8B5CF6, #F59E0B, #A78BFA, #FBBF24, #8B5CF6);
+              background-size: 200% 100%;
+              animation: bhaiShimmer 4s linear infinite;
+            }
+            .bhai-hero-levitate { animation: bhaiLevitate 3.4s ease-in-out infinite; }
+            .bhai-halo-breathe { animation: bhaiHaloBreathe 3.4s ease-in-out infinite; }
+            .bhai-aurora-bg {
+              background-color: #F8FAFC;
+              background-image:
+                radial-gradient(circle at 12% 14%, rgba(139, 92, 246, 0.11) 0%, transparent 46%),
+                radial-gradient(circle at 88% 18%, rgba(245, 158, 11, 0.1) 0%, transparent 44%),
+                radial-gradient(circle at 52% 86%, rgba(56, 189, 248, 0.08) 0%, transparent 50%);
+            }
           `}</style>
         </div>
       )}
