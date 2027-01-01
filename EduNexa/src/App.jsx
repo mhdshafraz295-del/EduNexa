@@ -1,4 +1,4 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { SubscriptionProvider } from './context/SubscriptionContext';
@@ -7,6 +7,8 @@ import ProtectedRoute from './components/guards/ProtectedRoute';
 import SubscriptionGuard from './components/guards/SubscriptionGuard';
 import FeatureGuard from './components/guards/FeatureGuard';
 import PwaInstallPrompt from './components/common/PwaInstallPrompt';
+import ConnectErrorBoundary from './components/connect/ConnectErrorBoundary';
+import { prefetchConnectApp } from './utils/prefetchConnect';
 
 // Dynamic Public Landing Page & Super Admin Landing CMS (Lazy Loaded)
 const LandingPage = lazy(() => import('./pages/public/LandingPage'));
@@ -18,6 +20,38 @@ function PageLoader() {
   return (
     <div className="min-h-[50vh] flex items-center justify-center">
       <div className="w-8 h-8 border-3 border-amber-400 border-t-transparent rounded-full animate-spin" />
+    </div>
+  );
+}
+
+function ConnectShellSkeleton() {
+  return (
+    <div className="h-[100dvh] w-full overflow-hidden bg-[#F8FAFC] flex justify-center text-[#0F172A]">
+      <div className="w-full md:max-w-md lg:max-w-7xl h-[100dvh] flex flex-col lg:grid lg:grid-cols-[240px_minmax(0,1fr)_300px] lg:gap-5 lg:px-5">
+        <div className="hidden lg:flex flex-col py-4 space-y-4">
+          <div className="h-10 rounded-xl bg-slate-200/70 animate-pulse" />
+          <div className="space-y-2">
+            {[1, 2, 3, 4, 5].map((i) => (
+              <div key={i} className="h-9 rounded-xl bg-slate-200/60 animate-pulse" />
+            ))}
+          </div>
+        </div>
+        <div className="flex-1 flex flex-col bg-white lg:border-x lg:border-slate-200">
+          <div className="h-14 border-b border-slate-200 px-4 flex items-center gap-2.5 lg:hidden">
+            <div className="w-8 h-8 rounded-lg bg-slate-200 animate-pulse" />
+            <div className="h-4 w-32 rounded bg-slate-200 animate-pulse" />
+          </div>
+          <div className="p-4 space-y-3 flex-1 bg-[#F8FAFC]">
+            <div className="h-10 rounded-xl bg-white border border-slate-200 animate-pulse" />
+            <div className="h-28 rounded-2xl bg-white border border-slate-200 animate-pulse" />
+            <div className="h-36 rounded-2xl bg-white border border-slate-200 animate-pulse" />
+          </div>
+        </div>
+        <div className="hidden lg:flex flex-col py-4 space-y-4">
+          <div className="h-44 rounded-2xl bg-white border border-slate-200 animate-pulse" />
+          <div className="h-28 rounded-2xl bg-white border border-slate-200 animate-pulse" />
+        </div>
+      </div>
     </div>
   );
 }
@@ -393,6 +427,17 @@ function SaaSAppShell() {
 }
 
 export default function App() {
+  // Prefetch the isolated /connect chunk on idle so opening Connect feels instant
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if ('requestIdleCallback' in window) {
+      const id = window.requestIdleCallback(() => prefetchConnectApp(), { timeout: 2000 });
+      return () => window.cancelIdleCallback?.(id);
+    }
+    const timer = setTimeout(() => prefetchConnectApp(), 1500);
+    return () => clearTimeout(timer);
+  }, []);
+
   return (
     <Router>
       <Routes>
@@ -400,9 +445,11 @@ export default function App() {
         <Route
           path="/connect/*"
           element={
-            <Suspense fallback={<PageLoader />}>
-              <ConnectApp />
-            </Suspense>
+            <ConnectErrorBoundary>
+              <Suspense fallback={<ConnectShellSkeleton />}>
+                <ConnectApp />
+              </Suspense>
+            </ConnectErrorBoundary>
           }
         />
         {/* Existing Multi-Tenant EduNexa SaaS Platform (Unchanged) */}

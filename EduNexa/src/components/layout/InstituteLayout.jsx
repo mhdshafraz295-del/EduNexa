@@ -163,16 +163,18 @@ export default function InstituteLayout() {
   return (
     <div className="h-screen w-full flex flex-col md:flex-row overflow-hidden bg-[#F8F7F4]">
       {/* Mobile Top Header */}
-      <div className="md:hidden shrink-0 flex items-center justify-between px-4 py-3 bg-white border-b border-slate-200 z-40">
-        <EduNexaLogo size="sm" />
-        <div className="flex items-center gap-2">
-          <NotificationToggleButton compact />
-          <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-700">
+      <div className="md:hidden shrink-0 flex items-center justify-between gap-2 px-3.5 py-2.5 bg-white border-b border-slate-200 z-40">
+        <div className="min-w-0 shrink">
+          <EduNexaLogo size="sm" />
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-700 whitespace-nowrap shrink-0">
             {institute?.code || 'EDU'}
           </span>
+          <NotificationToggleButton compact />
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="p-2 rounded-lg text-slate-700 hover:bg-slate-100 transition-colors duration-150 ease-out"
+            className="w-8 h-8 inline-flex items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100 transition-colors duration-150 ease-out shrink-0"
             aria-label="Toggle navigation"
           >
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}

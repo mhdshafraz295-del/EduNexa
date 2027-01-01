@@ -9,6 +9,10 @@ import ConnectChatTab from '../../components/connect/ConnectChatTab';
 import ConnectBookingsTab from '../../components/connect/ConnectBookingsTab';
 import ConnectProfileTab from '../../components/connect/ConnectProfileTab';
 import {
+  ConnectDesktopLeftSidebar,
+  ConnectDesktopRightSidebar,
+} from '../../components/connect/ConnectDesktopSidebars';
+import {
   connectRequest,
   getConnectToken,
   setConnectToken,
@@ -23,6 +27,9 @@ const ConnectTeacherProfileModal = lazy(() =>
 const ConnectBookingModal = lazy(() => import('../../components/connect/ConnectBookingModal'));
 const ConnectNotesVaultModal = lazy(() =>
   import('../../components/connect/ConnectNotesVaultModal')
+);
+const ConnectCircleChatModal = lazy(() =>
+  import('../../components/connect/ConnectCircleChatModal')
 );
 
 const SPLASH_SESSION_KEY = 'connect_splash_shown';
@@ -62,13 +69,8 @@ export default function ConnectApp() {
   const [selectedMedium, setSelectedMedium] = useState('All');
   const [activeTab, setActiveTab] = useState(initialDistrict ? 'search' : 'home');
 
-  const [showSplash, setShowSplash] = useState(() => {
-    try {
-      return sessionStorage.getItem(SPLASH_SESSION_KEY) !== '1';
-    } catch {
-      return true;
-    }
-  });
+  // Instant open on /connect (splash only shown when explicitly replayed from Profile)
+  const [showSplash, setShowSplash] = useState(false);
   const [splashRunId, setSplashRunId] = useState(0);
 
   const [showOnboarding, setShowOnboarding] = useState(() => {
@@ -88,6 +90,7 @@ export default function ConnectApp() {
   const [bookingModalTeacher, setBookingModalTeacher] = useState(null);
   const [bookingInitialSlot, setBookingInitialSlot] = useState(null);
   const [notesVaultOpen, setNotesVaultOpen] = useState(false);
+  const [sidebarChatCircle, setSidebarChatCircle] = useState(null);
 
   // Notifications state
   const [notifications, setNotifications] = useState([]);
@@ -444,10 +447,15 @@ export default function ConnectApp() {
 
   useEffect(() => {
     if (activeTab === 'home') {
-      fetchPosts();
-      fetchCircles();
+      Promise.allSettled([fetchPosts(), fetchCircles()]);
     }
   }, [activeTab, fetchPosts, fetchCircles]);
+
+  // Pre-hydrate circles & teachers asynchronously on mount so desktop right sidebar is populated immediately
+  useEffect(() => {
+    Promise.allSettled([fetchCircles(), fetchTeachers()]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (activeTab === 'search') fetchTeachers();
@@ -922,13 +930,42 @@ export default function ConnectApp() {
     return <ConnectOnboarding onComplete={handleOnboardingComplete} />;
   }
 
-  const ownPosts = currentUser ? posts.filter((p) => p.author?.id === currentUser.id) : [];
+  const safePosts = Array.isArray(posts) ? posts : [];
+  const safeThreads = Array.isArray(threads) ? threads : [];
+  const safeCircles = Array.isArray(circles) ? circles : [];
+  const safeTeachers = Array.isArray(teachers) ? teachers : [];
+  const ownPosts = currentUser ? safePosts.filter((p) => p?.author?.id === currentUser.id) : [];
+  const totalChatUnread = safeThreads.reduce((sum, t) => sum + (t?.unreadCount || 0), 0);
+
+  const handleSwitchTab = (nextTab) => {
+    if (nextTab !== 'chat') setActivePeer(null);
+    setActiveTab(nextTab);
+  };
 
   return (
-    <div className="h-[100dvh] w-full overflow-hidden bg-slate-50 flex justify-center text-[#0F172A]">
-      <div className="w-full md:max-w-md h-[100dvh] overflow-hidden bg-white md:border-x md:border-slate-200 relative flex flex-col">
-        {/* Permanently Pinned Top Bar */}
-        <header className="shrink-0 z-30 bg-white border-b border-slate-200 px-4 py-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] flex items-center justify-between gap-2">
+    <div className="h-[100dvh] w-full overflow-hidden bg-[#F8FAFC] flex justify-center text-[#0F172A]">
+      <div className="w-full md:max-w-md lg:max-w-7xl h-[100dvh] overflow-hidden relative flex flex-col lg:grid lg:grid-cols-[240px_minmax(0,1fr)_300px] xl:grid-cols-[256px_minmax(0,1fr)_320px] lg:gap-5 lg:px-5">
+        {/* Desktop Left Navigation Sidebar (>= 1024px) */}
+        <ConnectDesktopLeftSidebar
+          activeTab={activeTab}
+          onChangeTab={handleSwitchTab}
+          onOpenNotesVault={() => setNotesVaultOpen(true)}
+          chatUnreadCount={totalChatUnread}
+          currentUser={currentUser}
+          unreadNotifCount={unreadCount}
+          onToggleNotifs={() => {
+            setNotifOpen((v) => !v);
+            if (!notifOpen) fetchNotifications();
+          }}
+          onOpenAuth={setAuthModalMode}
+          showInstall={Boolean(deferredPrompt && !isInstalled)}
+          onInstall={handleInstallConnect}
+        />
+
+        {/* Center Column (Full mobile shell < 1024px; centered feed column >= 1024px) */}
+        <div className="w-full flex-1 min-w-0 h-[100dvh] overflow-hidden bg-white md:border-x md:border-slate-200 relative flex flex-col">
+        {/* Permanently Pinned Top Bar (Mobile / Tablet only; Desktop uses Left Sidebar) */}
+        <header className="lg:hidden shrink-0 z-30 bg-white border-b border-slate-200 px-4 py-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <img
               src="/icons/connect-icon-192.png"
@@ -1180,19 +1217,47 @@ export default function ConnectApp() {
           </div>
         )}
 
-        {/* Sticky 5-Tab Bottom Navigation */}
-        <ConnectBottomNav
-          activeTab={activeTab}
-          chatUnreadCount={threads.reduce((sum, t) => sum + (t.unreadCount || 0), 0)}
-          onChangeTab={(nextTab) => {
-            if (nextTab !== 'chat') setActivePeer(null);
-            setActiveTab(nextTab);
+        {/* Sticky 5-Tab Bottom Navigation (Mobile / Tablet only; Desktop uses Left Sidebar) */}
+        <div className="lg:hidden shrink-0">
+          <ConnectBottomNav
+            activeTab={activeTab}
+            chatUnreadCount={totalChatUnread}
+            onChangeTab={handleSwitchTab}
+          />
+        </div>
+        </div>
+
+        {/* Desktop Right Sidebar (>= 1024px): Study Circles + Real Active Subjects & Districts */}
+        <ConnectDesktopRightSidebar
+          circles={safeCircles}
+          loadingCircles={loadingCircles}
+          posts={safePosts}
+          teachers={safeTeachers}
+          onToggleJoinCircle={handleToggleJoinCircle}
+          onOpenCircleChat={(circle) => setSidebarChatCircle(circle)}
+          onSelectSubject={(sub) => {
+            setFeedSubject(sub);
+            setActiveTab('home');
+          }}
+          onSelectDistrict={(dist) => {
+            handleChangeDistrict(dist);
+            setActiveTab('search');
           }}
         />
       </div>
 
       {/* Lazy-Loaded Modals */}
       <Suspense fallback={null}>
+        {/* Study Circle Group Chat Modal (triggered from Desktop Right Sidebar) */}
+        {sidebarChatCircle && (
+          <ConnectCircleChatModal
+            circle={sidebarChatCircle}
+            currentUser={currentUser}
+            onClose={() => setSidebarChatCircle(null)}
+            onOpenTeacherProfile={handleOpenTeacherProfile}
+            showToast={showToast}
+          />
+        )}
         {/* Public Teacher Profile Modal */}
         {selectedTeacherProfile && (
           <ConnectTeacherProfileModal

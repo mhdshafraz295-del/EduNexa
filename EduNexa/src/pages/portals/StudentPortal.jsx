@@ -399,10 +399,10 @@ export default function StudentPortal() {
  </div>
  <button
  onClick={logout}
- className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 rounded-lg transition-all duration-150 ease-out cursor-pointer"
+ className="shrink-0 w-8 h-8 sm:w-auto sm:h-auto inline-flex items-center justify-center gap-1.5 sm:px-3 sm:py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 rounded-lg transition-all duration-150 ease-out cursor-pointer"
  title="Sign Out"
  >
- <LogOut className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+ <LogOut className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
  <span className="hidden sm:inline">Sign Out</span>
  </button>
  </div>

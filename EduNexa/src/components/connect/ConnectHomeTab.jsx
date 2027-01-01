@@ -659,8 +659,8 @@ export default function ConnectHomeTab({
         </div>
       ) : null}
 
-      {/* Horizontal "Join Study Circles" Section */}
-      <div className="space-y-2">
+      {/* Horizontal "Join Study Circles" Section (mobile/tablet only; desktop shows in Right Sidebar) */}
+      <div className="space-y-2 lg:hidden">
         <div className="flex items-center justify-between px-0.5">
           <h3 className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
             Join Study Circles

@@ -5,6 +5,7 @@ import { apiRequest, resolveMediaUrl } from '../../services/api';
 import EduNexaLogo from '../../components/common/EduNexaLogo';
 import ConnectAppShowcase from '../../components/landing/ConnectAppShowcase';
 import WhatsNewShowcase from '../../components/landing/WhatsNewShowcase';
+import { prefetchConnectApp } from '../../utils/prefetchConnect';
 import {
   Sparkles,
   ArrowRight,
@@ -541,13 +542,22 @@ export default function LandingPage({ previewData = null }) {
                   FAQ
                 </a>
               )}
-              <Link
-                to="/connect"
+              <a
+                href="#edunexa-connect"
+                onMouseEnter={prefetchConnectApp}
+                onFocus={prefetchConnectApp}
+                onClick={(e) => {
+                  const el = document.getElementById('edunexa-connect');
+                  if (el) {
+                    e.preventDefault();
+                    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  }
+                }}
                 className="inline-flex items-center gap-1.5 font-semibold text-[#0F172A] hover:text-slate-700 transition-colors duration-150 ease-out"
               >
-                <span>Connect</span>
+                <span>Connect App</span>
                 <span className="w-1.5 h-1.5 rounded-full bg-[#F5B700]" />
-              </Link>
+              </a>
             </div>
 
             {/* Navbar Actions */}
@@ -597,14 +607,22 @@ export default function LandingPage({ previewData = null }) {
         {mobileMenuOpen && (
           <div className="sm:hidden border-t border-slate-200 bg-white px-4 py-4 shadow-md">
             <div className="flex flex-col gap-1 font-medium text-slate-700 text-sm">
-              <Link
-                to="/connect"
-                onClick={() => setMobileMenuOpen(false)}
+              <a
+                href="#edunexa-connect"
+                onTouchStart={prefetchConnectApp}
+                onClick={(e) => {
+                  setMobileMenuOpen(false);
+                  const el = document.getElementById('edunexa-connect');
+                  if (el) {
+                    e.preventDefault();
+                    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  }
+                }}
                 className="px-3 py-2 rounded-lg hover:bg-slate-50 text-[#0F172A] font-semibold inline-flex items-center gap-1.5 transition-colors"
               >
-                <span>Connect</span>
+                <span>Connect App</span>
                 <span className="w-1.5 h-1.5 rounded-full bg-[#F5B700]" />
-              </Link>
+              </a>
               {isSectionEnabled('features') && (
                 <a
                   href="#features"
@@ -1968,20 +1986,27 @@ export default function LandingPage({ previewData = null }) {
         </div>
       </footer>
 
-      {/* FLOATING EDUNEXA CONNECT SHORTCUT (BOTTOM-RIGHT) */}
+      {/* FLOATING EDUNEXA CONNECT SHORTCUT (BOTTOM-RIGHT, ZERO OVERLAP) */}
       <Link
         to="/connect"
-        aria-label="Install EduNexa Connect App"
+        onMouseEnter={prefetchConnectApp}
+        onTouchStart={prefetchConnectApp}
+        aria-label="Open & Install EduNexa Connect App"
         title="Open & Install EduNexa Connect"
-        className="fixed bottom-6 right-6 z-50 flex flex-col items-center gap-1 group"
+        className="fixed bottom-5 right-5 z-50 inline-flex items-center gap-2.5 pl-3.5 pr-1.5 py-1.5 rounded-2xl bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-[0_10px_28px_rgba(15,23,42,0.16)] hover:shadow-[0_12px_32px_rgba(15,23,42,0.22)] hover:-translate-y-0.5 transition-all group"
       >
-        <span className="text-[11px] font-bold text-black bg-white/95 border border-slate-200 px-2 py-0.5 rounded-full shadow-sm whitespace-nowrap leading-none">
-          Install it
-        </span>
+        <div className="flex flex-col items-end leading-tight">
+          <span className="text-[11px] font-extrabold text-[#0F172A] whitespace-nowrap">
+            Connect App
+          </span>
+          <span className="text-[10px] font-bold text-[#8A6500] whitespace-nowrap">
+            Install it
+          </span>
+        </div>
         <img
           src="/icons/connect-icon-192.png"
           alt="EduNexa Connect"
-          className="w-14 h-14 rounded-2xl shadow-lg object-cover border border-black/10 animate-[bounce_2.4s_ease-in-out_infinite] group-hover:scale-105 transition-transform"
+          className="w-11 h-11 rounded-xl shadow-sm object-cover border border-black/10 shrink-0 group-hover:scale-105 transition-transform"
         />
       </Link>
 

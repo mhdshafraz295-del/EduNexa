@@ -1,5 +1,6 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
+import { prefetchConnectApp } from '../../utils/prefetchConnect';
 import {
   MapPin,
   ArrowRight,
@@ -114,10 +115,73 @@ const SRI_LANKA_DISTRICTS = [
   { name: 'Kegalle', province: 'Sabaragamuwa Province', lat: 7.2513, lon: 80.3464, labelSide: 'left' },
 ].map((d) => ({ ...d, ...projectSL(d.lat, d.lon) }));
 
+function AnimatedStatNumber({ target, active }) {
+  const safeTarget = Math.max(0, Number(target) || 0);
+  const [display, setDisplay] = useState(safeTarget >= 1 ? 1 : 0);
+
+  useEffect(() => {
+    if (!active) return;
+    if (safeTarget <= 1) {
+      setDisplay(safeTarget);
+      return;
+    }
+
+    let rafId = null;
+    const duration = Math.min(1100, Math.max(450, safeTarget * 18));
+    const startTs = performance.now();
+    const startVal = 1;
+
+    const tick = (now) => {
+      const progress = Math.min(1, (now - startTs) / duration);
+      // Ease-out cubic
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const nextVal = Math.round(startVal + (safeTarget - startVal) * eased);
+      setDisplay(nextVal);
+      if (progress < 1) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, [safeTarget, active]);
+
+  return (
+    <span className="text-2xl sm:text-3xl font-extrabold text-[#0F172A] tabular-nums tracking-tight leading-none">
+      {display.toLocaleString()}
+      {safeTarget > 0 ? '+' : ''}
+    </span>
+  );
+}
+
 export default function ConnectAppShowcase() {
   const [selectedName, setSelectedName] = useState('Colombo');
   const [hoveredName, setHoveredName] = useState(null);
   const [publicStats, setPublicStats] = useState(null);
+  const [statsInView, setStatsInView] = useState(false);
+  const statsContainerRef = useRef(null);
+
+  useEffect(() => {
+    const el = statsContainerRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setStatsInView(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setStatsInView(true);
+          prefetchConnectApp();
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.2 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [publicStats]);
 
   useEffect(() => {
     let cancelled = false;
@@ -207,35 +271,27 @@ export default function ConnectAppShowcase() {
                 </span>
               </div>
 
-              {/* Live Connect Usage Stats Strip (Real DB Counts Only) */}
+              {/* Live Connect Usage Stats Strip (Real DB Counts Only + Animated Count-Up) */}
               {publicStats && (
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                  <div className="rounded-xl bg-[#F8FAFC] border border-slate-200 px-3 py-2.5">
-                    <div className="flex items-center gap-1.5">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
-                      <span className="text-base font-extrabold text-[#0F172A] tabular-nums">
-                        {Number(publicStats.totalUsers || 0).toLocaleString()}
-                      </span>
+                <div ref={statsContainerRef} className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="rounded-xl bg-[#F8FAFC] border border-slate-200 px-3.5 py-3">
+                    <div className="flex items-center gap-2">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                      <AnimatedStatNumber target={publicStats.totalUsers} active={statsInView} />
                     </div>
-                    <p className="text-[11px] font-medium text-[#64748B] mt-0.5">Active Users</p>
+                    <p className="text-[11px] font-semibold text-[#64748B] mt-1.5">Active Users</p>
                   </div>
-                  <div className="rounded-xl bg-[#F8FAFC] border border-slate-200 px-3 py-2.5">
-                    <p className="text-base font-extrabold text-[#0F172A] tabular-nums">
-                      {Number(publicStats.approvedTeachers || 0).toLocaleString()}
-                    </p>
-                    <p className="text-[11px] font-medium text-[#64748B] mt-0.5">Verified Teachers</p>
+                  <div className="rounded-xl bg-[#F8FAFC] border border-slate-200 px-3.5 py-3">
+                    <AnimatedStatNumber target={publicStats.approvedTeachers} active={statsInView} />
+                    <p className="text-[11px] font-semibold text-[#64748B] mt-1.5">Verified Teachers</p>
                   </div>
-                  <div className="rounded-xl bg-[#F8FAFC] border border-slate-200 px-3 py-2.5">
-                    <p className="text-base font-extrabold text-[#0F172A] tabular-nums">
-                      {Number(publicStats.studyCirclesCount || 0).toLocaleString()}
-                    </p>
-                    <p className="text-[11px] font-medium text-[#64748B] mt-0.5">Study Circles</p>
+                  <div className="rounded-xl bg-[#F8FAFC] border border-slate-200 px-3.5 py-3">
+                    <AnimatedStatNumber target={publicStats.studyCirclesCount} active={statsInView} />
+                    <p className="text-[11px] font-semibold text-[#64748B] mt-1.5">Study Circles</p>
                   </div>
-                  <div className="rounded-xl bg-[#F8FAFC] border border-slate-200 px-3 py-2.5">
-                    <p className="text-base font-extrabold text-[#0F172A] tabular-nums">
-                      {Number(publicStats.postsCount || 0).toLocaleString()}
-                    </p>
-                    <p className="text-[11px] font-medium text-[#64748B] mt-0.5">Q&amp;A Posts</p>
+                  <div className="rounded-xl bg-[#F8FAFC] border border-slate-200 px-3.5 py-3">
+                    <AnimatedStatNumber target={publicStats.postsCount} active={statsInView} />
+                    <p className="text-[11px] font-semibold text-[#64748B] mt-1.5">Q&amp;A Posts</p>
                   </div>
                 </div>
               )}
@@ -244,6 +300,9 @@ export default function ConnectAppShowcase() {
               <div className="pt-1 flex flex-col sm:flex-row sm:items-center gap-3.5">
                 <Link
                   to="/connect"
+                  onMouseEnter={prefetchConnectApp}
+                  onFocus={prefetchConnectApp}
+                  onTouchStart={prefetchConnectApp}
                   className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-[#0F172A] hover:bg-slate-800 text-white font-bold text-sm shadow-sm transition-all active:scale-[0.98]"
                 >
                   <span>Open EduNexa Connect</span>

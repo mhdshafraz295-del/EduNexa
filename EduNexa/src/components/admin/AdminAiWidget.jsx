@@ -583,10 +583,10 @@ export default function AdminAiWidget() {
                     </div>
                   ) : (
                     <div className="flex items-start gap-2 max-w-[95%] w-full">
-                      <div className="w-7 h-7 rounded-full bg-[#EDE9FE] border border-[#DDD6FE] flex items-center justify-center shrink-0 mt-0.5">
+                      <div className="w-8 h-8 rounded-full bg-[#EDE9FE] border border-[#C4B5FD] shadow-xs flex items-center justify-center shrink-0 mt-0.5 overflow-hidden">
                         <AgentBhaiMascot
                           state={idx === messages.length - 1 ? mascotState : 'idle'}
-                          size="xs"
+                          size="sm"
                         />
                       </div>
                       <div className="flex-1 min-w-0 space-y-2">
@@ -1181,9 +1181,9 @@ export default function AdminAiWidget() {
                 }`}
               >
                 <div className="rounded-2xl bg-white border border-amber-200/90 shadow-2xs p-3 space-y-2.5">
-                  <div className="flex items-start gap-2">
-                    <div className="w-7 h-7 rounded-lg bg-[#0B132B] text-[#F59E0B] flex items-center justify-center shrink-0 mt-0.5">
-                      <Sparkles className="w-3.5 h-3.5" />
+                  <div className="flex items-start gap-2.5">
+                    <div className="w-9 h-9 rounded-full bg-[#EDE9FE] border border-[#C4B5FD] shadow-xs flex items-center justify-center shrink-0 mt-0.5 overflow-hidden">
+                      <AgentBhaiMascot state="idle" size="sm" />
                     </div>
                     <p className="text-[11px] text-slate-700 leading-relaxed flex-1">
                       Want me to auto-reply to student inquiries and send booking confirmations on{' '}
@@ -1290,8 +1290,8 @@ export default function AdminAiWidget() {
             {/* State 2: Thinking Mascot + White Typing Bubble with 3 Glowing Purple/Amber Dots */}
             {sending && (
               <div className="flex items-start gap-2 bhai-msg-in">
-                <div className="w-7 h-7 rounded-full bg-[#EDE9FE] border border-[#DDD6FE] flex items-center justify-center shrink-0">
-                  <AgentBhaiMascot state="thinking" size="xs" />
+                <div className="w-8 h-8 rounded-full bg-[#EDE9FE] border border-[#C4B5FD] shadow-xs flex items-center justify-center shrink-0 overflow-hidden">
+                  <AgentBhaiMascot state="thinking" size="sm" />
                 </div>
                 <div className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-2xl rounded-tl-sm bg-white border border-slate-200 shadow-2xs">
                   <span className="text-xs font-medium text-slate-600">Thinking</span>
