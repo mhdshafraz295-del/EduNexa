@@ -111,18 +111,28 @@ export const getInstituteAiCreditsOverview = async (req, res) => {
           reviewedAt: true,
         },
       }),
-      prisma.bankAccount.findMany({
-        where: { isActive: true },
-        orderBy: { id: 'asc' },
-        select: {
-          id: true,
-          bankName: true,
-          accountName: true,
-          accountNumber: true,
-          branch: true,
-        },
-      }),
+      prisma.platformBankAccount
+        .findMany({
+          where: { isActive: true },
+          orderBy: [{ displayOrder: 'asc' }, { id: 'asc' }],
+          select: {
+            id: true,
+            bankName: true,
+            accountHolderName: true,
+            accountNumber: true,
+            branchName: true,
+          },
+        })
+        .catch(() => []),
     ]);
+
+    const normalizedBanks = (bankAccounts || []).map((b) => ({
+      id: b.id,
+      bankName: b.bankName,
+      accountName: b.accountHolderName,
+      accountNumber: b.accountNumber,
+      branch: b.branchName || '',
+    }));
 
     const used = usageRow?.count || 0;
     const freeRemaining = Math.max(0, dailyLimit - used);
@@ -141,7 +151,7 @@ export const getInstituteAiCreditsOverview = async (req, res) => {
         },
         plans,
         requests,
-        bankAccounts,
+        bankAccounts: normalizedBanks,
       },
     });
   } catch (error) {

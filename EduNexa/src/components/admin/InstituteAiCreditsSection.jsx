@@ -64,30 +64,47 @@ export default function InstituteAiCreditsSection() {
   const [successMsg, setSuccessMsg] = useState('');
   const [copiedAcc, setCopiedAcc] = useState(null);
 
+  const [loadError, setLoadError] = useState('');
+
   const loadOverview = useCallback(async () => {
     setLoading(true);
+    setLoadError('');
     try {
       const res = await apiRequest('/ai/admin/credits-overview');
       if (res?.success && res.data) {
-        setUsage(res.data.usage || usage);
+        if (res.data.usage) setUsage(res.data.usage);
         const activePlans = Array.isArray(res.data.plans) ? res.data.plans : [];
         setPlans(activePlans);
         setRequests(Array.isArray(res.data.requests) ? res.data.requests : []);
         setBankAccounts(Array.isArray(res.data.bankAccounts) ? res.data.bankAccounts : []);
-        if (activePlans.length > 0 && !selectedPlanId) {
-          setSelectedPlanId(activePlans[0].id);
+        if (activePlans.length > 0) {
+          setSelectedPlanId((prev) => prev || activePlans[0].id);
         }
       }
-    } catch {
-      // non-blocking
+    } catch (err) {
+      setLoadError(err?.message || 'Could not load AI credit packs and usage.');
     } finally {
       setLoading(false);
     }
-  }, [selectedPlanId]);
+  }, []);
 
   useEffect(() => {
     loadOverview();
-  }, []);
+    const onUsageUpdated = (e) => {
+      if (e?.detail) {
+        setUsage((prev) => ({ ...prev, ...e.detail }));
+      } else {
+        loadOverview();
+      }
+    };
+    const onFocus = () => loadOverview();
+    window.addEventListener('edunexa:ai-usage-updated', onUsageUpdated);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.removeEventListener('edunexa:ai-usage-updated', onUsageUpdated);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [loadOverview]);
 
   useEffect(() => {
     if (window.location.hash === '#ai-credits' && sectionRef.current) {
@@ -186,6 +203,22 @@ export default function InstituteAiCreditsSection() {
       </div>
 
       <div className="p-6 space-y-6">
+        {loadError && (
+          <div className="flex items-center justify-between gap-2 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-4 py-3">
+            <span className="inline-flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              {loadError}
+            </span>
+            <button
+              type="button"
+              onClick={loadOverview}
+              className="px-3 py-1 rounded-lg bg-white border border-rose-200 text-rose-700 hover:bg-rose-100 shrink-0 cursor-pointer"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+
         {/* Usage & Balance Row */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-2.5">

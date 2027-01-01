@@ -299,6 +299,9 @@ export default function AdminAiWidget() {
             res.data.usage.totalAvailable ??
             (res.data.usage.remaining || 0) + (res.data.usage.bonusCredits || 0);
           setLimitReached(totalAvail <= 0);
+          window.dispatchEvent(
+            new CustomEvent('edunexa:ai-usage-updated', { detail: res.data.usage })
+          );
         }
         setMessages((prev) => [
           ...prev,
