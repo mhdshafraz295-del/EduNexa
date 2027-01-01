@@ -128,6 +128,7 @@ import SuperAdminAnnouncementsPage from './pages/super-admin/announcements/Super
 import ReferralCampaignsPage from './pages/super-admin/referrals/ReferralCampaignsPage';
 import PlatformCmsPage from './pages/super-admin/cms/PlatformCmsPage';
 import SuperAdminConnectPage from './pages/super-admin/connect/SuperAdminConnectPage';
+import SuperAdminAiCreditsPage from './pages/super-admin/ai-credits/SuperAdminAiCreditsPage';
 
 import InstituteDashboard from './pages/admin/InstituteDashboard';
 import SubscriptionPage from './pages/admin/subscription/SubscriptionPage';
@@ -196,6 +197,7 @@ function SaaSAppShell() {
               <Route path="referral-campaigns" element={<ReferralCampaignsPage />} />
               <Route path="plans" element={<PlansManagementPage />} />
               <Route path="subscriptions" element={<SubscriptionsListPage />} />
+              <Route path="ai-credits" element={<SuperAdminAiCreditsPage />} />
               <Route path="payment-settings" element={<BankAccountsPage />} />
               <Route path="connect" element={<SuperAdminConnectPage />} />
               <Route path="users" element={<PlatformUsers />} />

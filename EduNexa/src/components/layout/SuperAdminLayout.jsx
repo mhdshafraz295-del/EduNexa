@@ -16,6 +16,7 @@ import {
   Layers,
   Globe,
   Compass,
+  Sparkles,
 } from 'lucide-react';
 
 export default function SuperAdminLayout() {
@@ -60,6 +61,7 @@ export default function SuperAdminLayout() {
     { label: 'Referral Campaigns', path: '/super-admin/referral-campaigns', icon: Gift },
     { label: 'Subscription Plans', path: '/super-admin/plans', icon: CreditCard },
     { label: 'Subscriptions & Approvals', path: '/super-admin/subscriptions', icon: Shield },
+    { label: 'AI Credits & Plans', path: '/super-admin/ai-credits', icon: Sparkles },
     { label: 'Payment Settings', path: '/super-admin/payment-settings', icon: Building2 },
     { label: 'EduNexa Connect', path: '/super-admin/connect', icon: Compass },
     { label: 'Platform Users', path: '/super-admin/users', icon: Users },

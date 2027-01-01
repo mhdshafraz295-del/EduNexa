@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { apiRequest } from '../../../services/api';
 import EduNexaLogo from '../../../components/common/EduNexaLogo';
 import ReceiptPreviewModal from '../../../components/subscription/ReceiptPreviewModal';
+import InstituteAiCreditsSection from '../../../components/admin/InstituteAiCreditsSection';
 import {
   CreditCard,
   Sparkles,
@@ -880,6 +881,9 @@ export default function SubscriptionPage() {
           </div>
         )}
       </div>
+
+      {/* Agent Bhai AI Credits Add-On Packs & Slip Upload */}
+      <InstituteAiCreditsSection />
 
       {/* Quick Receipt Modal */}
       <ReceiptPreviewModal

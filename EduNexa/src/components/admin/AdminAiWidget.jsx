@@ -92,7 +92,13 @@ export default function AdminAiWidget() {
   const [mascotState, setMascotState] = useState('idle'); // 'idle' | 'thinking' | 'sending' | 'celebrating'
   const [sendSwoosh, setSendSwoosh] = useState(false);
   const [copiedIdx, setCopiedIdx] = useState(null);
-  const [usage, setUsage] = useState({ used: 0, limit: 20, remaining: 20 });
+  const [usage, setUsage] = useState({
+    used: 0,
+    limit: 50,
+    remaining: 50,
+    bonusCredits: 0,
+    totalAvailable: 50,
+  });
   const [limitReached, setLimitReached] = useState(false);
   const [actionStates, setActionStates] = useState({});
 
@@ -130,7 +136,9 @@ export default function AdminAiWidget() {
       .then((res) => {
         if (res?.success && res.data) {
           setUsage(res.data);
-          setLimitReached(res.data.remaining <= 0);
+          const totalAvail =
+            res.data.totalAvailable ?? (res.data.remaining || 0) + (res.data.bonusCredits || 0);
+          setLimitReached(totalAvail <= 0);
         }
       })
       .catch(() => {});
@@ -287,7 +295,10 @@ export default function AdminAiWidget() {
       if (res?.success && res.data) {
         if (res.data.usage) {
           setUsage(res.data.usage);
-          setLimitReached(res.data.usage.remaining <= 0);
+          const totalAvail =
+            res.data.usage.totalAvailable ??
+            (res.data.usage.remaining || 0) + (res.data.usage.bonusCredits || 0);
+          setLimitReached(totalAvail <= 0);
         }
         setMessages((prev) => [
           ...prev,
@@ -535,6 +546,7 @@ export default function AdminAiWidget() {
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F59E0B]/20 border border-[#F59E0B]/50 text-[#FCD34D] text-[10px] font-bold whitespace-nowrap">
                 <Flame className="w-3 h-3 text-[#F59E0B]" />
                 {usage.remaining}/{usage.limit} left today
+                {Number(usage.bonusCredits || 0) > 0 && ` • +${usage.bonusCredits}`}
               </span>
               <button
                 type="button"
@@ -1369,20 +1381,22 @@ export default function AdminAiWidget() {
               <div className="rounded-2xl bg-[#0B132B] text-white p-4 space-y-3 border border-[#F59E0B]/40">
                 <div className="flex items-center gap-2">
                   <Crown className="w-4 h-4 text-[#F59E0B]" />
-                  <h4 className="text-xs font-bold">Upgrade to EduNexa AI Pro</h4>
+                  <h4 className="text-xs font-bold">Daily Free AI Limit Reached</h4>
                 </div>
                 <p className="text-[11px] text-slate-300 leading-relaxed">
-                  You&apos;ve used all {usage.limit} daily AI messages for today. Upgrade to EduNexa AI Pro for higher daily limits and priority automation.
+                  You&apos;ve used all {usage.limit} daily free AI messages for today. Top up with an Agent Bhai AI Credit Pack to keep automating without interruption.
                 </p>
-                <a
-                  href={upgradeWaUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full py-2 rounded-xl bg-[#F59E0B] hover:bg-amber-400 text-[#0B132B] text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    navigate('/admin/subscription#ai-credits');
+                  }}
+                  className="w-full py-2 rounded-xl bg-[#F59E0B] hover:bg-amber-400 text-[#0B132B] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
-                  <MessageCircle className="w-3.5 h-3.5" />
-                  Upgrade via WhatsApp
-                </a>
+                  <Sparkles className="w-3.5 h-3.5" />
+                  Buy AI Credits
+                </button>
               </div>
             )}
           </div>

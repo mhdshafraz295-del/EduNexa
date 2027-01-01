@@ -36,6 +36,7 @@ import {
 import connectRoutes from './routes/connect.routes.js';
 import smsRoutes from './routes/sms.routes.js';
 import aiAdminRoutes from './routes/aiAdmin.routes.js';
+import aiSuperAdminRoutes from './routes/aiSuperAdmin.routes.js';
 import pushRoutes from './routes/push.routes.js';
 
 import path from 'path';
@@ -113,6 +114,7 @@ app.use('/api/community', communityRouter);
 app.use('/api/users', userAvatarRouter);
 app.use('/api/sms', smsRoutes);
 app.use('/api/ai/admin', aiAdminRoutes);
+app.use('/api/ai/super-admin', aiSuperAdminRoutes);
 app.use('/api/push', pushRoutes);
 // Isolated EduNexa Connect Public Marketplace API (Zero SaaS tenant coupling)
 app.use('/api/connect', connectRoutes);

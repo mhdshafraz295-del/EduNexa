@@ -16,6 +16,10 @@ import {
   unlinkConnectAccount,
   getConnectAiActivity,
 } from '../controllers/aiAdmin.controller.js';
+import {
+  getInstituteAiCreditsOverview,
+  submitAiCreditRequest,
+} from '../controllers/aiCredits.controller.js';
 
 const router = Router();
 
@@ -34,5 +38,7 @@ router.post('/connect-link', linkConnectAccount);
 router.patch('/connect-link/autopilot', toggleConnectAutoPilot);
 router.delete('/connect-link', unlinkConnectAccount);
 router.get('/connect-activity', getConnectAiActivity);
+router.get('/credits-overview', getInstituteAiCreditsOverview);
+router.post('/credit-requests', submitAiCreditRequest);
 
 export default router;

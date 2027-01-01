@@ -406,6 +406,7 @@ model Institute {
   planTier            PlanTier             @default(FREE)
   trialEndsAt         DateTime?
   smsCredits          Int                  @default(0)
+  aiBonusCredits      Int                  @default(0)
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
 
@@ -479,6 +480,7 @@ model Institute {
   communityDailyAttempts      DailyChallengeAttempt[]
   communityStories            Story[]
   communityStoryViews         StoryView[]
+  aiCreditRequests            AiCreditRequest[]
 
   @@map("institute")
 }
@@ -3391,4 +3393,53 @@ model ConnectTeacherSchedule {
 
   @@index([teacherId, isActive])
   @@map("connect_teacher_schedule")
+}
+
+// =========================================================================
+// AGENT BHAI AI CREDIT PLANS, BANK-SLIP REQUESTS & GLOBAL SETTINGS
+// =========================================================================
+
+model AiSystemSetting {
+  key       String   @id @db.VarChar(60)
+  value     String   @db.VarChar(120)
+  updatedAt DateTime @updatedAt
+
+  @@map("ai_system_setting")
+}
+
+model AiCreditPlan {
+  id          Int               @id @default(autoincrement())
+  name        String            @db.VarChar(100)
+  credits     Int
+  priceLkr    Int
+  description String?           @db.VarChar(255)
+  isActive    Boolean           @default(true)
+  sortOrder   Int               @default(0)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  requests    AiCreditRequest[]
+
+  @@index([isActive, sortOrder])
+  @@map("ai_credit_plan")
+}
+
+model AiCreditRequest {
+  id            Int           @id @default(autoincrement())
+  instituteId   Int
+  institute     Institute     @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+  planId        Int?
+  plan          AiCreditPlan? @relation(fields: [planId], references: [id], onDelete: SetNull)
+  packName      String        @db.VarChar(100)
+  credits       Int
+  amountLkr     Int
+  slipUrl       String        @db.LongText
+  referenceNote String?       @db.VarChar(255)
+  status        String        @default("PENDING") @db.VarChar(20) // PENDING | APPROVED | REJECTED
+  adminNote     String?       @db.VarChar(255)
+  createdAt     DateTime      @default(now())
+  reviewedAt    DateTime?
+
+  @@index([instituteId, status])
+  @@index([status, createdAt])
+  @@map("ai_credit_request")
 }

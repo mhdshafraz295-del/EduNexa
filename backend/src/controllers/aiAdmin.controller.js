@@ -3,8 +3,9 @@ import prisma from '../config/prisma.js';
 import { formatInstituteSms, sendAndLogInstituteSms } from '../services/notify.service.js';
 import { sendPushToUsersAsync } from '../services/push.service.js';
 import { getPendingConnectLeadsForInstitute } from '../services/connectAutopilot.service.js';
+import { getGlobalDailyAiLimit } from './aiCredits.controller.js';
 
-const DEFAULT_DAILY_AI_LIMIT = Math.max(1, parseInt(process.env.DAILY_AI_LIMIT || '20', 10) || 20);
+const DEFAULT_DAILY_AI_LIMIT = Math.max(1, parseInt(process.env.DAILY_AI_LIMIT || '50', 10) || 50);
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 const DAYS_OF_WEEK = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
 
@@ -548,21 +549,30 @@ export const getAdminAiUsage = async (req, res) => {
       return res.status(403).json({ success: false, message: 'Institute context is required.' });
     }
     const { dateStr } = getColomboDateInfo();
-    const limit = DEFAULT_DAILY_AI_LIMIT;
-
-    const row = await prisma.aiUsageLog.findUnique({
-      where: { instituteId_date: { instituteId, date: dateStr } },
-      select: { count: true },
-    });
+    const [limit, row, inst] = await Promise.all([
+      getGlobalDailyAiLimit(),
+      prisma.aiUsageLog.findUnique({
+        where: { instituteId_date: { instituteId, date: dateStr } },
+        select: { count: true },
+      }),
+      prisma.institute.findUnique({
+        where: { id: instituteId },
+        select: { aiBonusCredits: true },
+      }),
+    ]);
 
     const used = row?.count || 0;
+    const remaining = Math.max(0, limit - used);
+    const bonusCredits = Math.max(0, Number(inst?.aiBonusCredits || 0));
     return res.json({
       success: true,
       data: {
         date: dateStr,
         used,
         limit,
-        remaining: Math.max(0, limit - used),
+        remaining,
+        bonusCredits,
+        totalAvailable: remaining + bonusCredits,
       },
     });
   } catch (error) {
@@ -582,22 +592,30 @@ export const chatWithAdminAi = async (req, res) => {
     }
 
     const { dateStr } = getColomboDateInfo();
-    const limit = DEFAULT_DAILY_AI_LIMIT;
-
-    const existingUsage = await prisma.aiUsageLog.findUnique({
-      where: { instituteId_date: { instituteId, date: dateStr } },
-      select: { count: true },
-    });
+    const [limit, existingUsage, inst] = await Promise.all([
+      getGlobalDailyAiLimit(),
+      prisma.aiUsageLog.findUnique({
+        where: { instituteId_date: { instituteId, date: dateStr } },
+        select: { count: true },
+      }),
+      prisma.institute.findUnique({
+        where: { id: instituteId },
+        select: { name: true, aiBonusCredits: true },
+      }),
+    ]);
     const usedBefore = existingUsage?.count || 0;
+    const bonusBefore = Math.max(0, Number(inst?.aiBonusCredits || 0));
 
-    if (usedBefore >= limit) {
+    if (usedBefore >= limit && bonusBefore <= 0) {
       return res.status(429).json({
         success: false,
         limitReached: true,
         used: usedBefore,
         limit,
         remaining: 0,
-        message: 'Daily AI limit reached. Upgrade to EduNexa AI Pro for higher limits.',
+        bonusCredits: 0,
+        totalAvailable: 0,
+        message: 'Daily free AI limit reached and no bonus AI credits remaining. Buy an AI Credit Pack to continue.',
       });
     }
 
@@ -613,10 +631,6 @@ export const chatWithAdminAi = async (req, res) => {
       });
     }
 
-    const inst = await prisma.institute.findUnique({
-      where: { id: instituteId },
-      select: { name: true },
-    });
     const instituteName = inst?.name || 'EduNexa Institute';
 
     // Keep only last 6 messages for token efficiency
@@ -732,7 +746,8 @@ export const chatWithAdminAi = async (req, res) => {
         : 'Done! Let me know if you need anything else.';
     }
 
-    // Increment daily usage ONLY after a successful reply
+    // Consume daily free messages FIRST; only deduct 1 from aiBonusCredits after daily free limit is exhausted
+    const shouldDeductBonus = usedBefore >= limit && bonusBefore > 0;
     const updatedUsage = await prisma.aiUsageLog.upsert({
       where: { instituteId_date: { instituteId, date: dateStr } },
       create: { instituteId, date: dateStr, count: 1 },
@@ -740,7 +755,18 @@ export const chatWithAdminAi = async (req, res) => {
       select: { count: true },
     });
 
+    let updatedBonusCredits = bonusBefore;
+    if (shouldDeductBonus) {
+      const updatedInst = await prisma.institute.update({
+        where: { id: instituteId },
+        data: { aiBonusCredits: { decrement: 1 } },
+        select: { aiBonusCredits: true },
+      });
+      updatedBonusCredits = Math.max(0, Number(updatedInst?.aiBonusCredits || 0));
+    }
+
     const used = updatedUsage.count;
+    const freeRemaining = Math.max(0, limit - used);
 
     return res.json({
       success: true,
@@ -756,7 +782,9 @@ export const chatWithAdminAi = async (req, res) => {
           date: dateStr,
           used,
           limit,
-          remaining: Math.max(0, limit - used),
+          remaining: freeRemaining,
+          bonusCredits: updatedBonusCredits,
+          totalAvailable: freeRemaining + updatedBonusCredits,
         },
       },
     });
