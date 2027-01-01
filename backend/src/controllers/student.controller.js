@@ -267,6 +267,13 @@ export const createStudent = async (req, res) => {
       }
     }
 
+    const currentYear = parsedClassId
+      ? await prisma.academicYear.findFirst({
+          where: { instituteId: req.instituteId, isCurrent: true },
+          select: { id: true },
+        })
+      : null;
+
     const rawPassword = password || 'Student123!';
     const passwordHash = await bcrypt.hash(rawPassword, 10);
 
@@ -304,6 +311,19 @@ export const createStudent = async (req, res) => {
           subjectsConfigured: isSubjectSelectionProvided,
         },
       });
+
+      if (parsedClassId) {
+        await tx.studentEnrollment.create({
+          data: {
+            instituteId: req.instituteId,
+            studentId: created.id,
+            classId: parsedClassId,
+            academicYearId: currentYear?.id || null,
+            rollNo: rollNo || admNum || null,
+            status: 'ACTIVE',
+          },
+        });
+      }
 
       if (isSubjectSelectionProvided && numericSubjectIds.length > 0) {
         await tx.studentSubject.createMany({
@@ -449,6 +469,44 @@ export const updateStudent = async (req, res) => {
       },
     });
 
+    // Keep StudentEnrollment synced with active academic year when classId is assigned/changed
+    if (classId !== undefined && parsedClassId) {
+      const currentYear = await prisma.academicYear.findFirst({
+        where: { instituteId: req.instituteId, isCurrent: true },
+        select: { id: true },
+      });
+      const existingEnroll = await prisma.studentEnrollment.findFirst({
+        where: {
+          instituteId: req.instituteId,
+          studentId: id,
+          classId: parsedClassId,
+        },
+        select: { id: true, academicYearId: true },
+      });
+      if (existingEnroll) {
+        await prisma.studentEnrollment.update({
+          where: { id: existingEnroll.id },
+          data: {
+            status: 'ACTIVE',
+            ...(currentYear?.id && !existingEnroll.academicYearId
+              ? { academicYearId: currentYear.id }
+              : {}),
+          },
+        });
+      } else {
+        await prisma.studentEnrollment.create({
+          data: {
+            instituteId: req.instituteId,
+            studentId: id,
+            classId: parsedClassId,
+            academicYearId: currentYear?.id || null,
+            rollNo: existing.rollNo || existing.admissionNumber || existing.studentId || null,
+            status: 'ACTIVE',
+          },
+        });
+      }
+    }
+
     // Synchronize StudentSubject relationships inside a Prisma $transaction (full sync: removes unticked, adds ticked)
     if (isSubjectSelectionProvided) {
       const uniqueSubjectIds = Array.from(new Set(numericSubjectIds));
@@ -577,7 +635,10 @@ export const approvePendingStudent = async (req, res) => {
         if (existingEnroll) {
           await tx.studentEnrollment.update({
             where: { id: existingEnroll.id },
-            data: { status: 'ACTIVE' },
+            data: {
+              status: 'ACTIVE',
+              ...(currentYear?.id ? { academicYearId: currentYear.id } : {}),
+            },
           });
         } else {
           await tx.studentEnrollment.create({

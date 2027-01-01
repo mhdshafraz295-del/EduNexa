@@ -307,7 +307,7 @@ export const getStudentsForMarking = async (req, res) => {
       }
     }
 
-    // 1. Fetch Enrolled Active Students (exclude ARCHIVED / deactivated accounts)
+    // 1. Fetch Enrolled Active Students + Direct Class Active Students (merge & deduplicate, exclude ARCHIVED / deactivated)
     const enrollmentsWhere = {
       instituteId,
       classId: parsedClassId,
@@ -321,29 +321,32 @@ export const getStudentsForMarking = async (req, res) => {
       enrollmentsWhere.academicYearId = parsedYearId;
     }
 
-    let enrollments = await prisma.studentEnrollment.findMany({
-      where: enrollmentsWhere,
-      include: {
-        student: {
-          select: {
-            id: true,
-            name: true,
-            firstName: true,
-            lastName: true,
-            rollNo: true,
-            admissionNumber: true,
-            profilePic: true,
-            phone: true,
+    const [yearEnrollments, directStudents] = await Promise.all([
+      prisma.studentEnrollment.findMany({
+        where: enrollmentsWhere,
+        include: {
+          student: {
+            select: {
+              id: true,
+              name: true,
+              firstName: true,
+              lastName: true,
+              rollNo: true,
+              admissionNumber: true,
+              profilePic: true,
+              phone: true,
+            },
           },
         },
-      },
-      orderBy: { student: { name: 'asc' } },
-    });
-
-    // Fallback: If no enrollments exist for this year, check direct classId on Student
-    if (enrollments.length === 0) {
-      const directStudents = await prisma.student.findMany({
-        where: { classId: parsedClassId, instituteId },
+        orderBy: { student: { name: 'asc' } },
+      }),
+      prisma.student.findMany({
+        where: {
+          classId: parsedClassId,
+          instituteId,
+          approvalStatus: 'ACTIVE',
+          user: { isActive: true },
+        },
         select: {
           id: true,
           name: true,
@@ -355,15 +358,29 @@ export const getStudentsForMarking = async (req, res) => {
           phone: true,
         },
         orderBy: { name: 'asc' },
-      });
+      }),
+    ]);
 
-      enrollments = directStudents.map((st) => ({
-        id: null,
-        studentId: st.id,
-        rollNo: st.rollNo || st.admissionNumber,
-        student: st,
-      }));
+    const mergedByStudentId = new Map();
+    for (const enr of yearEnrollments) {
+      if (enr.student?.id) {
+        mergedByStudentId.set(enr.student.id, enr);
+      }
     }
+    for (const st of directStudents) {
+      if (!mergedByStudentId.has(st.id)) {
+        mergedByStudentId.set(st.id, {
+          id: null,
+          studentId: st.id,
+          rollNo: st.rollNo || st.admissionNumber,
+          student: st,
+        });
+      }
+    }
+
+    const enrollments = Array.from(mergedByStudentId.values()).sort((a, b) =>
+      String(a.student?.name || '').localeCompare(String(b.student?.name || ''))
+    );
 
     // 2. Check if an Attendance Session already exists on the specified date
     let existingSession = null;
