@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { apiRequest } from '../../services/api';
+import AgentBhaiMascot from './AgentBhaiMascot';
 import {
-  Sparkles,
   X,
   Send,
   Loader2,
@@ -17,14 +17,27 @@ import {
   Receipt,
   UserCheck,
   RotateCcw,
+  Copy,
+  Flame,
 } from 'lucide-react';
 
 const QUICK_PROMPTS = [
   "Today's classes",
   'Pending fees summary',
-  'Draft no-class SMS',
-  'Morning briefing & promo post',
+  'Draft SMS',
+  'Find students',
 ];
+
+function formatTimeLabel(ts) {
+  try {
+    return new Date(ts || Date.now()).toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  } catch {
+    return '';
+  }
+}
 
 /**
  * Renders clean inline Markdown (**bold**) without raw asterisks,
@@ -34,9 +47,7 @@ function renderCleanMarkdown(text) {
   const raw = String(text || '');
   const lines = raw.split('\n');
   return lines.map((line, lineIdx) => {
-    // Strip leading markdown bullets cleanly
     const cleanLine = line.replace(/^\s*[-*]\s+/, '• ');
-    // Split on **bold** segments
     const parts = cleanLine.split(/(\*\*[^*]+\*\*)/g);
     return (
       <React.Fragment key={lineIdx}>
@@ -48,7 +59,6 @@ function renderCleanMarkdown(text) {
               </strong>
             );
           }
-          // Wrap time ranges like 18:00 - 19:30 in whitespace-nowrap
           const timeSegments = part.split(/(\b\d{1,2}:\d{2}\s*[-–]\s*\d{1,2}:\d{2}\b)/g);
           return timeSegments.map((seg, sIdx) =>
             /^\d{1,2}:\d{2}\s*[-–]\s*\d{1,2}:\d{2}$/.test(seg) ? (
@@ -72,21 +82,24 @@ export default function AdminAiWidget() {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [mascotState, setMascotState] = useState('idle'); // 'idle' | 'thinking' | 'sending' | 'celebrating'
+  const [sendSwoosh, setSendSwoosh] = useState(false);
+  const [copiedIdx, setCopiedIdx] = useState(null);
   const [usage, setUsage] = useState({ used: 0, limit: 20, remaining: 20 });
   const [limitReached, setLimitReached] = useState(false);
-
-  // Per-card inline action state keyed by unique actionKey (e.g. `sms-2`, `fees-3`, `absent-4`, `class-2-10`, `invite-5-99`)
-  // value: { stage: 'idle' | 'confirm' | 'loading' | 'done' | 'error', text?: string }
   const [actionStates, setActionStates] = useState({});
 
   const [messages, setMessages] = useState([
     {
       role: 'assistant',
-      text: "Hi! I'm your EduNexa Admin Operations Agent. Ask me about today's classes, pending fees, attendance, draft & send GSM-7 SMS, or find students in EduNexa Connect (English, Tamil, or Tanglish).",
+      text: "Vanakkam! I'm Agent Bhai. How can I assist with your institute operations today?",
+      timestamp: Date.now(),
+      isWelcome: true,
     },
   ]);
 
   const scrollRef = useRef(null);
+  const celebrateTimerRef = useRef(null);
   const isAdmin = user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN';
 
   useEffect(() => {
@@ -107,10 +120,36 @@ export default function AdminAiWidget() {
     }
   }, [messages, sending, open, actionStates]);
 
+  useEffect(() => {
+    return () => {
+      if (celebrateTimerRef.current) clearTimeout(celebrateTimerRef.current);
+    };
+  }, []);
+
   if (!isAdmin) return null;
+
+  const triggerCelebrate = () => {
+    if (celebrateTimerRef.current) clearTimeout(celebrateTimerRef.current);
+    setMascotState('celebrating');
+    celebrateTimerRef.current = setTimeout(() => {
+      setMascotState('idle');
+    }, 1800);
+  };
+
+  const triggerSendSwoosh = () => {
+    setSendSwoosh(true);
+    setTimeout(() => setSendSwoosh(false), 500);
+  };
 
   const setCardAction = (key, state) => {
     setActionStates((prev) => ({ ...prev, [key]: state }));
+  };
+
+  const handleCopyText = (text, idx) => {
+    if (!text) return;
+    navigator.clipboard?.writeText(text).catch(() => {});
+    setCopiedIdx(idx);
+    setTimeout(() => setCopiedIdx(null), 1500);
   };
 
   const sendMessage = async (promptText) => {
@@ -118,13 +157,17 @@ export default function AdminAiWidget() {
     if (!text || sending) return;
 
     setInput('');
+    triggerSendSwoosh();
+    setMascotState('sending');
+
     const historyForApi = messages.slice(-6).map((m) => ({
       role: m.role,
       text: m.text,
     }));
 
-    setMessages((prev) => [...prev, { role: 'user', text }]);
+    setMessages((prev) => [...prev, { role: 'user', text, timestamp: Date.now() }]);
     setSending(true);
+    setTimeout(() => setMascotState('thinking'), 260);
 
     try {
       const res = await apiRequest('/ai/admin/chat', {
@@ -145,6 +188,7 @@ export default function AdminAiWidget() {
           {
             role: 'assistant',
             text: res.data.reply,
+            timestamp: Date.now(),
             smsDraft: res.data.smsDraft || null,
             connectStudents: res.data.connectStudents || null,
             todayClasses: res.data.todayClasses || null,
@@ -152,8 +196,10 @@ export default function AdminAiWidget() {
             attendanceSummary: res.data.attendanceSummary || null,
           },
         ]);
+        triggerCelebrate();
       }
     } catch (err) {
+      setMascotState('idle');
       if (err?.status === 429 || err?.data?.limitReached) {
         setLimitReached(true);
         if (err?.data) {
@@ -169,6 +215,7 @@ export default function AdminAiWidget() {
           {
             role: 'assistant',
             text: err?.message || 'Sorry, I could not process that request right now.',
+            timestamp: Date.now(),
             isError: true,
           },
         ]);
@@ -180,6 +227,8 @@ export default function AdminAiWidget() {
 
   // 1. Direct SMS Broadcast Send (reuses POST /api/sms/bulk — logs to Recent SMS History)
   const executeDirectSmsSend = async (actionKey, smsDraft) => {
+    triggerSendSwoosh();
+    setMascotState('thinking');
     setCardAction(actionKey, { stage: 'loading' });
     try {
       const res = await apiRequest('/sms/bulk', {
@@ -198,7 +247,9 @@ export default function AdminAiWidget() {
           totalCredits === 1 ? 'credit' : 'credits'
         })`,
       });
+      triggerCelebrate();
     } catch (err) {
+      setMascotState('idle');
       setCardAction(actionKey, {
         stage: 'error',
         text: err?.message || 'Failed to send SMS.',
@@ -208,6 +259,7 @@ export default function AdminAiWidget() {
 
   // 2. Direct Class Push Notification
   const executeNotifyClass = async (actionKey, cls) => {
+    setMascotState('thinking');
     setCardAction(actionKey, { stage: 'loading' });
     try {
       const res = await apiRequest('/ai/admin/actions/notify-class', {
@@ -223,7 +275,9 @@ export default function AdminAiWidget() {
         stage: 'done',
         text: `Notified ${count} ${count === 1 ? 'student' : 'students'}!`,
       });
+      triggerCelebrate();
     } catch (err) {
+      setMascotState('idle');
       setCardAction(actionKey, {
         stage: 'error',
         text: err?.message || 'Failed to notify class.',
@@ -233,6 +287,8 @@ export default function AdminAiWidget() {
 
   // 3. Direct Unpaid Fee Reminders (reuses POST /api/sms/fee-reminders)
   const executeFeeReminders = async (actionKey) => {
+    triggerSendSwoosh();
+    setMascotState('thinking');
     setCardAction(actionKey, { stage: 'loading' });
     try {
       const res = await apiRequest('/sms/fee-reminders', {
@@ -242,9 +298,11 @@ export default function AdminAiWidget() {
       const sentCount = res?.data?.sent ?? res?.data?.total ?? 0;
       setCardAction(actionKey, {
         stage: 'done',
-        text: `Sent reminders to ${sentCount} ${sentCount === 1 ? 'student' : 'students'}!`,
+        text: `Sent to ${sentCount} ${sentCount === 1 ? 'student' : 'students'}!`,
       });
+      triggerCelebrate();
     } catch (err) {
+      setMascotState('idle');
       setCardAction(actionKey, {
         stage: 'error',
         text: err?.message || 'Failed to send fee reminders.',
@@ -254,6 +312,8 @@ export default function AdminAiWidget() {
 
   // 4. Direct Alert Absent Students (SMS + Push)
   const executeAlertAbsent = async (actionKey, date) => {
+    triggerSendSwoosh();
+    setMascotState('thinking');
     setCardAction(actionKey, { stage: 'loading' });
     try {
       const res = await apiRequest('/ai/admin/actions/alert-absent', {
@@ -265,7 +325,9 @@ export default function AdminAiWidget() {
         stage: 'done',
         text: `Alerted ${total} absent ${total === 1 ? 'student' : 'students'}!`,
       });
+      triggerCelebrate();
     } catch (err) {
+      setMascotState('idle');
       setCardAction(actionKey, {
         stage: 'error',
         text: err?.message || 'Failed to alert absent students.',
@@ -275,14 +337,17 @@ export default function AdminAiWidget() {
 
   // 5. Direct Connect Student Invite
   const executeInviteConnectStudent = async (actionKey, student) => {
+    setMascotState('thinking');
     setCardAction(actionKey, { stage: 'loading' });
     try {
       await apiRequest('/ai/admin/actions/invite-connect-student', {
         method: 'POST',
         body: JSON.stringify({ connectStudentId: student.id }),
       });
-      setCardAction(actionKey, { stage: 'done', text: 'Invited!' });
+      setCardAction(actionKey, { stage: 'done', text: 'Sent!' });
+      triggerCelebrate();
     } catch (err) {
+      setMascotState('idle');
       setCardAction(actionKey, {
         stage: 'error',
         text: err?.message || 'Invite failed',
@@ -294,515 +359,599 @@ export default function AdminAiWidget() {
     `Hi EduNexa team! I would like to upgrade "${institute?.name || 'my institute'}" to EduNexa AI Pro for higher daily AI limits.`
   )}`;
 
+  const showWelcomeHero = messages.length === 1 && !sending;
+
   return (
     <>
-      {/* Floating Deep-Navy & Amber Sparkle Launcher */}
+      {/* Floating Circular Agent Bhai Launcher (Deep Navy + Ambient Purple/Amber Glow Ring) */}
       {!open && (
         <button
           type="button"
           onClick={() => setOpen(true)}
-          aria-label="Open EduNexa AI Assistant"
-          className="fixed bottom-5 right-5 z-40 w-14 h-14 rounded-full bg-[#0F172A] hover:bg-slate-800 text-white shadow-xl border-2 border-[#F5B700]/70 flex items-center justify-center transition-transform duration-150 hover:scale-105 active:scale-95 cursor-pointer"
+          aria-label="Open Agent Bhai AI Assistant"
+          className="group fixed bottom-5 right-5 z-40 w-15 h-15 rounded-full bg-[#0B132B] hover:bg-[#142042] shadow-[0_8px_28px_rgba(124,58,237,0.38)] ring-2 ring-[#F59E0B]/80 ring-offset-2 ring-offset-[#F8F7F4] flex items-center justify-center transition-transform duration-200 hover:scale-105 active:scale-95 cursor-pointer"
         >
-          <Sparkles className="w-6 h-6 text-[#F5B700]" />
+          <span className="absolute inset-0 rounded-full bg-[#A78BFA]/20 animate-ping opacity-40 pointer-events-none" />
+          <AgentBhaiMascot state="idle" size="md" />
         </button>
       )}
 
       {/* Slide-Up Chat Drawer */}
       {open && (
         <div className="fixed inset-x-3 bottom-3 sm:inset-x-auto sm:right-5 sm:bottom-5 z-50 sm:w-[410px] max-h-[85dvh] flex flex-col bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden pb-[env(safe-area-inset-bottom)]">
-          {/* Deep-Navy Header */}
-          <div className="shrink-0 bg-[#0F172A] text-white px-4 py-3.5 flex items-center justify-between gap-2">
+          {/* Deep-Navy Header (#0B132B) */}
+          <div className="shrink-0 bg-[#0B132B] text-white px-4 py-3 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-white/10 border border-[#F5B700]/40 flex items-center justify-center shrink-0">
-                <Sparkles className="w-4.5 h-4.5 text-[#F5B700]" />
+              <div className="w-9 h-9 rounded-full bg-[#A78BFA]/20 border border-[#A78BFA]/50 flex items-center justify-center shrink-0">
+                <AgentBhaiMascot state={mascotState} size="sm" />
               </div>
               <div className="min-w-0">
-                <h3 className="text-sm font-bold text-white truncate leading-tight">
-                  EduNexa AI Assistant
-                </h3>
-                <p className="text-[11px] text-slate-300 truncate">Admin Operations Agent</p>
+                <h3 className="text-sm font-bold text-white truncate leading-tight">Agent Bhai</h3>
+                <p className="text-[11px] text-slate-300 truncate">EduNexa AI Operations Agent</p>
               </div>
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              <span className="px-2.5 py-1 rounded-full bg-[#F5B700]/20 border border-[#F5B700]/50 text-[#FFD978] text-[10px] font-bold whitespace-nowrap">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F59E0B]/20 border border-[#F59E0B]/50 text-[#FCD34D] text-[10px] font-bold whitespace-nowrap">
+                <Flame className="w-3 h-3 text-[#F59E0B]" />
                 {usage.remaining}/{usage.limit} left today
               </span>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
                 className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
-                aria-label="Close AI Assistant"
+                aria-label="Close Agent Bhai"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
           </div>
 
-          {/* 4 Horizontal Pill Quick-Prompt Chips */}
-          <div className="shrink-0 px-3 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            {QUICK_PROMPTS.map((prompt) => (
-              <button
-                key={prompt}
-                type="button"
-                disabled={sending || limitReached}
-                onClick={() => sendMessage(prompt)}
-                className="px-3 py-1 rounded-full bg-white hover:bg-[#0F172A] hover:text-white border border-slate-200 text-[11px] font-semibold text-slate-700 whitespace-nowrap shrink-0 transition-colors disabled:opacity-50 cursor-pointer"
-              >
-                {prompt}
-              </button>
-            ))}
-          </div>
+          {/* State 2: Subtle Top Status Strip while Thinking */}
+          {sending && (
+            <div className="shrink-0 px-4 py-1.5 bg-[#F5F3FF] border-b border-[#DDD6FE] flex items-center justify-center gap-2 text-[11px] font-semibold text-[#5B21B6]">
+              <Loader2 className="w-3 h-3 animate-spin text-[#7C3AED]" />
+              <span>Analyzing...</span>
+            </div>
+          )}
 
           {/* Chat Feed */}
           <div
             ref={scrollRef}
-            className="flex-1 min-h-[260px] overflow-y-auto overscroll-contain p-3.5 space-y-3 bg-[#F8FAFC]"
+            className="flex-1 min-h-[290px] overflow-y-auto overscroll-contain p-3.5 space-y-3 bg-[#F8FAFC]"
           >
+            {/* State 1: Centered Hero Mascot on Welcome Screen */}
+            {showWelcomeHero && (
+              <div className="flex flex-col items-center justify-center pt-2 pb-1">
+                <AgentBhaiMascot state={mascotState} size="lg" />
+              </div>
+            )}
+
             {messages.map((msg, idx) => {
               const smsKey = `sms-${idx}`;
               const smsState = actionStates[smsKey] || { stage: 'idle' };
-
               const feesKey = `fees-${idx}`;
               const feesState = actionStates[feesKey] || { stage: 'idle' };
-
               const absentKey = `absent-${idx}`;
               const absentState = actionStates[absentKey] || { stage: 'idle' };
 
               return (
                 <div
                   key={idx}
-                  className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'} space-y-2`}
+                  className={`flex flex-col ${
+                    msg.role === 'user' ? 'items-end' : 'items-start'
+                  } space-y-2 bhai-msg-in`}
                 >
-                  <div
-                    className={`max-w-[90%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
-                      msg.role === 'user'
-                        ? 'bg-[#0F172A] text-white rounded-br-sm whitespace-pre-wrap'
-                        : msg.isError
-                        ? 'bg-rose-50 text-rose-700 border border-rose-200 rounded-bl-sm'
-                        : 'bg-white text-slate-800 border border-slate-200 rounded-bl-sm shadow-2xs'
-                    }`}
-                  >
-                    {msg.role === 'user' ? msg.text : renderCleanMarkdown(msg.text)}
-                  </div>
-
-                  {/* 1. SMS DRAFT CARD (Direct Auto-Send with Inline Confirm) */}
-                  {msg.smsDraft && (
-                    <div className="w-full max-w-[96%] rounded-2xl bg-white border border-slate-200 shadow-xs p-3 space-y-2.5">
-                      <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                        <span>GSM-7 SMS Draft</span>
-                        <span className="font-mono text-slate-700">
-                          {msg.smsDraft.charCount} chars • {msg.smsDraft.credits} credit
-                          {msg.smsDraft.credits === 1 ? '' : 's'}
-                        </span>
+                  {msg.role === 'user' ? (
+                    <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-[#0B132B] text-white px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-wrap shadow-xs">
+                      {msg.text}
+                    </div>
+                  ) : (
+                    <div className="flex items-start gap-2 max-w-[95%] w-full">
+                      <div className="w-7 h-7 rounded-full bg-[#EDE9FE] border border-[#DDD6FE] flex items-center justify-center shrink-0 mt-0.5">
+                        <AgentBhaiMascot
+                          state={idx === messages.length - 1 ? mascotState : 'idle'}
+                          size="xs"
+                        />
                       </div>
-                      <div className="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-[11px] font-mono text-slate-900 whitespace-pre-wrap leading-relaxed">
-                        {msg.smsDraft.smsText}
-                      </div>
-
-                      {smsState.stage === 'done' ? (
-                        <div className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">
-                          <CheckCircle2 className="w-4 h-4" />
-                          <span>{smsState.text}</span>
-                        </div>
-                      ) : smsState.stage === 'loading' ? (
-                        <button
-                          type="button"
-                          disabled
-                          className="w-full py-2 rounded-xl bg-blue-600/80 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                      <div className="flex-1 min-w-0 space-y-2">
+                        <div
+                          className={`rounded-2xl rounded-tl-sm px-3.5 py-2.5 text-xs leading-relaxed ${
+                            msg.isError
+                              ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                              : 'bg-white text-slate-800 border border-slate-200 shadow-2xs'
+                          }`}
                         >
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          <span>Sending...</span>
-                        </button>
-                      ) : smsState.stage === 'confirm' ? (
-                        <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                          <p className="text-[11px] font-semibold text-slate-800">
-                            Send to{' '}
-                            <strong>{msg.smsDraft.recipientCount ?? 0}</strong>{' '}
-                            {msg.smsDraft.recipientCount === 1 ? 'recipient' : 'recipients'} (
-                            <strong>
-                              {(msg.smsDraft.credits || 1) * (msg.smsDraft.recipientCount || 0)}
-                            </strong>{' '}
-                            credits)?
-                          </p>
-                          <div className="flex items-center justify-end gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => setCardAction(smsKey, { stage: 'idle' })}
-                              className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
-                            >
-                              Cancel
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => executeDirectSmsSend(smsKey, msg.smsDraft)}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold cursor-pointer"
-                            >
-                              <Check className="w-3.5 h-3.5" />
-                              Confirm &amp; Send
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="space-y-1.5">
-                          {smsState.stage === 'error' && (
-                            <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-[11px]">
-                              <span className="truncate">{smsState.text}</span>
+                          <div>{renderCleanMarkdown(msg.text)}</div>
+                          {!msg.isWelcome && !msg.isError && (
+                            <div className="mt-2 pt-1.5 border-t border-slate-100 flex items-center justify-between text-[10px] text-slate-400">
+                              <span>{formatTimeLabel(msg.timestamp)}</span>
                               <button
                                 type="button"
-                                onClick={() => executeDirectSmsSend(smsKey, msg.smsDraft)}
-                                className="inline-flex items-center gap-1 font-bold underline shrink-0 cursor-pointer"
+                                onClick={() => handleCopyText(msg.text, idx)}
+                                className="inline-flex items-center gap-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                                title="Copy reply"
                               >
-                                <RotateCcw className="w-3 h-3" />
-                                Retry
+                                {copiedIdx === idx ? (
+                                  <>
+                                    <Check className="w-3 h-3 text-emerald-600" />
+                                    <span className="text-emerald-600 font-semibold">Copied</span>
+                                  </>
+                                ) : (
+                                  <Copy className="w-3 h-3" />
+                                )}
                               </button>
                             </div>
                           )}
-                          <button
-                            type="button"
-                            onClick={() => setCardAction(smsKey, { stage: 'confirm' })}
-                            className="w-full py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                          >
-                            <Send className="w-3.5 h-3.5" />
-                            Send SMS Now
-                          </button>
                         </div>
-                      )}
-                    </div>
-                  )}
 
-                  {/* 2. TODAY'S CLASSES CARD (Inline Push & Draft SMS) */}
-                  {msg.todayClasses && Array.isArray(msg.todayClasses.classes) && msg.todayClasses.classes.length > 0 && (
-                    <div className="w-full max-w-[96%] rounded-2xl bg-white border border-slate-200 shadow-xs p-3 space-y-2">
-                      <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                        <span className="inline-flex items-center gap-1 text-slate-900">
-                          <Calendar className="w-3.5 h-3.5 text-[#F5B700]" />
-                          Today&apos;s Classes ({msg.todayClasses.totalClasses})
-                        </span>
-                        <span>{msg.todayClasses.date}</span>
-                      </div>
-                      <div className="divide-y divide-slate-100">
-                        {msg.todayClasses.classes.map((cls, cIdx) => {
-                          const clsKey = `class-${idx}-${cls.sessionId || cIdx}`;
-                          const clsState = actionStates[clsKey] || { stage: 'idle' };
-                          return (
-                            <div key={clsKey} className="py-2 space-y-1.5">
-                              <div className="flex items-center justify-between gap-2">
-                                <p className="text-xs font-bold text-slate-900 truncate">
-                                  {cls.subject || cls.className}
-                                </p>
-                                <span className="text-[10px] font-mono font-semibold text-slate-700 whitespace-nowrap shrink-0">
-                                  {cls.startTime} - {cls.endTime}
+                        {/* 1. SMS DRAFT CARD (Direct Auto-Send with Inline Confirm) */}
+                        {msg.smsDraft && (
+                          <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-3 space-y-2.5">
+                            <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                              <span>GSM-7 SMS Draft</span>
+                              <span className="font-mono text-slate-700">
+                                {msg.smsDraft.charCount} chars • {msg.smsDraft.credits} credit
+                                {msg.smsDraft.credits === 1 ? '' : 's'}
+                              </span>
+                            </div>
+                            <div className="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-[11px] font-mono text-slate-900 whitespace-pre-wrap leading-relaxed">
+                              {msg.smsDraft.smsText}
+                            </div>
+
+                            {smsState.stage === 'done' ? (
+                              <div className="flex items-center justify-between gap-2 py-2 px-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">
+                                <span className="inline-flex items-center gap-1.5">
+                                  <CheckCircle2 className="w-4 h-4" />
+                                  {smsState.text}
+                                </span>
+                                <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold">
+                                  Sent!
                                 </span>
                               </div>
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-[10px] text-slate-500 truncate">
-                                  {cls.className} · {cls.type}
-                                </span>
-                                <div className="flex items-center gap-1.5 shrink-0">
-                                  {clsState.stage === 'done' ? (
-                                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">
-                                      {clsState.text}
-                                    </span>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      disabled={clsState.stage === 'loading'}
-                                      onClick={() => executeNotifyClass(clsKey, cls)}
-                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-semibold disabled:opacity-50 cursor-pointer"
-                                    >
-                                      {clsState.stage === 'loading' ? (
-                                        <Loader2 className="w-2.5 h-2.5 animate-spin" />
-                                      ) : (
-                                        <Bell className="w-2.5 h-2.5 text-[#F5B700]" />
-                                      )}
-                                      Notify Push
-                                    </button>
-                                  )}
+                            ) : smsState.stage === 'loading' ? (
+                              <button
+                                type="button"
+                                disabled
+                                className="w-full py-2 rounded-xl bg-[#F59E0B]/80 text-[#0B132B] text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                              >
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                <span>Sending...</span>
+                              </button>
+                            ) : smsState.stage === 'confirm' ? (
+                              <div className="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200 space-y-2">
+                                <p className="text-[11px] font-semibold text-slate-800">
+                                  Send to <strong>{msg.smsDraft.recipientCount ?? 0}</strong>{' '}
+                                  {msg.smsDraft.recipientCount === 1 ? 'recipient' : 'recipients'} (
+                                  <strong>
+                                    {(msg.smsDraft.credits || 1) * (msg.smsDraft.recipientCount || 0)}
+                                  </strong>{' '}
+                                  credits)?
+                                </p>
+                                <div className="flex items-center justify-end gap-1.5">
                                   <button
                                     type="button"
-                                    disabled={sending || limitReached}
-                                    onClick={() =>
-                                      sendMessage(
-                                        `Draft a short GSM-7 SMS reminder for ${cls.subject || cls.className} today at ${cls.startTime}.`
-                                      )
-                                    }
-                                    className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-[10px] font-semibold disabled:opacity-50 cursor-pointer"
+                                    onClick={() => setCardAction(smsKey, { stage: 'idle' })}
+                                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
                                   >
-                                    Draft SMS
+                                    Cancel
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => executeDirectSmsSend(smsKey, msg.smsDraft)}
+                                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#F59E0B] hover:bg-amber-500 text-[#0B132B] text-[11px] font-bold cursor-pointer"
+                                  >
+                                    <Check className="w-3.5 h-3.5" />
+                                    Confirm &amp; Send
                                   </button>
                                 </div>
                               </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* 3. PENDING FEES CARD (1-Click Auto Fee Reminder) */}
-                  {msg.pendingFees && (
-                    <div className="w-full max-w-[96%] rounded-2xl bg-white border border-slate-200 shadow-xs p-3 space-y-2.5">
-                      <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-900">
-                        <Receipt className="w-3.5 h-3.5 text-[#F5B700]" />
-                        Pending Fees Summary
-                      </div>
-                      <div className="grid grid-cols-2 gap-2">
-                        <div className="p-2 rounded-xl bg-slate-50 border border-slate-100">
-                          <div className="text-[10px] text-slate-500">Unpaid Students</div>
-                          <div className="text-sm font-bold text-slate-900">
-                            {msg.pendingFees.unpaidStudentCount}
-                          </div>
-                        </div>
-                        <div className="p-2 rounded-xl bg-slate-50 border border-slate-100">
-                          <div className="text-[10px] text-slate-500">Total Pending</div>
-                          <div className="text-sm font-bold text-slate-900">
-                            LKR {Number(msg.pendingFees.totalPendingLkr || 0).toLocaleString()}
-                          </div>
-                        </div>
-                      </div>
-
-                      {msg.pendingFees.unpaidStudentCount > 0 && (
-                        <>
-                          {feesState.stage === 'done' ? (
-                            <div className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">
-                              <CheckCircle2 className="w-4 h-4" />
-                              <span>{feesState.text}</span>
-                            </div>
-                          ) : feesState.stage === 'loading' ? (
-                            <button
-                              type="button"
-                              disabled
-                              className="w-full py-2 rounded-xl bg-blue-600/80 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5"
-                            >
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                              <span>Sending Reminders...</span>
-                            </button>
-                          ) : feesState.stage === 'confirm' ? (
-                            <div className="p-2 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
-                              <span className="text-[11px] font-semibold text-slate-700">
-                                Send SMS to {msg.pendingFees.unpaidStudentCount} unpaid?
-                              </span>
-                              <div className="flex items-center gap-1.5 shrink-0">
+                            ) : (
+                              <div className="space-y-1.5">
+                                {smsState.stage === 'error' && (
+                                  <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-[11px]">
+                                    <span className="truncate">{smsState.text}</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => executeDirectSmsSend(smsKey, msg.smsDraft)}
+                                      className="inline-flex items-center gap-1 font-bold underline shrink-0 cursor-pointer"
+                                    >
+                                      <RotateCcw className="w-3 h-3" />
+                                      Retry
+                                    </button>
+                                  </div>
+                                )}
                                 <button
                                   type="button"
-                                  onClick={() => setCardAction(feesKey, { stage: 'idle' })}
-                                  className="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[10px] font-semibold text-slate-600 cursor-pointer"
+                                  onClick={() => setCardAction(smsKey, { stage: 'confirm' })}
+                                  className="w-full py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                                 >
-                                  Cancel
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => executeFeeReminders(feesKey)}
-                                  className="px-2.5 py-1 rounded-lg bg-blue-600 text-white text-[10px] font-bold cursor-pointer"
-                                >
-                                  Confirm &amp; Send
+                                  <Send className="w-3.5 h-3.5" />
+                                  Send SMS Now
                                 </button>
                               </div>
-                            </div>
-                          ) : (
-                            <div className="space-y-1.5">
-                              {feesState.stage === 'error' && (
-                                <p className="text-[11px] text-rose-600 font-medium">{feesState.text}</p>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => setCardAction(feesKey, { stage: 'confirm' })}
-                                className="w-full py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                              >
-                                <Send className="w-3.5 h-3.5" />
-                                Send Fee Reminders (SMS)
-                              </button>
-                            </div>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  )}
-
-                  {/* 4. ATTENDANCE SUMMARY CARD (1-Click Alert Absent Students) */}
-                  {msg.attendanceSummary && (
-                    <div className="w-full max-w-[96%] rounded-2xl bg-white border border-slate-200 shadow-xs p-3 space-y-2.5">
-                      <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-900">
-                        <span className="inline-flex items-center gap-1">
-                          <UserCheck className="w-3.5 h-3.5 text-[#F5B700]" />
-                          Attendance ({msg.attendanceSummary.date})
-                        </span>
-                        <span className="text-slate-500">
-                          {msg.attendanceSummary.sessionsMarked} sessions
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-2 gap-2">
-                        <div className="p-2 rounded-xl bg-emerald-50/70 border border-emerald-200/70">
-                          <div className="text-[10px] text-emerald-700 font-semibold">Present</div>
-                          <div className="text-sm font-bold text-emerald-900">
-                            {msg.attendanceSummary.presentCount}
-                          </div>
-                        </div>
-                        <div className="p-2 rounded-xl bg-rose-50/70 border border-rose-200/70">
-                          <div className="text-[10px] text-rose-700 font-semibold">Absent</div>
-                          <div className="text-sm font-bold text-rose-900">
-                            {msg.attendanceSummary.absentCount}
-                          </div>
-                        </div>
-                      </div>
-
-                      {Array.isArray(msg.attendanceSummary.absentNames) &&
-                        msg.attendanceSummary.absentNames.length > 0 && (
-                          <div className="flex flex-wrap gap-1">
-                            {msg.attendanceSummary.absentNames.slice(0, 8).map((n, nIdx) => (
-                              <span
-                                key={nIdx}
-                                className="px-2 py-0.5 rounded-md bg-slate-100 text-[10px] font-medium text-slate-700"
-                              >
-                                {n}
-                              </span>
-                            ))}
+                            )}
                           </div>
                         )}
 
-                      {msg.attendanceSummary.absentCount > 0 && (
-                        <>
-                          {absentState.stage === 'done' ? (
-                            <div className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">
-                              <CheckCircle2 className="w-4 h-4" />
-                              <span>{absentState.text}</span>
-                            </div>
-                          ) : absentState.stage === 'loading' ? (
-                            <button
-                              type="button"
-                              disabled
-                              className="w-full py-2 rounded-xl bg-blue-600/80 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5"
-                            >
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                              <span>Alerting...</span>
-                            </button>
-                          ) : absentState.stage === 'confirm' ? (
-                            <div className="p-2 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
-                              <span className="text-[11px] font-semibold text-slate-700">
-                                Alert {msg.attendanceSummary.absentCount} absent?
-                              </span>
-                              <div className="flex items-center gap-1.5 shrink-0">
-                                <button
-                                  type="button"
-                                  onClick={() => setCardAction(absentKey, { stage: 'idle' })}
-                                  className="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[10px] font-semibold text-slate-600 cursor-pointer"
-                                >
-                                  Cancel
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => executeAlertAbsent(absentKey, msg.attendanceSummary.date)}
-                                  className="px-2.5 py-1 rounded-lg bg-blue-600 text-white text-[10px] font-bold cursor-pointer"
-                                >
-                                  Confirm &amp; Send
-                                </button>
+                        {/* 2. TODAY'S CLASSES CARD (Inline Push & Draft SMS) */}
+                        {msg.todayClasses &&
+                          Array.isArray(msg.todayClasses.classes) &&
+                          msg.todayClasses.classes.length > 0 && (
+                            <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-3 space-y-2">
+                              <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                                <span className="inline-flex items-center gap-1 text-slate-900">
+                                  <Calendar className="w-3.5 h-3.5 text-[#F59E0B]" />
+                                  Today&apos;s Classes ({msg.todayClasses.totalClasses})
+                                </span>
+                                <span>{msg.todayClasses.date}</span>
                               </div>
-                            </div>
-                          ) : (
-                            <div className="space-y-1.5">
-                              {absentState.stage === 'error' && (
-                                <p className="text-[11px] text-rose-600 font-medium">{absentState.text}</p>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => setCardAction(absentKey, { stage: 'confirm' })}
-                                className="w-full py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                              >
-                                <Bell className="w-3.5 h-3.5" />
-                                Alert Absent Students
-                              </button>
+                              <div className="divide-y divide-slate-100">
+                                {msg.todayClasses.classes.map((cls, cIdx) => {
+                                  const clsKey = `class-${idx}-${cls.sessionId || cIdx}`;
+                                  const clsState = actionStates[clsKey] || { stage: 'idle' };
+                                  return (
+                                    <div key={clsKey} className="py-2 space-y-1.5">
+                                      <div className="flex items-center justify-between gap-2">
+                                        <p className="text-xs font-bold text-slate-900 truncate">
+                                          {cls.subject || cls.className}
+                                        </p>
+                                        <span className="text-[10px] font-mono font-semibold text-slate-700 whitespace-nowrap shrink-0">
+                                          {cls.startTime} - {cls.endTime}
+                                        </span>
+                                      </div>
+                                      <div className="flex items-center justify-between gap-2">
+                                        <span className="text-[10px] text-slate-500 truncate">
+                                          {cls.className} · {cls.type}
+                                        </span>
+                                        <div className="flex items-center gap-1.5 shrink-0">
+                                          {clsState.stage === 'done' ? (
+                                            <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">
+                                              Sent!
+                                            </span>
+                                          ) : (
+                                            <button
+                                              type="button"
+                                              disabled={clsState.stage === 'loading'}
+                                              onClick={() => executeNotifyClass(clsKey, cls)}
+                                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#0B132B] hover:bg-slate-800 text-white text-[10px] font-semibold disabled:opacity-50 cursor-pointer"
+                                            >
+                                              {clsState.stage === 'loading' ? (
+                                                <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                                              ) : (
+                                                <Bell className="w-2.5 h-2.5 text-[#F59E0B]" />
+                                              )}
+                                              Notify Push
+                                            </button>
+                                          )}
+                                          <button
+                                            type="button"
+                                            disabled={sending || limitReached}
+                                            onClick={() =>
+                                              sendMessage(
+                                                `Draft a short GSM-7 SMS reminder for ${cls.subject || cls.className} today at ${cls.startTime}.`
+                                              )
+                                            }
+                                            className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-[10px] font-semibold disabled:opacity-50 cursor-pointer"
+                                          >
+                                            Draft SMS
+                                          </button>
+                                        </div>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
                             </div>
                           )}
-                        </>
-                      )}
-                    </div>
-                  )}
 
-                  {/* 5. CONNECT STUDENT RESULTS CARD (Direct Inline Invite) */}
-                  {msg.connectStudents && Array.isArray(msg.connectStudents.students) && (
-                    <div className="w-full max-w-[96%] rounded-2xl bg-white border border-slate-200 shadow-xs p-3 space-y-2">
-                      <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
-                        <Users className="w-3.5 h-3.5 text-[#F5B700]" />
-                        <span>
-                          Found {msg.connectStudents.count} Student
-                          {msg.connectStudents.count === 1 ? '' : 's'} in EduNexa Connect
-                        </span>
-                      </div>
-                      {msg.connectStudents.students.length === 0 ? (
-                        <p className="text-[11px] text-slate-500">No matching students found yet.</p>
-                      ) : (
-                        <div className="divide-y divide-slate-100">
-                          {msg.connectStudents.students.map((st) => {
-                            const invKey = `invite-${idx}-${st.id}`;
-                            const invState = actionStates[invKey] || { stage: 'idle' };
-                            return (
-                              <div
-                                key={st.id}
-                                className="py-2 flex items-center justify-between gap-2"
-                              >
-                                <div className="min-w-0">
-                                  <p className="text-xs font-semibold text-slate-900 truncate">
-                                    {st.name}
-                                  </p>
-                                  <p className="text-[10px] text-slate-500 truncate">
-                                    {st.district} · {st.subject}
-                                  </p>
-                                </div>
-                                <div className="flex items-center gap-1 shrink-0">
-                                  {invState.stage === 'done' ? (
-                                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">
-                                      Invited!
-                                    </span>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      disabled={invState.stage === 'loading'}
-                                      onClick={() => executeInviteConnectStudent(invKey, st)}
-                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold disabled:opacity-50 cursor-pointer"
-                                    >
-                                      {invState.stage === 'loading' ? (
-                                        <Loader2 className="w-2.5 h-2.5 animate-spin" />
-                                      ) : (
-                                        <Send className="w-2.5 h-2.5" />
-                                      )}
-                                      Invite
-                                    </button>
-                                  )}
-                                  <a
-                                    href={st.profileUrl || '/connect'}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="p-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700"
-                                    title="Open in EduNexa Connect"
-                                  >
-                                    <ExternalLink className="w-3 h-3" />
-                                  </a>
+                        {/* 3. PENDING FEES CARD (1-Click Auto Fee Reminder) */}
+                        {msg.pendingFees && (
+                          <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-3 space-y-2.5">
+                            <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-900">
+                              <Receipt className="w-3.5 h-3.5 text-[#F59E0B]" />
+                              Pending Fees Summary
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                              <div className="p-2 rounded-xl bg-slate-50 border border-slate-100">
+                                <div className="text-[10px] text-slate-500">Unpaid Students</div>
+                                <div className="text-sm font-bold text-slate-900">
+                                  {msg.pendingFees.unpaidStudentCount}
                                 </div>
                               </div>
-                            );
-                          })}
-                        </div>
-                      )}
+                              <div className="p-2 rounded-xl bg-slate-50 border border-slate-100">
+                                <div className="text-[10px] text-slate-500">Total Pending</div>
+                                <div className="text-sm font-bold text-slate-900">
+                                  LKR {Number(msg.pendingFees.totalPendingLkr || 0).toLocaleString()}
+                                </div>
+                              </div>
+                            </div>
+
+                            {msg.pendingFees.unpaidStudentCount > 0 && (
+                              <>
+                                {feesState.stage === 'done' ? (
+                                  <div className="flex items-center justify-between gap-2 py-2 px-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">
+                                    <span className="inline-flex items-center gap-1.5">
+                                      <CheckCircle2 className="w-4 h-4" />
+                                      {feesState.text}
+                                    </span>
+                                    <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold">
+                                      Sent!
+                                    </span>
+                                  </div>
+                                ) : feesState.stage === 'loading' ? (
+                                  <button
+                                    type="button"
+                                    disabled
+                                    className="w-full py-2 rounded-xl bg-[#F59E0B]/80 text-[#0B132B] text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                                  >
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                    <span>Sending Reminders...</span>
+                                  </button>
+                                ) : feesState.stage === 'confirm' ? (
+                                  <div className="p-2 rounded-xl bg-amber-50/70 border border-amber-200 flex items-center justify-between gap-2">
+                                    <span className="text-[11px] font-semibold text-slate-700">
+                                      Send SMS to {msg.pendingFees.unpaidStudentCount} unpaid?
+                                    </span>
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                      <button
+                                        type="button"
+                                        onClick={() => setCardAction(feesKey, { stage: 'idle' })}
+                                        className="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[10px] font-semibold text-slate-600 cursor-pointer"
+                                      >
+                                        Cancel
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => executeFeeReminders(feesKey)}
+                                        className="px-2.5 py-1 rounded-lg bg-[#F59E0B] text-[#0B132B] text-[10px] font-bold cursor-pointer"
+                                      >
+                                        Confirm &amp; Send
+                                      </button>
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <div className="space-y-1.5">
+                                    {feesState.stage === 'error' && (
+                                      <p className="text-[11px] text-rose-600 font-medium">{feesState.text}</p>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => setCardAction(feesKey, { stage: 'confirm' })}
+                                      className="w-full py-2 rounded-xl bg-[#F59E0B] hover:bg-amber-500 text-[#0B132B] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                                    >
+                                      <Send className="w-3.5 h-3.5" />
+                                      Send Fee Reminders (SMS)
+                                    </button>
+                                  </div>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        )}
+
+                        {/* 4. ATTENDANCE SUMMARY CARD (1-Click Alert Absent Students) */}
+                        {msg.attendanceSummary && (
+                          <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-3 space-y-2.5">
+                            <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-900">
+                              <span className="inline-flex items-center gap-1">
+                                <UserCheck className="w-3.5 h-3.5 text-[#F59E0B]" />
+                                Attendance ({msg.attendanceSummary.date})
+                              </span>
+                              <span className="text-slate-500">
+                                {msg.attendanceSummary.sessionsMarked} sessions
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                              <div className="p-2 rounded-xl bg-emerald-50/70 border border-emerald-200/70">
+                                <div className="text-[10px] text-emerald-700 font-semibold">Present</div>
+                                <div className="text-sm font-bold text-emerald-900">
+                                  {msg.attendanceSummary.presentCount}
+                                </div>
+                              </div>
+                              <div className="p-2 rounded-xl bg-rose-50/70 border border-rose-200/70">
+                                <div className="text-[10px] text-rose-700 font-semibold">Absent</div>
+                                <div className="text-sm font-bold text-rose-900">
+                                  {msg.attendanceSummary.absentCount}
+                                </div>
+                              </div>
+                            </div>
+
+                            {Array.isArray(msg.attendanceSummary.absentNames) &&
+                              msg.attendanceSummary.absentNames.length > 0 && (
+                                <div className="flex flex-wrap gap-1">
+                                  {msg.attendanceSummary.absentNames.slice(0, 8).map((n, nIdx) => (
+                                    <span
+                                      key={nIdx}
+                                      className="px-2 py-0.5 rounded-md bg-slate-100 text-[10px] font-medium text-slate-700"
+                                    >
+                                      {n}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+
+                            {msg.attendanceSummary.absentCount > 0 && (
+                              <>
+                                {absentState.stage === 'done' ? (
+                                  <div className="flex items-center justify-between gap-2 py-2 px-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">
+                                    <span className="inline-flex items-center gap-1.5">
+                                      <CheckCircle2 className="w-4 h-4" />
+                                      {absentState.text}
+                                    </span>
+                                    <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold">
+                                      Sent!
+                                    </span>
+                                  </div>
+                                ) : absentState.stage === 'loading' ? (
+                                  <button
+                                    type="button"
+                                    disabled
+                                    className="w-full py-2 rounded-xl bg-[#F59E0B]/80 text-[#0B132B] text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                                  >
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                    <span>Alerting...</span>
+                                  </button>
+                                ) : absentState.stage === 'confirm' ? (
+                                  <div className="p-2 rounded-xl bg-amber-50/70 border border-amber-200 flex items-center justify-between gap-2">
+                                    <span className="text-[11px] font-semibold text-slate-700">
+                                      Alert {msg.attendanceSummary.absentCount} absent?
+                                    </span>
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                      <button
+                                        type="button"
+                                        onClick={() => setCardAction(absentKey, { stage: 'idle' })}
+                                        className="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[10px] font-semibold text-slate-600 cursor-pointer"
+                                      >
+                                        Cancel
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => executeAlertAbsent(absentKey, msg.attendanceSummary.date)}
+                                        className="px-2.5 py-1 rounded-lg bg-[#F59E0B] text-[#0B132B] text-[10px] font-bold cursor-pointer"
+                                      >
+                                        Confirm &amp; Send
+                                      </button>
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <div className="space-y-1.5">
+                                    {absentState.stage === 'error' && (
+                                      <p className="text-[11px] text-rose-600 font-medium">{absentState.text}</p>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => setCardAction(absentKey, { stage: 'confirm' })}
+                                      className="w-full py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                                    >
+                                      <Bell className="w-3.5 h-3.5" />
+                                      Alert Absent Students
+                                    </button>
+                                  </div>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        )}
+
+                        {/* 5. CONNECT STUDENT RESULTS CARD (Direct Inline Invite) */}
+                        {msg.connectStudents && Array.isArray(msg.connectStudents.students) && (
+                          <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-3 space-y-2">
+                            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                              <Users className="w-3.5 h-3.5 text-[#A78BFA]" />
+                              <span>
+                                Found {msg.connectStudents.count} Student
+                                {msg.connectStudents.count === 1 ? '' : 's'} in EduNexa Connect
+                              </span>
+                            </div>
+                            {msg.connectStudents.students.length === 0 ? (
+                              <p className="text-[11px] text-slate-500">No matching students found yet.</p>
+                            ) : (
+                              <div className="divide-y divide-slate-100">
+                                {msg.connectStudents.students.map((st) => {
+                                  const invKey = `invite-${idx}-${st.id}`;
+                                  const invState = actionStates[invKey] || { stage: 'idle' };
+                                  return (
+                                    <div
+                                      key={st.id}
+                                      className="py-2 flex items-center justify-between gap-2"
+                                    >
+                                      <div className="min-w-0">
+                                        <p className="text-xs font-semibold text-slate-900 truncate">
+                                          {st.name}
+                                        </p>
+                                        <p className="text-[10px] text-slate-500 truncate">
+                                          {st.district} · {st.subject}
+                                        </p>
+                                      </div>
+                                      <div className="flex items-center gap-1 shrink-0">
+                                        {invState.stage === 'done' ? (
+                                          <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">
+                                            Sent!
+                                          </span>
+                                        ) : (
+                                          <button
+                                            type="button"
+                                            disabled={invState.stage === 'loading'}
+                                            onClick={() => executeInviteConnectStudent(invKey, st)}
+                                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold disabled:opacity-50 cursor-pointer"
+                                          >
+                                            {invState.stage === 'loading' ? (
+                                              <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                                            ) : (
+                                              <Send className="w-2.5 h-2.5" />
+                                            )}
+                                            Invite
+                                          </button>
+                                        )}
+                                        <a
+                                          href={st.profileUrl || '/connect'}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="p-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700"
+                                          title="Open in EduNexa Connect"
+                                        >
+                                          <ExternalLink className="w-3 h-3" />
+                                        </a>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   )}
                 </div>
               );
             })}
 
-            {sending && (
-              <div className="flex items-center gap-2 text-xs text-slate-500 px-1">
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0F172A]" />
-                <span>Thinking...</span>
+            {/* State 1 Quick-Prompts Grid on Welcome Screen */}
+            {showWelcomeHero && !limitReached && (
+              <div className="pt-1 space-y-1.5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-1">
+                  Quick Prompts
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {QUICK_PROMPTS.map((prompt) => (
+                    <button
+                      key={prompt}
+                      type="button"
+                      disabled={sending}
+                      onClick={() => sendMessage(prompt)}
+                      className="px-3 py-1.5 rounded-full bg-white hover:bg-[#0B132B] hover:text-white border border-slate-200 text-[11px] font-semibold text-slate-700 shadow-2xs transition-colors cursor-pointer"
+                    >
+                      {prompt}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
 
-            {/* Paywall Card on 429 */}
+            {/* State 2: Thinking Mascot + White Typing Bubble with 3 Glowing Purple/Amber Dots */}
+            {sending && (
+              <div className="flex items-start gap-2 bhai-msg-in">
+                <div className="w-7 h-7 rounded-full bg-[#EDE9FE] border border-[#DDD6FE] flex items-center justify-center shrink-0">
+                  <AgentBhaiMascot state="thinking" size="xs" />
+                </div>
+                <div className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-2xl rounded-tl-sm bg-white border border-slate-200 shadow-2xs">
+                  <span className="text-xs font-medium text-slate-600">Thinking</span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#A78BFA] animate-bounce [animation-delay:0ms]" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#7C3AED] animate-bounce [animation-delay:150ms]" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#F59E0B] animate-bounce [animation-delay:300ms]" />
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* Paywall Card on HTTP 429 */}
             {limitReached && (
-              <div className="rounded-2xl bg-[#0F172A] text-white p-4 space-y-3 border border-[#F5B700]/40">
+              <div className="rounded-2xl bg-[#0B132B] text-white p-4 space-y-3 border border-[#F59E0B]/40">
                 <div className="flex items-center gap-2">
-                  <Crown className="w-4 h-4 text-[#F5B700]" />
+                  <Crown className="w-4 h-4 text-[#F59E0B]" />
                   <h4 className="text-xs font-bold">Upgrade to EduNexa AI Pro</h4>
                 </div>
                 <p className="text-[11px] text-slate-300 leading-relaxed">
@@ -812,7 +961,7 @@ export default function AdminAiWidget() {
                   href={upgradeWaUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full py-2 rounded-xl bg-[#F5B700] hover:bg-amber-400 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                  className="w-full py-2 rounded-xl bg-[#F59E0B] hover:bg-amber-400 text-[#0B132B] text-xs font-bold inline-flex items-center justify-center gap-1.5"
                 >
                   <MessageCircle className="w-3.5 h-3.5" />
                   Upgrade via WhatsApp
@@ -821,7 +970,24 @@ export default function AdminAiWidget() {
             )}
           </div>
 
-          {/* Input Composer */}
+          {/* Compact Quick-Prompt Strip (when chat is already active) */}
+          {!showWelcomeHero && !limitReached && (
+            <div className="shrink-0 px-3 py-1.5 bg-slate-50 border-t border-slate-100 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              {QUICK_PROMPTS.map((prompt) => (
+                <button
+                  key={prompt}
+                  type="button"
+                  disabled={sending}
+                  onClick={() => sendMessage(prompt)}
+                  className="px-2.5 py-1 rounded-full bg-white hover:bg-[#0B132B] hover:text-white border border-slate-200 text-[10px] font-semibold text-slate-600 whitespace-nowrap shrink-0 transition-colors disabled:opacity-50 cursor-pointer"
+                >
+                  {prompt}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Input Composer with State 3 Amber Send Swoosh Button */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -835,21 +1001,29 @@ export default function AdminAiWidget() {
               disabled={sending || limitReached}
               onChange={(e) => setInput(e.target.value)}
               placeholder={
-                limitReached
-                  ? 'Daily AI limit reached'
-                  : 'Ask anything (English, Tamil, Tanglish)...'
+                limitReached ? 'Daily AI limit reached' : 'Type a message (English, Tamil, Tanglish)...'
               }
-              className="flex-1 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900 focus:outline-none focus:bg-white focus:border-[#0F172A] disabled:opacity-60"
+              className="flex-1 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900 focus:outline-none focus:bg-white focus:border-[#0B132B] disabled:opacity-60"
             />
             <button
               type="submit"
               disabled={sending || limitReached || !input.trim()}
-              className="p-2.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white disabled:opacity-45 cursor-pointer shrink-0"
+              className={`p-2.5 rounded-xl bg-[#F59E0B] hover:bg-amber-500 text-[#0B132B] disabled:opacity-40 cursor-pointer shrink-0 transition-transform duration-200 ${
+                sendSwoosh ? 'scale-110 -translate-y-0.5 rotate-12' : 'scale-100'
+              }`}
               aria-label="Send message"
             >
-              <Send className="w-3.5 h-3.5 text-[#F5B700]" />
+              <Send className="w-4 h-4" />
             </button>
           </form>
+
+          <style>{`
+            @keyframes bhaiMsgIn {
+              from { opacity: 0; transform: translateY(6px); }
+              to { opacity: 1; transform: translateY(0); }
+            }
+            .bhai-msg-in { animation: bhaiMsgIn 0.22s ease-out; }
+          `}</style>
         </div>
       )}
     </>
