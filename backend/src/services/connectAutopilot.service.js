@@ -5,6 +5,23 @@ import { sendPushToUsersAsync } from './push.service.js';
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 
+const ADMIN_HANDOFF_REGEX =
+  /\b(discount|reduce|reduction|concession|kuraikka|kurakka|kuraika|kuraivu|scholarship|installment|instalment|half\s*fee|less\s*fee|bargain|refund|complaint|complain|custom\s*plan|private\s*schedule|change\s*time)\b|தள்ளுபடி|குறைக்க|புகார்/i;
+
+const FEE_INQUIRY_REGEX =
+  /\b(fee|fees|fess|course\s*fee|class\s*fee|monthly\s*fee|tuition\s*fee|payment|cost|price|rate|kattanam|charges?)\b|கட்டணம்/i;
+
+const INFO_INQUIRY_REGEX =
+  /\b(time|timing|timings|timetable|schedule|subject|subjects|class|classes|batch|medium|online|physical|eppo|eppadi|ennan|enna|evvalo|evvalavu|evalo|when|where|location|district)\b|வகுப்பு|பாடம்|நேரம்|எவ்வளவு|எப்போது/i;
+
+export function classifyConnectInquiry(messageBody) {
+  const text = String(messageBody || '').trim();
+  const isAdminHandoff = ADMIN_HANDOFF_REGEX.test(text);
+  const isFeeInquiry = !isAdminHandoff && FEE_INQUIRY_REGEX.test(text);
+  const isInfoInquiry = !isAdminHandoff && INFO_INQUIRY_REGEX.test(text);
+  return { isAdminHandoff, isFeeInquiry, isInfoInquiry };
+}
+
 function stripToGsm7Ascii(text) {
   return String(text || '')
     .replace(/[^\x20-\x7E\n\r]/g, '')
@@ -147,11 +164,22 @@ export function handleConnectAutoReplyAsync({ teacherId, studentId, studentName,
         .map((m) => `${m.senderId === studentId ? 'Student' : 'Institute'}: ${m.body}`)
         .join('\n');
 
+      const intent = classifyConnectInquiry(messageBody);
+      const hasFeeData = realFacts.hourlyFeeLkr !== null && realFacts.hourlyFeeLkr !== undefined && Number(realFacts.hourlyFeeLkr) > 0;
+      const hasInfoData = Boolean(
+        realFacts.subjects ||
+          realFacts.classes.length > 0 ||
+          realFacts.timetable.length > 0 ||
+          realFacts.connectSchedule.length > 0
+      );
+
       const systemInstruction = [
         `You are the helpful AI assistant for "${realFacts.instituteName}" on EduNexa Connect.`,
         `Reply ONLY using these verified real institute facts (never invent fees, discounts, or schedules): ${JSON.stringify(realFacts)}.`,
-        `Reply concisely (2-3 short sentences max) in the EXACT language the student used (English, Tamil, or Tanglish).`,
-        `If the student asks for fee discounts, custom payment plans, complaints, or anything not covered in the facts above, start your reply with the exact tag [NEEDS_ADMIN] followed by a polite note that the institute admin will follow up shortly.`,
+        `Reply concisely (2-3 short sentences max) in the EXACT language/style the student used (English, Tamil, or Tanglish).`,
+        `IMPORTANT: Natural English, Tamil, or Tanglish fee questions (e.g. "course fees", "course fees evvalo sir", "class fee evalo", "monthly fee", "kattanam", "கட்டணம்", "fees eppadi") are STANDARD fee inquiries — answer directly using hourlyFeeLkr (e.g. LKR ${realFacts.hourlyFeeLkr ?? 'N/A'}) and DO NOT output [NEEDS_ADMIN] when hourlyFeeLkr is available.`,
+        `Similarly, questions about subjects, classes, medium, district, or timetable/schedule ("time", "timetable", "schedule", "eppadi", "eppo", "subject", "class") are STANDARD info inquiries — answer directly from the facts above and DO NOT output [NEEDS_ADMIN].`,
+        `Output the exact prefix [NEEDS_ADMIN] ONLY if the student asks for discounts/bargaining ("discount", "kuraikka", "reduce", "scholarship", "installment", "half fee"), personal complaints, custom schedule changes, or something with zero matching data in the facts above.`,
       ].join(' ');
 
       const rawReply = await callGeminiAutopilot(
@@ -160,8 +188,28 @@ export function handleConnectAutoReplyAsync({ teacherId, studentId, studentName,
       );
       if (!rawReply) return;
 
-      const needsAdmin = rawReply.includes('[NEEDS_ADMIN]');
-      const cleanReply = rawReply.replace(/\[NEEDS_ADMIN\]/g, '').trim().slice(0, 1500);
+      const modelFlaggedAdmin = rawReply.includes('[NEEDS_ADMIN]');
+      // Prevent false escalations on standard fee/info questions when real DB data exists
+      let needsAdmin = intent.isAdminHandoff
+        ? true
+        : (intent.isFeeInquiry && hasFeeData) || (intent.isInfoInquiry && hasInfoData)
+        ? false
+        : modelFlaggedAdmin;
+
+      let cleanReply = rawReply.replace(/\[NEEDS_ADMIN\]/gi, '').trim().slice(0, 1500);
+
+      // If model accidentally wrote an admin-handoff refusal for a standard fee question when real fee exists, supply a clean grounded fee answer
+      if (
+        !needsAdmin &&
+        intent.isFeeInquiry &&
+        hasFeeData &&
+        modelFlaggedAdmin
+      ) {
+        const feeFormatted = `LKR ${Number(realFacts.hourlyFeeLkr).toLocaleString()}`;
+        const subjText = realFacts.subjects ? ` for ${realFacts.subjects}` : '';
+        cleanReply = `The class fee at ${realFacts.instituteName}${subjText} is ${feeFormatted} (${realFacts.medium || 'Standard'} Medium). You can book a session or demo class directly here on EduNexa Connect.`;
+      }
+
       if (!cleanReply) return;
 
       await prisma.connectMessage.create({
