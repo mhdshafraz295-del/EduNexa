@@ -1231,3 +1231,146 @@ export const unlinkConnectAccount = async (req, res) => {
     return res.status(500).json({ success: false, message: error.message });
   }
 };
+
+// GET /api/ai/admin/connect-activity
+// Strictly tenant-isolated by req.user.instituteId -> verified ConnectUser.linkedInstituteId
+export const getConnectAiActivity = async (req, res) => {
+  try {
+    const instituteId =
+      req.user?.role === 'SUPER_ADMIN'
+        ? req.instituteId || req.user?.instituteId
+        : req.user?.instituteId;
+    if (!instituteId) {
+      return res.status(403).json({ success: false, message: 'Institute context is required.' });
+    }
+
+    const linkedTeacher = await prisma.connectUser.findFirst({
+      where: { linkedInstituteId: instituteId, role: 'TEACHER' },
+      select: { id: true, name: true, aiAutoReplyEnabled: true },
+    });
+
+    if (!linkedTeacher) {
+      return res.json({
+        success: true,
+        data: {
+          linked: false,
+          autoRepliedToday: 0,
+          needsAdminReply: 0,
+          recentActivities: [],
+        },
+      });
+    }
+
+    const { dateStr } = getColomboDateInfo();
+    const startOfToday = new Date(`${dateStr}T00:00:00+05:30`);
+
+    const [threadStates, needsAdminReplyCount, todayTeacherReplies] = await Promise.all([
+      prisma.connectChatThreadState.findMany({
+        where: { teacherId: linkedTeacher.id },
+        orderBy: { updatedAt: 'desc' },
+        take: 40,
+      }),
+      prisma.connectChatThreadState.count({
+        where: { teacherId: linkedTeacher.id, needsAdminReply: true },
+      }),
+      prisma.connectMessage.findMany({
+        where: {
+          senderId: linkedTeacher.id,
+          createdAt: { gte: startOfToday },
+        },
+        select: { id: true, receiverId: true, createdAt: true },
+      }),
+    ]);
+
+    const pausedStudentIds = new Set(
+      threadStates.filter((t) => t.aiPaused).map((t) => t.studentId)
+    );
+    const autoRepliedToday = todayTeacherReplies.filter(
+      (m) => !pausedStudentIds.has(m.receiverId)
+    ).length;
+
+    const studentIds = [...new Set(threadStates.map((t) => t.studentId))];
+    if (studentIds.length === 0) {
+      return res.json({
+        success: true,
+        data: {
+          linked: true,
+          aiAutoReplyEnabled: Boolean(linkedTeacher.aiAutoReplyEnabled),
+          autoRepliedToday,
+          needsAdminReply: needsAdminReplyCount,
+          recentActivities: [],
+        },
+      });
+    }
+
+    const [students, threadMessages] = await Promise.all([
+      prisma.connectUser.findMany({
+        where: { id: { in: studentIds } },
+        select: { id: true, name: true, district: true },
+      }),
+      prisma.connectMessage.findMany({
+        where: {
+          OR: [
+            { senderId: { in: studentIds }, receiverId: linkedTeacher.id },
+            { senderId: linkedTeacher.id, receiverId: { in: studentIds } },
+          ],
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 120,
+        select: { id: true, senderId: true, receiverId: true, body: true, createdAt: true },
+      }),
+    ]);
+
+    const studentMap = new Map(students.map((s) => [s.id, s]));
+    const latestStudentMsgByStudent = new Map();
+    const latestTeacherReplyByStudent = new Map();
+
+    for (const msg of threadMessages) {
+      if (msg.receiverId === linkedTeacher.id && !latestStudentMsgByStudent.has(msg.senderId)) {
+        latestStudentMsgByStudent.set(msg.senderId, msg);
+      }
+      if (msg.senderId === linkedTeacher.id && !latestTeacherReplyByStudent.has(msg.receiverId)) {
+        latestTeacherReplyByStudent.set(msg.receiverId, msg);
+      }
+    }
+
+    const recentActivities = [];
+    for (const ts of threadStates) {
+      const studentMsg = latestStudentMsgByStudent.get(ts.studentId);
+      const teacherReply = latestTeacherReplyByStudent.get(ts.studentId);
+      const hasReply = Boolean(teacherReply);
+      if (!ts.needsAdminReply && !hasReply) continue;
+
+      const stu = studentMap.get(ts.studentId);
+      const rawQuery = String(studentMsg?.body || '').trim();
+      const querySnippet =
+        rawQuery.length > 110 ? `${rawQuery.slice(0, 107).trim()}...` : rawQuery || 'Student inquiry on Connect';
+      const timestamp = teacherReply?.createdAt || ts.updatedAt || ts.lastStudentMessageAt;
+
+      recentActivities.push({
+        studentId: ts.studentId,
+        studentName: stu?.name || `Student #${ts.studentId}`,
+        district: stu?.district || '',
+        querySnippet,
+        status: ts.needsAdminReply ? 'Needs Admin Reply' : 'Auto-Replied',
+        aiPaused: Boolean(ts.aiPaused),
+        timestamp,
+      });
+
+      if (recentActivities.length >= 10) break;
+    }
+
+    return res.json({
+      success: true,
+      data: {
+        linked: true,
+        aiAutoReplyEnabled: Boolean(linkedTeacher.aiAutoReplyEnabled),
+        autoRepliedToday,
+        needsAdminReply: needsAdminReplyCount,
+        recentActivities,
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};

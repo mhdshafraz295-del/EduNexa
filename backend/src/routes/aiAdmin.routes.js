@@ -14,6 +14,7 @@ import {
   linkConnectAccount,
   toggleConnectAutoPilot,
   unlinkConnectAccount,
+  getConnectAiActivity,
 } from '../controllers/aiAdmin.controller.js';
 
 const router = Router();
@@ -32,5 +33,6 @@ router.get('/connect-link', getConnectLinkStatus);
 router.post('/connect-link', linkConnectAccount);
 router.patch('/connect-link/autopilot', toggleConnectAutoPilot);
 router.delete('/connect-link', unlinkConnectAccount);
+router.get('/connect-activity', getConnectAiActivity);
 
 export default router;

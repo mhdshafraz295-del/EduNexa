@@ -105,6 +105,11 @@ export default function AdminAiWidget() {
   const [linkPassword, setLinkPassword] = useState('');
   const [linkSubmitting, setLinkSubmitting] = useState(false);
   const [linkError, setLinkError] = useState('');
+  const [connectActivity, setConnectActivity] = useState({
+    linked: false,
+    autoRepliedToday: 0,
+    needsAdminReply: 0,
+  });
 
   const [messages, setMessages] = useState([
     {
@@ -139,6 +144,18 @@ export default function AdminAiWidget() {
           if (!linked && res.data.suggestedMatch?.email) {
             setLinkIdentifier((prev) => prev || res.data.suggestedMatch.email);
           }
+        }
+      })
+      .catch(() => {});
+
+    apiRequest('/ai/admin/connect-activity')
+      .then((res) => {
+        if (res?.success && res.data) {
+          setConnectActivity({
+            linked: Boolean(res.data.linked),
+            autoRepliedToday: Number(res.data.autoRepliedToday || 0),
+            needsAdminReply: Number(res.data.needsAdminReply || 0),
+          });
         }
       })
       .catch(() => {});
@@ -597,7 +614,46 @@ export default function AdminAiWidget() {
                               : 'bg-white text-slate-800 border border-slate-200 shadow-2xs'
                           }`}
                         >
-                          <div>{renderCleanMarkdown(msg.text)}</div>
+                          <div>
+                            {msg.isWelcome &&
+                            connectActivity.linked &&
+                            (connectActivity.autoRepliedToday > 0 ||
+                              connectActivity.needsAdminReply > 0) ? (
+                              <div className="space-y-2">
+                                <p>
+                                  Welcome! Since you were away, I auto-replied to{' '}
+                                  <strong>{connectActivity.autoRepliedToday}</strong> student{' '}
+                                  {connectActivity.autoRepliedToday === 1 ? 'inquiry' : 'inquiries'}{' '}
+                                  on Connect.
+                                  {connectActivity.needsAdminReply > 0 && (
+                                    <>
+                                      {' '}
+                                      <strong className="text-amber-700">
+                                        {connectActivity.needsAdminReply}
+                                      </strong>{' '}
+                                      {connectActivity.needsAdminReply === 1 ? 'needs' : 'need'}{' '}
+                                      your reply.
+                                    </>
+                                  )}
+                                </p>
+                                {connectActivity.needsAdminReply > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpen(false);
+                                      navigate('/admin/connect-autopilot');
+                                    }}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-[11px] font-bold transition-colors cursor-pointer"
+                                  >
+                                    <span>Review Pending Chats</span>
+                                    <ExternalLink className="w-3 h-3" />
+                                  </button>
+                                )}
+                              </div>
+                            ) : (
+                              renderCleanMarkdown(msg.text)
+                            )}
+                          </div>
                           {!msg.isWelcome && !msg.isError && (
                             <div className="mt-2 pt-1.5 border-t border-slate-100 flex items-center justify-between text-[10px] text-slate-400">
                               <span>{formatTimeLabel(msg.timestamp)}</span>
