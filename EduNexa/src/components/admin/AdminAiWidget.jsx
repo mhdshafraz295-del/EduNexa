@@ -343,6 +343,7 @@ export default function AdminAiWidget() {
         body: JSON.stringify({
           audience: smsDraft.audience || 'ALL_ACTIVE',
           batchId: smsDraft.batchId || undefined,
+          manualNumbers: smsDraft.manualNumbers || undefined,
           message: smsDraft.rawBody || smsDraft.smsText,
         }),
       });
@@ -680,7 +681,10 @@ export default function AdminAiWidget() {
                         {msg.smsDraft && (
                           <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-3 space-y-2.5">
                             <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                              <span>GSM-7 SMS Draft</span>
+                              <span>
+                                GSM-7 SMS Draft
+                                {msg.smsDraft.recipientLabel ? ` • To: ${msg.smsDraft.recipientLabel}` : ''}
+                              </span>
                               <span className="font-mono text-slate-700">
                                 {msg.smsDraft.charCount} chars • {msg.smsDraft.credits} credit
                                 {msg.smsDraft.credits === 1 ? '' : 's'}
