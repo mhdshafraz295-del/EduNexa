@@ -69,11 +69,19 @@ import {
   deleteMyPoster,
   toggleConnectThreadAiState,
 } from '../controllers/connect.controller.js';
+import {
+  listPublicConnectBanners,
+  listSuperAdminBanners,
+  createSuperAdminBanners,
+  updateSuperAdminBanner,
+  deleteSuperAdminBanner,
+} from '../controllers/connectBanner.controller.js';
 
 const router = Router();
 
 // Public Landing Page Stats (30s in-memory cache, connect_* tables only)
 router.get('/public-stats', getConnectPublicStats);
+router.get('/banners', listPublicConnectBanners);
 
 // Auth & Profile
 router.post('/auth/register-student', registerStudent);
@@ -159,5 +167,11 @@ router.patch('/super-admin/teachers/:id/featured', authenticate, requireSuperAdm
 router.get('/super-admin/students', authenticate, requireSuperAdmin, listSuperAdminConnectStudents);
 router.get('/super-admin/featured-requests', authenticate, requireSuperAdmin, listSuperAdminFeaturedRequests);
 router.patch('/super-admin/featured-requests/:id/review', authenticate, requireSuperAdmin, reviewSuperAdminFeaturedRequest);
+
+// Super Admin Multi-Image Banners / Announcements (CONNECT | SAAS | BOTH)
+router.get('/super-admin/banners', authenticate, requireSuperAdmin, listSuperAdminBanners);
+router.post('/super-admin/banners', authenticate, requireSuperAdmin, createSuperAdminBanners);
+router.patch('/super-admin/banners/:id', authenticate, requireSuperAdmin, updateSuperAdminBanner);
+router.delete('/super-admin/banners/:id', authenticate, requireSuperAdmin, deleteSuperAdminBanner);
 
 export default router;

@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useRef, lazy, Suspense } from 'react';
 import { CONNECT_DISTRICTS, getInitials } from './connectConstants';
 import { connectRequest } from './connectApi';
+import BannerPeekCarousel from '../common/BannerPeekCarousel';
 
 const ConnectCircleChatModal = lazy(() => import('./ConnectCircleChatModal'));
 import {
@@ -435,6 +436,9 @@ export default function ConnectHomeTab({
           </span>
         </div>
       )}
+
+      {/* Pure-Image Auto-Scrolling Peek Banner Carousel (CONNECT + BOTH) */}
+      <BannerPeekCarousel target="CONNECT" />
 
       {/* Row 1: Full Learning Community Title + Notes Vault Button */}
       <div className="flex items-center justify-between gap-2">

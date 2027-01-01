@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { apiRequest } from '../../../services/api';
+import SuperAdminBannersSection from '../../../components/super-admin/SuperAdminBannersSection';
 import {
   Users,
   CheckCircle2,
@@ -51,6 +52,10 @@ export default function SuperAdminConnectPage() {
   }, []);
 
   const fetchTabData = useCallback(async (activeTab = tab, activeBoostFilter = boostFilter) => {
+    if (activeTab === 'BANNERS') {
+      setLoading(false);
+      return;
+    }
     try {
       setLoading(true);
       setErrorMsg('');
@@ -221,6 +226,7 @@ export default function SuperAdminConnectPage() {
           { id: 'REJECTED', label: `Rejected (${stats.rejectedTeachers})` },
           { id: 'BOOSTS', label: `Boost Requests (${stats.pendingBoostRequests || 0})` },
           { id: 'STUDENTS', label: `Students (${stats.totalStudents})` },
+          { id: 'BANNERS', label: 'Banners & Announcements' },
         ].map((item) => (
           <button
             key={item.id}
@@ -251,6 +257,10 @@ export default function SuperAdminConnectPage() {
 
       {/* Table / Queue Container */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+        {tab === 'BANNERS' ? (
+          <SuperAdminBannersSection />
+        ) : (
+        <>
         {tab === 'BOOSTS' && (
           <div className="px-5 py-3 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between gap-2 flex-wrap">
             <span className="text-xs font-bold text-slate-600">Filter Boost Requests:</span>
@@ -533,6 +543,8 @@ export default function SuperAdminConnectPage() {
               </div>
             ))}
           </div>
+        )}
+        </>
         )}
       </div>
 

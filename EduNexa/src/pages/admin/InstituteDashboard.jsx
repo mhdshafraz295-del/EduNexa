@@ -9,6 +9,7 @@ import PageHeader from '../../components/common/PageHeader';
 import EmptyState from '../../components/common/EmptyState';
 import StatusBadge from '../../components/common/StatusBadge';
 import PlanUsageBanner from '../../components/subscription/PlanUsageBanner';
+import BannerPeekCarousel from '../../components/common/BannerPeekCarousel';
 import {
   AnalyticsCard,
   ResponsiveBarChart,
@@ -119,6 +120,9 @@ export default function InstituteDashboard() {
 
   return (
     <div className="space-y-6 md:space-y-8">
+      {/* Pure-Image Auto-Scrolling Announcement Banner Carousel (SAAS + BOTH) */}
+      <BannerPeekCarousel target="SAAS" />
+
       {/* Context Page Header & Actions */}
       <PageHeader
         title={institute?.name || 'Institute Dashboard'}
