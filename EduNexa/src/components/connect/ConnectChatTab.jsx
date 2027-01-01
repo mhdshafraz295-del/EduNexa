@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { getInitials } from './connectConstants';
+import { connectRequest } from './connectApi';
 import {
   classifyLink,
   extractFirstUrl,
@@ -43,8 +44,47 @@ export default function ConnectChatTab({
   const [linkUrl, setLinkUrl] = useState('');
   const [lightboxSrc, setLightboxSrc] = useState('');
   const [sending, setSending] = useState(false);
+  const [threadAiState, setThreadAiState] = useState(null);
+  const [togglingAi, setTogglingAi] = useState(false);
   const endRef = useRef(null);
   const imageInputRef = useRef(null);
+
+  useEffect(() => {
+    let active = true;
+    if (currentUser?.role === 'TEACHER' && activePeer?.role === 'STUDENT' && activePeer?.id) {
+      connectRequest(`/messages/${activePeer.id}`)
+        .then((res) => {
+          if (active && res?.success && res.data?.threadState) {
+            setThreadAiState(res.data.threadState);
+          }
+        })
+        .catch(() => {});
+    } else {
+      setThreadAiState(null);
+    }
+    return () => {
+      active = false;
+    };
+  }, [currentUser?.role, activePeer?.id, activePeer?.role]);
+
+  const handleToggleTakeOver = async () => {
+    if (!activePeer?.id || togglingAi) return;
+    setTogglingAi(true);
+    try {
+      const nextPaused = !threadAiState?.aiPaused;
+      const res = await connectRequest(`/messages/${activePeer.id}/ai-state`, {
+        method: 'PUT',
+        body: JSON.stringify({ aiPaused: nextPaused }),
+      });
+      if (res?.success && res.data) {
+        setThreadAiState(res.data);
+      }
+    } catch {
+      // non-blocking
+    } finally {
+      setTogglingAi(false);
+    }
+  };
 
   useEffect(() => {
     if (activePeer) {
@@ -177,6 +217,28 @@ export default function ConnectChatTab({
               </p>
             </div>
           </button>
+
+          {currentUser?.role === 'TEACHER' && activePeer?.role === 'STUDENT' && threadAiState?.aiAutoReplyEnabled && (
+            <div className="ml-auto flex items-center gap-1.5 shrink-0">
+              {threadAiState.needsAdminReply && (
+                <span className="px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-[10px] font-bold whitespace-nowrap">
+                  Needs Admin Reply
+                </span>
+              )}
+              <button
+                type="button"
+                disabled={togglingAi}
+                onClick={handleToggleTakeOver}
+                className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 ${
+                  threadAiState.aiPaused
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                    : 'bg-[#0F172A] text-white border-[#0F172A] hover:bg-slate-800'
+                }`}
+              >
+                {threadAiState.aiPaused ? 'Resume AI' : 'Take Over'}
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-3 space-y-2.5 bg-[#F8FAFC]">

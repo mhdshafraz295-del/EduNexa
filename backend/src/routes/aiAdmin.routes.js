@@ -8,6 +8,12 @@ import {
   aiActionNotifyClass,
   aiActionAlertAbsent,
   aiActionInviteConnectStudent,
+  aiActionSendFeeReminders,
+  aiActionFollowUpLead,
+  getConnectLinkStatus,
+  linkConnectAccount,
+  toggleConnectAutoPilot,
+  unlinkConnectAccount,
 } from '../controllers/aiAdmin.controller.js';
 
 const router = Router();
@@ -19,5 +25,12 @@ router.post('/chat', chatWithAdminAi);
 router.post('/actions/notify-class', aiActionNotifyClass);
 router.post('/actions/alert-absent', aiActionAlertAbsent);
 router.post('/actions/invite-connect-student', aiActionInviteConnectStudent);
+router.post('/actions/send-fee-reminders', aiActionSendFeeReminders);
+router.post('/actions/followup-lead', aiActionFollowUpLead);
+
+router.get('/connect-link', getConnectLinkStatus);
+router.post('/connect-link', linkConnectAccount);
+router.patch('/connect-link/autopilot', toggleConnectAutoPilot);
+router.delete('/connect-link', unlinkConnectAccount);
 
 export default router;

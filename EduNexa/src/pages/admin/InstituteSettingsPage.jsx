@@ -3,6 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { apiRequest, fetchProtectedAssetBlobUrl, revokeProtectedAssetBlobUrl } from '../../services/api';
 import BrandingImageUploader from '../../components/common/BrandingImageUploader';
 import InstituteBrandingHeader, { resolveInstituteLogoUrl } from '../../components/common/InstituteBrandingHeader';
+import ConnectAutopilotSettingsCard from '../../components/admin/ConnectAutopilotSettingsCard';
 import {
   Building,
   Mail,
@@ -500,6 +501,11 @@ export default function InstituteSettingsPage() {
               </button>
             </div>
           </form>
+
+          {/* EduNexa Connect Linking & AI Auto-Pilot Card */}
+          <div className="mt-6">
+            <ConnectAutopilotSettingsCard />
+          </div>
         </div>
       )}
 

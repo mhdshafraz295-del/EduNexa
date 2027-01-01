@@ -3,6 +3,10 @@ import prisma from '../config/prisma.js';
 import { signConnectToken } from '../middleware/connectAuth.middleware.js';
 import { sendSms, formatInstituteSms } from '../services/notify.service.js';
 import { sendPushToUsersAsync } from '../services/push.service.js';
+import {
+  handleConnectAutoReplyAsync,
+  handleConnectBookingNotificationsAsync,
+} from '../services/connectAutopilot.service.js';
 
 const sanitizeSafeHttpUrl = (raw) => {
   if (raw === undefined) return undefined;
@@ -1682,6 +1686,15 @@ export const createBooking = async (req, res) => {
       }
     }
 
+    // Instant Booking Confirmation (GSM-7 SMS to student + Admin Web Push alert)
+    if (!saveOnly) {
+      handleConnectBookingNotificationsAsync({
+        booking: created,
+        student: req.connectUser,
+        teacher,
+      });
+    }
+
     return res.status(201).json({ success: true, data: serializeBooking(created, studentId) });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -2050,7 +2063,20 @@ export const getMessagesWithUser = async (req, res) => {
       ...serializeChatMediaFields(m),
     }));
 
-    return res.json({ success: true, data: { peer, messages: serialized } });
+    let threadState = null;
+    if (req.connectUser.role === 'TEACHER' && peer.role === 'STUDENT') {
+      const ts = await prisma.connectChatThreadState.findUnique({
+        where: { teacherId_studentId: { teacherId: meId, studentId: peerId } },
+        select: { aiPaused: true, needsAdminReply: true },
+      });
+      threadState = {
+        aiPaused: Boolean(ts?.aiPaused),
+        needsAdminReply: Boolean(ts?.needsAdminReply),
+        aiAutoReplyEnabled: Boolean(req.connectUser.aiAutoReplyEnabled && req.connectUser.linkedInstituteId),
+      };
+    }
+
+    return res.json({ success: true, data: { peer, messages: serialized, threadState } });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
@@ -2118,6 +2144,26 @@ export const sendConnectMessage = async (req, res) => {
               tag: `connect-msg-${senderId}`,
             });
           }
+        })
+        .catch(() => {});
+    }
+
+    // Trigger EduNexa Connect AI Auto-Pilot if student messaged a linked teacher
+    if (req.connectUser?.role === 'STUDENT' && receiver?.role === 'TEACHER' && body) {
+      handleConnectAutoReplyAsync({
+        teacherId: receiverId,
+        studentId: senderId,
+        studentName: req.connectUser.name,
+        messageBody: body,
+      });
+    }
+
+    // If teacher manually replies, clear needsAdminReply flag
+    if (req.connectUser?.role === 'TEACHER' && receiver?.role === 'STUDENT') {
+      prisma.connectChatThreadState
+        .updateMany({
+          where: { teacherId: senderId, studentId: receiverId, needsAdminReply: true },
+          data: { needsAdminReply: false },
         })
         .catch(() => {});
     }
@@ -3450,6 +3496,45 @@ export const deleteMyPoster = async (req, res) => {
     });
 
     return res.json({ success: true, posters: remaining });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const toggleConnectThreadAiState = async (req, res) => {
+  try {
+    const user = req.connectUser;
+    if (user.role !== 'TEACHER') {
+      return res.status(403).json({ success: false, message: 'Only teachers can manage AI auto-reply state.' });
+    }
+    const studentId = parseInt(req.params.studentId, 10);
+    if (isNaN(studentId)) {
+      return res.status(400).json({ success: false, message: 'Invalid studentId.' });
+    }
+    const aiPaused = Boolean(req.body?.aiPaused);
+
+    const updated = await prisma.connectChatThreadState.upsert({
+      where: { teacherId_studentId: { teacherId: user.id, studentId } },
+      create: {
+        teacherId: user.id,
+        studentId,
+        aiPaused,
+        needsAdminReply: false,
+      },
+      update: {
+        aiPaused,
+        ...(aiPaused ? { needsAdminReply: false } : {}),
+      },
+      select: { aiPaused: true, needsAdminReply: true },
+    });
+
+    return res.json({
+      success: true,
+      data: {
+        ...updated,
+        aiAutoReplyEnabled: Boolean(user.aiAutoReplyEnabled && user.linkedInstituteId),
+      },
+    });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }

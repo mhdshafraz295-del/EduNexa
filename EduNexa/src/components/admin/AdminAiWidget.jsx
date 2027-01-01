@@ -95,7 +95,7 @@ export default function AdminAiWidget() {
   const [messages, setMessages] = useState([
     {
       role: 'assistant',
-      text: "Vanakkam! I'm Agent Bhai. How can I assist with your institute operations today?",
+      text: "Welcome! I'm Agent Bhai. How can I assist with your institute operations today?",
       timestamp: Date.now(),
       isWelcome: true,
     },
@@ -197,6 +197,7 @@ export default function AdminAiWidget() {
             todayClasses: res.data.todayClasses || null,
             pendingFees: res.data.pendingFees || null,
             attendanceSummary: res.data.attendanceSummary || null,
+            pendingLeads: res.data.pendingLeads || null,
           },
         ]);
         triggerCelebrate();
@@ -288,15 +289,18 @@ export default function AdminAiWidget() {
     }
   };
 
-  // 3. Direct Unpaid Fee Reminders (reuses POST /api/sms/fee-reminders)
-  const executeFeeReminders = async (actionKey) => {
+  // 3. Direct Unpaid Fee Reminders (targets exact unpaidStudentIds even without invoice rows)
+  const executeFeeReminders = async (actionKey, pendingFees) => {
     triggerSendSwoosh();
     setMascotState('thinking');
     setCardAction(actionKey, { stage: 'loading' });
     try {
-      const res = await apiRequest('/sms/fee-reminders', {
+      const res = await apiRequest('/ai/admin/actions/send-fee-reminders', {
         method: 'POST',
-        body: JSON.stringify({}),
+        body: JSON.stringify({
+          month: pendingFees?.month || undefined,
+          studentIds: pendingFees?.unpaidStudentIds || [],
+        }),
       });
       const sentCount = res?.data?.sent ?? res?.data?.total ?? 0;
       setCardAction(actionKey, {
@@ -309,6 +313,27 @@ export default function AdminAiWidget() {
       setCardAction(actionKey, {
         stage: 'error',
         text: err?.message || 'Failed to send fee reminders.',
+      });
+    }
+  };
+
+  // 6. Direct 24h Pending Lead Follow-Up SMS
+  const executeFollowUpLead = async (actionKey, lead) => {
+    triggerSendSwoosh();
+    setMascotState('thinking');
+    setCardAction(actionKey, { stage: 'loading' });
+    try {
+      await apiRequest('/ai/admin/actions/followup-lead', {
+        method: 'POST',
+        body: JSON.stringify({ studentId: lead.studentId }),
+      });
+      setCardAction(actionKey, { stage: 'done', text: 'Sent!' });
+      triggerCelebrate();
+    } catch (err) {
+      setMascotState('idle');
+      setCardAction(actionKey, {
+        stage: 'error',
+        text: err?.message || 'Follow-up failed',
       });
     }
   };
@@ -440,12 +465,16 @@ export default function AdminAiWidget() {
             ref={scrollRef}
             className="flex-1 min-h-[290px] overflow-y-auto overscroll-contain p-3.5 space-y-3 bg-[#F8FAFC]"
           >
-            {/* State 1: Centered Hero Mascot on Welcome Screen */}
-            {showWelcomeHero && (
-              <div className="flex flex-col items-center justify-center pt-2 pb-1">
-                <AgentBhaiMascot state={mascotState} size="lg" />
-              </div>
-            )}
+            {/* State 1: Large Centered Hero Mascot with Smooth Collapse on Chat Start */}
+            <div
+              className={`flex flex-col items-center justify-center overflow-hidden transition-all duration-500 ease-out origin-top ${
+                showWelcomeHero
+                  ? 'max-h-48 opacity-100 scale-100 translate-y-0 pt-3 pb-2'
+                  : 'max-h-0 opacity-0 scale-75 -translate-y-4 pointer-events-none py-0'
+              }`}
+            >
+              <AgentBhaiMascot state={mascotState} size="hero" />
+            </div>
 
             {messages.map((msg, idx) => {
               const smsKey = `sms-${idx}`;
@@ -665,27 +694,78 @@ export default function AdminAiWidget() {
                             </div>
                           )}
 
-                        {/* 3. PENDING FEES CARD (1-Click Auto Fee Reminder) */}
+                        {/* 3. PENDING FEES CARD (Strict Monthly Paid / Pending Verification / Unpaid) */}
                         {msg.pendingFees && (
                           <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-3 space-y-2.5">
-                            <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-900">
-                              <Receipt className="w-3.5 h-3.5 text-[#F59E0B]" />
-                              Pending Fees Summary
+                            <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-900">
+                              <span className="inline-flex items-center gap-1">
+                                <Receipt className="w-3.5 h-3.5 text-[#F59E0B]" />
+                                Fees ({msg.pendingFees.month || 'This Month'})
+                              </span>
+                              {Number(msg.pendingFees.totalPendingLkr || 0) > 0 && (
+                                <span className="font-mono text-slate-700">
+                                  LKR {Number(msg.pendingFees.totalPendingLkr).toLocaleString()}
+                                </span>
+                              )}
                             </div>
-                            <div className="grid grid-cols-2 gap-2">
-                              <div className="p-2 rounded-xl bg-slate-50 border border-slate-100">
-                                <div className="text-[10px] text-slate-500">Unpaid Students</div>
-                                <div className="text-sm font-bold text-slate-900">
-                                  {msg.pendingFees.unpaidStudentCount}
+                            <div className="grid grid-cols-3 gap-1.5 text-center">
+                              <div className="p-2 rounded-xl bg-emerald-50/70 border border-emerald-200/70">
+                                <div className="text-[9.5px] text-emerald-700 font-semibold">Paid</div>
+                                <div className="text-sm font-bold text-emerald-900">
+                                  {msg.pendingFees.paidCount ?? 0}
                                 </div>
                               </div>
-                              <div className="p-2 rounded-xl bg-slate-50 border border-slate-100">
-                                <div className="text-[10px] text-slate-500">Total Pending</div>
-                                <div className="text-sm font-bold text-slate-900">
-                                  LKR {Number(msg.pendingFees.totalPendingLkr || 0).toLocaleString()}
+                              <div className="p-2 rounded-xl bg-amber-50/70 border border-amber-200/70">
+                                <div className="text-[9.5px] text-amber-800 font-semibold">Pending Review</div>
+                                <div className="text-sm font-bold text-amber-900">
+                                  {msg.pendingFees.pendingVerificationCount ?? 0}
+                                </div>
+                              </div>
+                              <div className="p-2 rounded-xl bg-rose-50/70 border border-rose-200/70">
+                                <div className="text-[9.5px] text-rose-700 font-semibold">Unpaid</div>
+                                <div className="text-sm font-bold text-rose-900">
+                                  {msg.pendingFees.unpaidStudentCount ?? 0}
                                 </div>
                               </div>
                             </div>
+
+                            {Array.isArray(msg.pendingFees.unpaidStudents) &&
+                              msg.pendingFees.unpaidStudents.length > 0 && (
+                                <div className="space-y-1">
+                                  <p className="text-[10px] font-semibold text-slate-500">
+                                    Unpaid / Not Submitted:
+                                  </p>
+                                  <div className="flex flex-wrap gap-1">
+                                    {msg.pendingFees.unpaidStudents.slice(0, 10).map((n, nIdx) => (
+                                      <span
+                                        key={nIdx}
+                                        className="px-2 py-0.5 rounded-md bg-rose-50 border border-rose-100 text-[10px] font-medium text-rose-800"
+                                      >
+                                        {n}
+                                      </span>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+
+                            {Array.isArray(msg.pendingFees.pendingVerificationNames) &&
+                              msg.pendingFees.pendingVerificationNames.length > 0 && (
+                                <div className="space-y-1">
+                                  <p className="text-[10px] font-semibold text-amber-700">
+                                    Receipt Uploaded (Needs Approval):
+                                  </p>
+                                  <div className="flex flex-wrap gap-1">
+                                    {msg.pendingFees.pendingVerificationNames.slice(0, 8).map((n, nIdx) => (
+                                      <span
+                                        key={nIdx}
+                                        className="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-[10px] font-medium text-amber-900"
+                                      >
+                                        {n}
+                                      </span>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
 
                             {msg.pendingFees.unpaidStudentCount > 0 && (
                               <>
@@ -723,7 +803,7 @@ export default function AdminAiWidget() {
                                       </button>
                                       <button
                                         type="button"
-                                        onClick={() => executeFeeReminders(feesKey)}
+                                        onClick={() => executeFeeReminders(feesKey, msg.pendingFees)}
                                         className="px-2.5 py-1 rounded-lg bg-[#F59E0B] text-[#0B132B] text-[10px] font-bold cursor-pointer"
                                       >
                                         Confirm &amp; Send
@@ -746,6 +826,69 @@ export default function AdminAiWidget() {
                                   </div>
                                 )}
                               </>
+                            )}
+                          </div>
+                        )}
+
+                        {/* 6. 24-HOUR PENDING CONNECT LEADS CARD */}
+                        {msg.pendingLeads && (
+                          <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-3 space-y-2">
+                            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                              <MessageCircle className="w-3.5 h-3.5 text-[#F59E0B]" />
+                              <span>
+                                24h Pending Connect Leads ({msg.pendingLeads.count ?? 0})
+                              </span>
+                            </div>
+                            {!msg.pendingLeads.linked ? (
+                              <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2.5">
+                                {msg.pendingLeads.message ||
+                                  'Link your EduNexa Connect account in Institute Settings to track 24h leads.'}
+                              </p>
+                            ) : msg.pendingLeads.leads?.length === 0 ? (
+                              <p className="text-[11px] text-slate-500">
+                                No unbooked 24h inquiries waiting for follow-up right now.
+                              </p>
+                            ) : (
+                              <div className="divide-y divide-slate-100">
+                                {msg.pendingLeads.leads.map((lead) => {
+                                  const leadKey = `lead-${idx}-${lead.studentId}`;
+                                  const leadState = actionStates[leadKey] || { stage: 'idle' };
+                                  return (
+                                    <div
+                                      key={lead.studentId}
+                                      className="py-2 flex items-center justify-between gap-2"
+                                    >
+                                      <div className="min-w-0">
+                                        <p className="text-xs font-semibold text-slate-900 truncate">
+                                          {lead.name}
+                                        </p>
+                                        <p className="text-[10px] text-slate-500 truncate">
+                                          {lead.district} · {lead.subjects || lead.medium}
+                                        </p>
+                                      </div>
+                                      {leadState.stage === 'done' ? (
+                                        <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold shrink-0">
+                                          Sent!
+                                        </span>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          disabled={leadState.stage === 'loading'}
+                                          onClick={() => executeFollowUpLead(leadKey, lead)}
+                                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F59E0B] hover:bg-amber-500 text-[#0B132B] text-[10px] font-bold shrink-0 disabled:opacity-50 cursor-pointer"
+                                        >
+                                          {leadState.stage === 'loading' ? (
+                                            <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                                          ) : (
+                                            <Send className="w-2.5 h-2.5" />
+                                          )}
+                                          Follow-Up
+                                        </button>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
                             )}
                           </div>
                         )}

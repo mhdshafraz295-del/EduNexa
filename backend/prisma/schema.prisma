@@ -3015,6 +3015,8 @@ model ConnectUser {
   studentAppUrl      String?       @db.VarChar(500)
   examLabel          String?       @db.VarChar(80)
   examDate           String?       @db.VarChar(20)
+  linkedInstituteId  Int?
+  aiAutoReplyEnabled Boolean       @default(false)
   createdAt          DateTime      @default(now())
   updatedAt          DateTime      @updatedAt
 
@@ -3046,7 +3048,23 @@ model ConnectUser {
   @@index([role, status])
   @@index([role, status, isFeatured])
   @@index([district, medium])
+  @@index([linkedInstituteId])
   @@map("connect_user")
+}
+
+model ConnectChatThreadState {
+  id                   Int       @id @default(autoincrement())
+  teacherId            Int
+  studentId            Int
+  aiPaused             Boolean   @default(false)
+  needsAdminReply      Boolean   @default(false)
+  lastStudentMessageAt DateTime?
+  followUpSentAt       DateTime?
+  updatedAt            DateTime  @updatedAt
+
+  @@unique([teacherId, studentId])
+  @@index([teacherId, lastStudentMessageAt])
+  @@map("connect_chat_thread_state")
 }
 
 model ConnectTeacherPoster {

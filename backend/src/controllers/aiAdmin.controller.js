@@ -1,6 +1,8 @@
+import bcrypt from 'bcryptjs';
 import prisma from '../config/prisma.js';
 import { formatInstituteSms, sendAndLogInstituteSms } from '../services/notify.service.js';
 import { sendPushToUsersAsync } from '../services/push.service.js';
+import { getPendingConnectLeadsForInstitute } from '../services/connectAutopilot.service.js';
 
 const DEFAULT_DAILY_AI_LIMIT = Math.max(1, parseInt(process.env.DAILY_AI_LIMIT || '20', 10) || 20);
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
@@ -70,46 +72,109 @@ async function toolGetTodayClasses(instituteId) {
 }
 
 async function toolGetPendingFeesSummary(instituteId, month = null) {
-  const where = {
-    instituteId,
-    status: { in: ['UNPAID', 'PARTIALLY_PAID', 'OVERDUE'] },
-    student: { instituteId, approvalStatus: 'ACTIVE' },
-  };
+  const { dateStr } = getColomboDateInfo();
+  const targetMonth =
+    month && /^\d{4}-\d{2}$/.test(String(month).trim())
+      ? String(month).trim()
+      : dateStr.slice(0, 7);
 
-  if (month && /^\d{4}-\d{2}$/.test(String(month).trim())) {
-    const [y, m] = String(month).trim().split('-').map(Number);
-    const start = new Date(Date.UTC(y, m - 1, 1));
-    const end = new Date(Date.UTC(y, m, 0, 23, 59, 59, 999));
-    where.dueDate = { gte: start, lte: end };
+  const [y, m] = targetMonth.split('-').map(Number);
+  const monthStart = new Date(Date.UTC(y, m - 1, 1, 0, 0, 0, 0));
+  const monthEnd = new Date(Date.UTC(y, m, 0, 23, 59, 59, 999));
+
+  const [activeStudents, monthInvoices] = await Promise.all([
+    prisma.student.findMany({
+      where: {
+        instituteId,
+        approvalStatus: 'ACTIVE',
+        user: { isActive: true },
+      },
+      select: { id: true, name: true, phone: true, parentPhone: true },
+      orderBy: { name: 'asc' },
+    }),
+    prisma.invoice.findMany({
+      where: {
+        instituteId,
+        OR: [
+          { dueDate: { gte: monthStart, lte: monthEnd } },
+          { createdAt: { gte: monthStart, lte: monthEnd } },
+        ],
+      },
+      include: {
+        transactions: { select: { status: true, amount: true } },
+      },
+    }),
+  ]);
+
+  const invoicesByStudent = new Map();
+  for (const inv of monthInvoices) {
+    if (!invoicesByStudent.has(inv.studentId)) invoicesByStudent.set(inv.studentId, []);
+    invoicesByStudent.get(inv.studentId).push(inv);
   }
 
-  const invoices = await prisma.invoice.findMany({
-    where,
-    select: {
-      studentId: true,
-      totalAmount: true,
-      paidAmount: true,
-      status: true,
-    },
-  });
-
-  const uniqueStudents = new Set();
+  let paidCount = 0;
+  let pendingVerificationCount = 0;
+  const pendingVerificationNames = [];
+  let unpaidStudentCount = 0;
+  const unpaidStudents = [];
+  const unpaidStudentIds = [];
   let totalPendingLkr = 0;
-  let overdueCount = 0;
+  let overdueInvoiceCount = 0;
 
-  for (const inv of invoices) {
-    const due = Math.max(0, Number(inv.totalAmount || 0) - Number(inv.paidAmount || 0));
-    if (due <= 0) continue;
-    uniqueStudents.add(inv.studentId);
-    totalPendingLkr += due;
-    if (inv.status === 'OVERDUE') overdueCount += 1;
+  for (const st of activeStudents) {
+    const invs = invoicesByStudent.get(st.id) || [];
+    if (invs.length === 0) {
+      // No invoice/payment record for this month -> Unpaid / Not Submitted
+      unpaidStudentCount += 1;
+      unpaidStudentIds.push(st.id);
+      if (unpaidStudents.length < 25) unpaidStudents.push(st.name);
+      continue;
+    }
+
+    let studentDue = 0;
+    let hasPendingReceipt = false;
+    let allPaid = true;
+
+    for (const inv of invs) {
+      const verifiedPaid = (inv.transactions || [])
+        .filter((t) => t.status === 'VERIFIED')
+        .reduce((sum, t) => sum + Number(t.amount || 0), 0);
+      const effectivePaid = Math.max(Number(inv.paidAmount || 0), verifiedPaid);
+      const due = Math.max(0, Number(inv.totalAmount || 0) - effectivePaid);
+      if (due > 0 && inv.status !== 'PAID') {
+        allPaid = false;
+        studentDue += due;
+      }
+      if ((inv.transactions || []).some((t) => t.status === 'PENDING')) {
+        hasPendingReceipt = true;
+      }
+      if (inv.status === 'OVERDUE') overdueInvoiceCount += 1;
+    }
+
+    if (allPaid) {
+      paidCount += 1;
+    } else if (hasPendingReceipt) {
+      pendingVerificationCount += 1;
+      if (pendingVerificationNames.length < 25) pendingVerificationNames.push(st.name);
+      totalPendingLkr += studentDue;
+    } else {
+      unpaidStudentCount += 1;
+      unpaidStudentIds.push(st.id);
+      if (unpaidStudents.length < 25) unpaidStudents.push(st.name);
+      totalPendingLkr += studentDue;
+    }
   }
 
   return {
-    month: month || 'ALL',
-    unpaidStudentCount: uniqueStudents.size,
-    unpaidInvoiceCount: invoices.length,
-    overdueInvoiceCount: overdueCount,
+    month: targetMonth,
+    totalActiveStudents: activeStudents.length,
+    paidCount,
+    pendingVerificationCount,
+    pendingVerificationNames,
+    unpaidStudentCount,
+    unpaidStudents,
+    unpaidStudentIds,
+    overdueInvoiceCount,
     totalPendingLkr: Math.round(totalPendingLkr),
   };
 }
@@ -346,6 +411,12 @@ const GEMINI_TOOLS = [
           },
         },
       },
+      {
+        name: 'getPendingConnectLeads',
+        description:
+          'Find EduNexa Connect students who messaged the institute more than 24 hours ago but have not booked a class yet, so the admin can send a follow-up.',
+        parameters: { type: 'OBJECT', properties: {} },
+      },
     ],
   },
 ];
@@ -505,6 +576,7 @@ export const chatWithAdminAi = async (req, res) => {
     let todayClasses = null;
     let pendingFees = null;
     let attendanceSummary = null;
+    let pendingLeads = null;
     let finalReplyText = '';
 
     for (let round = 0; round < 3; round++) {
@@ -552,6 +624,9 @@ export const chatWithAdminAi = async (req, res) => {
           } else if (name === 'searchConnectStudents') {
             toolOutput = await toolSearchConnectStudents(args.district, args.medium, args.subject);
             connectStudents = toolOutput;
+          } else if (name === 'getPendingConnectLeads') {
+            toolOutput = await getPendingConnectLeadsForInstitute(instituteId);
+            pendingLeads = toolOutput;
           } else {
             toolOutput = { error: `Unknown tool: ${name}` };
           }
@@ -597,6 +672,7 @@ export const chatWithAdminAi = async (req, res) => {
         todayClasses,
         pendingFees,
         attendanceSummary,
+        pendingLeads,
         usage: {
           date: dateStr,
           used,
@@ -814,6 +890,343 @@ export const aiActionInviteConnectStudent = async (req, res) => {
         smsStatus,
       },
     });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// POST /api/ai/admin/actions/send-fee-reminders (Targets exact unpaidStudentIds even without invoice rows)
+export const aiActionSendFeeReminders = async (req, res) => {
+  try {
+    const instituteId =
+      req.user?.role === 'SUPER_ADMIN'
+        ? req.instituteId || req.user?.instituteId
+        : req.user?.instituteId;
+    if (!instituteId) {
+      return res.status(403).json({ success: false, message: 'Institute context is required.' });
+    }
+
+    const month = req.body?.month || null;
+    const requestedIds = Array.isArray(req.body?.studentIds)
+      ? req.body.studentIds.map((x) => parseInt(x, 10)).filter((x) => !isNaN(x))
+      : [];
+
+    let targetIds = requestedIds;
+    if (targetIds.length === 0) {
+      const summary = await toolGetPendingFeesSummary(instituteId, month);
+      targetIds = summary.unpaidStudentIds || [];
+    }
+
+    if (targetIds.length === 0) {
+      return res.status(400).json({ success: false, message: 'No unpaid students found for this month.' });
+    }
+
+    const [inst, students] = await Promise.all([
+      prisma.institute.findUnique({ where: { id: instituteId }, select: { name: true } }),
+      prisma.student.findMany({
+        where: { id: { in: targetIds }, instituteId, approvalStatus: 'ACTIVE' },
+        select: { id: true, name: true, phone: true, parentPhone: true },
+      }),
+    ]);
+
+    const instituteName = inst?.name || 'EduNexa';
+    const monthLabel = month || getColomboDateInfo().dateStr.slice(0, 7);
+    let sent = 0;
+    let failed = 0;
+    let skipped = 0;
+
+    for (const st of students) {
+      const phone = st.phone || st.parentPhone;
+      if (!phone) {
+        skipped += 1;
+        continue;
+      }
+      const out = await sendAndLogInstituteSms({
+        instituteId,
+        instituteName,
+        phone,
+        recipientName: st.name,
+        triggerType: 'FEE_REMINDER',
+        body: `Hi ${st.name}, friendly reminder that your ${monthLabel} class fee is pending. Please upload your receipt or settle soon. Thank you!`,
+      });
+      if (out.status === 'SENT') sent += 1;
+      else if (out.status === 'SKIPPED') skipped += 1;
+      else failed += 1;
+    }
+
+    return res.json({
+      success: true,
+      data: { total: students.length, sent, failed, skipped, month: monthLabel },
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// POST /api/ai/admin/actions/followup-lead (24h Connect Pending Lead Follow-Up SMS)
+export const aiActionFollowUpLead = async (req, res) => {
+  try {
+    const instituteId =
+      req.user?.role === 'SUPER_ADMIN'
+        ? req.instituteId || req.user?.instituteId
+        : req.user?.instituteId;
+    if (!instituteId) {
+      return res.status(403).json({ success: false, message: 'Institute context is required.' });
+    }
+
+    const studentId = parseInt(req.body?.studentId, 10);
+    if (isNaN(studentId)) {
+      return res.status(400).json({ success: false, message: 'Valid studentId is required.' });
+    }
+
+    const teacher = await prisma.connectUser.findFirst({
+      where: { linkedInstituteId: instituteId, role: 'TEACHER' },
+      select: { id: true, name: true },
+    });
+    if (!teacher) {
+      return res.status(400).json({ success: false, message: 'No EduNexa Connect account linked to your institute.' });
+    }
+
+    const [inst, student] = await Promise.all([
+      prisma.institute.findUnique({ where: { id: instituteId }, select: { name: true } }),
+      prisma.connectUser.findFirst({
+        where: { id: studentId, role: 'STUDENT' },
+        select: { id: true, name: true, phone: true },
+      }),
+    ]);
+    if (!student) {
+      return res.status(404).json({ success: false, message: 'Student not found.' });
+    }
+
+    const instituteName = inst?.name || teacher.name || 'EduNexa';
+    const bodyText = `Hi ${student.name}, following up on your recent inquiry at ${instituteName}. Seats are open — book your class on edunexa.lk/connect!`;
+
+    let smsStatus = 'SKIPPED';
+    if (student.phone) {
+      const out = await sendAndLogInstituteSms({
+        instituteId,
+        instituteName,
+        phone: student.phone,
+        recipientName: student.name,
+        triggerType: 'MANUAL',
+        body: bodyText,
+      });
+      smsStatus = out.status;
+    }
+
+    await prisma.connectMessage.create({
+      data: {
+        senderId: teacher.id,
+        receiverId: student.id,
+        body: bodyText,
+      },
+    });
+
+    await prisma.connectChatThreadState.upsert({
+      where: { teacherId_studentId: { teacherId: teacher.id, studentId: student.id } },
+      create: { teacherId: teacher.id, studentId: student.id, followUpSentAt: new Date() },
+      update: { followUpSentAt: new Date() },
+    });
+
+    return res.json({ success: true, data: { studentName: student.name, smsStatus } });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// =========================================================================
+// INSTITUTE <-> EDUNEXA CONNECT LINKING & AUTO-PILOT SETTINGS
+// =========================================================================
+
+// GET /api/ai/admin/connect-link
+export const getConnectLinkStatus = async (req, res) => {
+  try {
+    const instituteId =
+      req.user?.role === 'SUPER_ADMIN'
+        ? req.instituteId || req.user?.instituteId
+        : req.user?.instituteId;
+    if (!instituteId) {
+      return res.status(403).json({ success: false, message: 'Institute context is required.' });
+    }
+
+    const [linkedTeacher, inst] = await Promise.all([
+      prisma.connectUser.findFirst({
+        where: { linkedInstituteId: instituteId, role: 'TEACHER' },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          phone: true,
+          district: true,
+          medium: true,
+          status: true,
+          aiAutoReplyEnabled: true,
+        },
+      }),
+      prisma.institute.findUnique({
+        where: { id: instituteId },
+        select: { email: true, phone: true },
+      }),
+    ]);
+
+    let suggestedMatch = null;
+    if (!linkedTeacher) {
+      const orClauses = [];
+      if (req.user?.email) orClauses.push({ email: req.user.email });
+      if (inst?.email) orClauses.push({ email: inst.email });
+      if (inst?.phone) orClauses.push({ phone: inst.phone });
+
+      if (orClauses.length > 0) {
+        suggestedMatch = await prisma.connectUser.findFirst({
+          where: { role: 'TEACHER', linkedInstituteId: null, OR: orClauses },
+          select: { id: true, name: true, email: true, phone: true, district: true },
+        });
+      }
+    }
+
+    return res.json({
+      success: true,
+      data: {
+        linked: Boolean(linkedTeacher),
+        connectAccount: linkedTeacher || null,
+        suggestedMatch,
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// POST /api/ai/admin/connect-link
+export const linkConnectAccount = async (req, res) => {
+  try {
+    const instituteId =
+      req.user?.role === 'SUPER_ADMIN'
+        ? req.instituteId || req.user?.instituteId
+        : req.user?.instituteId;
+    if (!instituteId) {
+      return res.status(403).json({ success: false, message: 'Institute context is required.' });
+    }
+
+    const identifier = String(req.body?.identifier || req.body?.email || '').trim().toLowerCase();
+    const password = String(req.body?.password || '');
+
+    if (!identifier || !password) {
+      return res.status(400).json({
+        success: false,
+        message: 'Connect teacher email/phone and password are required to verify ownership.',
+      });
+    }
+
+    const teacher = await prisma.connectUser.findFirst({
+      where: {
+        role: 'TEACHER',
+        OR: [{ email: identifier }, { phone: identifier }],
+      },
+    });
+
+    if (!teacher) {
+      return res.status(404).json({
+        success: false,
+        message: 'No EduNexa Connect teacher account found with that email or phone.',
+      });
+    }
+
+    const validPwd = await bcrypt.compare(password, teacher.passwordHash);
+    if (!validPwd) {
+      return res.status(401).json({
+        success: false,
+        message: 'Incorrect EduNexa Connect password.',
+      });
+    }
+
+    if (teacher.linkedInstituteId && teacher.linkedInstituteId !== instituteId) {
+      return res.status(409).json({
+        success: false,
+        message: 'This Connect account is already linked to another institute.',
+      });
+    }
+
+    // Unlink any previous teacher linked to this institute, then link verified teacher
+    await prisma.connectUser.updateMany({
+      where: { linkedInstituteId: instituteId, id: { not: teacher.id } },
+      data: { linkedInstituteId: null, aiAutoReplyEnabled: false },
+    });
+
+    const updated = await prisma.connectUser.update({
+      where: { id: teacher.id },
+      data: { linkedInstituteId: instituteId },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phone: true,
+        district: true,
+        medium: true,
+        status: true,
+        aiAutoReplyEnabled: true,
+      },
+    });
+
+    return res.json({ success: true, data: updated });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// PATCH /api/ai/admin/connect-link/autopilot
+export const toggleConnectAutoPilot = async (req, res) => {
+  try {
+    const instituteId =
+      req.user?.role === 'SUPER_ADMIN'
+        ? req.instituteId || req.user?.instituteId
+        : req.user?.instituteId;
+    if (!instituteId) {
+      return res.status(403).json({ success: false, message: 'Institute context is required.' });
+    }
+
+    const enabled = Boolean(req.body?.enabled);
+    const linked = await prisma.connectUser.findFirst({
+      where: { linkedInstituteId: instituteId, role: 'TEACHER' },
+      select: { id: true },
+    });
+
+    if (!linked) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please link your EduNexa Connect account first before enabling AI Auto-Reply.',
+      });
+    }
+
+    const updated = await prisma.connectUser.update({
+      where: { id: linked.id },
+      data: { aiAutoReplyEnabled: enabled },
+      select: { id: true, name: true, aiAutoReplyEnabled: true },
+    });
+
+    return res.json({ success: true, data: updated });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// DELETE /api/ai/admin/connect-link
+export const unlinkConnectAccount = async (req, res) => {
+  try {
+    const instituteId =
+      req.user?.role === 'SUPER_ADMIN'
+        ? req.instituteId || req.user?.instituteId
+        : req.user?.instituteId;
+    if (!instituteId) {
+      return res.status(403).json({ success: false, message: 'Institute context is required.' });
+    }
+
+    await prisma.connectUser.updateMany({
+      where: { linkedInstituteId: instituteId },
+      data: { linkedInstituteId: null, aiAutoReplyEnabled: false },
+    });
+
+    return res.json({ success: true, message: 'EduNexa Connect account unlinked.' });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }

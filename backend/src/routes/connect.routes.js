@@ -67,6 +67,7 @@ import {
   addMyPoster,
   replaceMyPoster,
   deleteMyPoster,
+  toggleConnectThreadAiState,
 } from '../controllers/connect.controller.js';
 
 const router = Router();
@@ -143,6 +144,7 @@ router.patch('/bookings/:id', connectAuthRequired, updateBooking);
 // Direct Messages
 router.get('/messages/threads', connectAuthRequired, listMessageThreads);
 router.get('/messages/:userId', connectAuthRequired, getMessagesWithUser);
+router.put('/messages/:studentId/ai-state', connectAuthRequired, toggleConnectThreadAiState);
 router.post('/messages', connectAuthRequired, sendConnectMessage);
 
 // Teacher Featured Boost Requests (Bank Transfer Slip Flow)

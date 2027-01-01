@@ -10,6 +10,7 @@ const SIZE_MAP = {
   sm: 'w-8 h-8',
   md: 'w-11 h-11',
   lg: 'w-20 h-20',
+  hero: 'w-32 h-32 sm:w-36 sm:h-36',
 };
 
 export default function AgentBhaiMascot({ state = 'idle', size = 'md', className = '' }) {
