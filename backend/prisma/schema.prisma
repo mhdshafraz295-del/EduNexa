@@ -2932,6 +2932,33 @@ model SmsTemplate {
   @@map("sms_template")
 }
 
+model AiUsageLog {
+  id          Int      @id @default(autoincrement())
+  instituteId Int
+  date        String   @db.VarChar(10) // YYYY-MM-DD
+  count       Int      @default(0)
+  updatedAt   DateTime @updatedAt
+
+  @@unique([instituteId, date])
+  @@index([instituteId, date])
+  @@map("ai_usage_log")
+}
+
+model PushSubscription {
+  id          Int      @id @default(autoincrement())
+  instituteId Int?
+  userId      Int
+  role        String   @db.VarChar(20) // ADMIN | STUDENT | TEACHER | PARENT
+  endpoint    String   @unique @db.VarChar(512)
+  p256dh      String   @db.VarChar(255)
+  auth        String   @db.VarChar(255)
+  createdAt   DateTime @default(now())
+
+  @@index([instituteId, role])
+  @@index([userId])
+  @@map("push_subscription")
+}
+
 // =========================================================================
 // EDUNEXA CONNECT — 100% ISOLATED PUBLIC MARKETPLACE MODELS (ZERO SAAS FKs)
 // =========================================================================

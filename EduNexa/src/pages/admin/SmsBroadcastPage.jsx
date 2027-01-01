@@ -280,6 +280,15 @@ export default function SmsBroadcastPage() {
 
   useEffect(() => {
     loadMetaAndTemplates();
+    try {
+      const prefill = sessionStorage.getItem('edunexa_sms_prefill');
+      if (prefill && prefill.trim()) {
+        setMessageBody(prefill.trim());
+        sessionStorage.removeItem('edunexa_sms_prefill');
+      }
+    } catch {
+      // ignore storage errors
+    }
   }, [loadMetaAndTemplates]);
 
   useEffect(() => {

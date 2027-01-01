@@ -24,6 +24,7 @@ import StudentStudyMaterialsTab from '../../components/student/StudentStudyMater
 import RecipientPollsTab from '../../components/common/RecipientPollsTab';
 import PortalFeeSlipsTab from '../../components/fees/PortalFeeSlipsTab';
 import MobileBottomNav from '../../components/common/MobileBottomNav';
+import NotificationToggleButton from '../../components/common/NotificationToggleButton';
 import {
  GraduationCap,
  Users,
@@ -388,7 +389,8 @@ export default function StudentPortal() {
  />
  </div>
 
- <div className="flex items-center gap-2.5 shrink-0">
+ <div className="flex items-center gap-2 shrink-0">
+ <NotificationToggleButton compact />
  <div className="text-right hidden sm:block">
  <p className="text-xs font-semibold text-slate-900">{student?.name || user?.name || user?.email}</p>
  <p className="text-[11px] text-slate-500 font-medium">

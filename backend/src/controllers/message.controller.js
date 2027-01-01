@@ -2,6 +2,7 @@ import path from 'path';
 import * as messageService from '../services/message.service.js';
 import * as relationshipService from '../services/messageRelationship.service.js';
 import { getStorageResource } from '../services/storage/storageResolver.js';
+import { sendPushToUsersAsync } from '../services/push.service.js';
 
 export const getRecipients = async (req, res, next) => {
   try {
@@ -30,6 +31,18 @@ export const createConversation = async (req, res, next) => {
       file,
       replyToMessageId,
     });
+
+    if (req.user?.role === 'STUDENT' && req.instituteId) {
+      const senderLabel = req.user.name || req.user.username || 'a Student';
+      sendPushToUsersAsync({
+        instituteId: req.instituteId,
+        role: 'ADMIN',
+        title: `New message from ${senderLabel}`,
+        body: String(body || subject || 'Sent a new message in Portal').slice(0, 120),
+        url: '/admin/messages',
+        tag: `portal-msg-${req.user.id}`,
+      });
+    }
 
     res.status(201).json({ success: true, ...result });
   } catch (error) {
@@ -77,6 +90,18 @@ export const sendReply = async (req, res, next) => {
       file,
       replyToMessageId,
     });
+
+    if (req.user?.role === 'STUDENT' && req.instituteId) {
+      const senderLabel = req.user.name || req.user.username || 'a Student';
+      sendPushToUsersAsync({
+        instituteId: req.instituteId,
+        role: 'ADMIN',
+        title: `New message from ${senderLabel}`,
+        body: String(body || 'Sent a new reply in Portal').slice(0, 120),
+        url: '/admin/messages',
+        tag: `portal-reply-${id}`,
+      });
+    }
 
     res.status(201).json({ success: true, ...result });
   } catch (error) {

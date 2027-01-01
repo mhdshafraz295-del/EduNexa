@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import prisma from '../config/prisma.js';
 import { signConnectToken } from '../middleware/connectAuth.middleware.js';
 import { sendSms, formatInstituteSms } from '../services/notify.service.js';
+import { sendPushToUsersAsync } from '../services/push.service.js';
 
 const sanitizeSafeHttpUrl = (raw) => {
   if (raw === undefined) return undefined;
@@ -2055,7 +2056,7 @@ export const sendConnectMessage = async (req, res) => {
 
     const receiver = await prisma.connectUser.findUnique({
       where: { id: receiverId },
-      select: { id: true },
+      select: { id: true, email: true, role: true },
     });
     if (!receiver) {
       return res.status(404).json({ success: false, message: 'Recipient not found.' });
@@ -2073,6 +2074,28 @@ export const sendConnectMessage = async (req, res) => {
         imageExpiresAt,
       },
     });
+
+    // Non-blocking push notification if a student messages a Connect teacher linked to an Admin account
+    if (req.connectUser?.role === 'STUDENT' && receiver?.email) {
+      Promise.resolve()
+        .then(async () => {
+          const matchedUsers = await prisma.user.findMany({
+            where: { email: receiver.email, isActive: true },
+            select: { id: true, instituteId: true },
+          });
+          const userIds = matchedUsers.map((u) => u.id);
+          if (userIds.length > 0) {
+            sendPushToUsersAsync({
+              userIds,
+              title: `New message from ${req.connectUser.name || 'a Student'}`,
+              body: (body || 'Sent an attachment in EduNexa Connect').slice(0, 120),
+              url: '/connect',
+              tag: `connect-msg-${senderId}`,
+            });
+          }
+        })
+        .catch(() => {});
+    }
 
     return res.status(201).json({
       success: true,

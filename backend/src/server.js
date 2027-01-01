@@ -5,6 +5,7 @@ import app from './app.js';
 import prisma from './config/prisma.js';
 import { startTempReceiptCleanupJob } from './services/tempReceiptCleanup.service.js';
 import { startCommunityMediaCleanupJob } from './services/communityMediaCleanup.service.js';
+import { startClassReminderCronJob } from './services/push.service.js';
 
 const PORT = process.env.PORT || 5000;
 
@@ -16,6 +17,7 @@ async function startServer() {
 
     const stopTempReceiptCleanup = startTempReceiptCleanupJob();
     const stopCommunityMediaCleanup = startCommunityMediaCleanupJob();
+    const stopClassReminderCron = startClassReminderCronJob();
 
     const server = app.listen(PORT, () => {
       console.log(`🚀 EduNexa Multi-Institute SaaS API running on http://localhost:${PORT}`);
@@ -39,6 +41,7 @@ async function startServer() {
       console.log(`\n🛑 Received ${signal}. Gracefully shutting down EduNexa API...`);
       stopTempReceiptCleanup();
       stopCommunityMediaCleanup();
+      stopClassReminderCron();
 
       server.close(async () => {
         try {

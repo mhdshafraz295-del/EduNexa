@@ -6,6 +6,8 @@ import { apiRequest } from '../../services/api';
 import { updateAppBadge } from '../../utils/appBadge';
 import EduNexaLogo from '../common/EduNexaLogo';
 import InstituteBrandingHeader from '../common/InstituteBrandingHeader';
+import AdminAiWidget from '../admin/AdminAiWidget';
+import NotificationToggleButton from '../common/NotificationToggleButton';
 import {
   LayoutDashboard,
   GraduationCap,
@@ -162,6 +164,7 @@ export default function InstituteLayout() {
       <div className="md:hidden shrink-0 flex items-center justify-between px-4 py-3 bg-white border-b border-slate-200 z-40">
         <EduNexaLogo size="sm" />
         <div className="flex items-center gap-2">
+          <NotificationToggleButton compact />
           <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-700">
             {institute?.code || 'EDU'}
           </span>
@@ -307,6 +310,7 @@ export default function InstituteLayout() {
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
+            <NotificationToggleButton />
             <div className="flex items-center gap-2 px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200 text-xs font-medium text-slate-700">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
               <span>Active Workspace</span>
@@ -325,6 +329,9 @@ export default function InstituteLayout() {
           <Outlet />
         </div>
       </main>
+
+      {/* Admin-Only Floating AI Operations Agent */}
+      <AdminAiWidget />
     </div>
   );
 }
