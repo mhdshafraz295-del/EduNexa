@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { apiRequest } from '../../services/api';
 import AgentBhaiMascot from './AgentBhaiMascot';
@@ -21,6 +22,8 @@ import {
   Flame,
   Maximize2,
   Minimize2,
+  Link2,
+  Sparkles,
 } from 'lucide-react';
 
 const QUICK_PROMPTS = [
@@ -80,6 +83,7 @@ function renderCleanMarkdown(text) {
 
 export default function AdminAiWidget() {
   const { user, institute } = useAuth();
+  const navigate = useNavigate();
 
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -91,6 +95,16 @@ export default function AdminAiWidget() {
   const [usage, setUsage] = useState({ used: 0, limit: 20, remaining: 20 });
   const [limitReached, setLimitReached] = useState(false);
   const [actionStates, setActionStates] = useState({});
+
+  // Proactive Connect Auto-Pilot link state (strictly read from MySQL via /ai/admin/connect-link)
+  const [connectLinkChecked, setConnectLinkChecked] = useState(false);
+  const [isConnectLinked, setIsConnectLinked] = useState(false);
+  const [linkPromptDismissed, setLinkPromptDismissed] = useState(false);
+  const [showInlineLinkForm, setShowInlineLinkForm] = useState(false);
+  const [linkIdentifier, setLinkIdentifier] = useState('');
+  const [linkPassword, setLinkPassword] = useState('');
+  const [linkSubmitting, setLinkSubmitting] = useState(false);
+  const [linkError, setLinkError] = useState('');
 
   const [messages, setMessages] = useState([
     {
@@ -115,7 +129,35 @@ export default function AdminAiWidget() {
         }
       })
       .catch(() => {});
+
+    apiRequest('/ai/admin/connect-link')
+      .then((res) => {
+        if (res?.success && res.data) {
+          const linked = Boolean(res.data.linked);
+          setIsConnectLinked(linked);
+          setConnectLinkChecked(true);
+          if (!linked && res.data.suggestedMatch?.email) {
+            setLinkIdentifier((prev) => prev || res.data.suggestedMatch.email);
+          }
+        }
+      })
+      .catch(() => {});
   }, [isAdmin, open]);
+
+  useEffect(() => {
+    const onLinkChanged = (e) => {
+      if (typeof e?.detail?.linked === 'boolean') {
+        setIsConnectLinked(e.detail.linked);
+        setConnectLinkChecked(true);
+        if (e.detail.linked) {
+          setShowInlineLinkForm(false);
+          setLinkPromptDismissed(true);
+        }
+      }
+    };
+    window.addEventListener('edunexa:connect-link-changed', onLinkChanged);
+    return () => window.removeEventListener('edunexa:connect-link-changed', onLinkChanged);
+  }, []);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -155,10 +197,54 @@ export default function AdminAiWidget() {
     setTimeout(() => setCopiedIdx(null), 1500);
   };
 
+  const handleInlineConnectLink = async (e) => {
+    e.preventDefault();
+    setLinkError('');
+    if (!linkIdentifier.trim() || !linkPassword) {
+      setLinkError('Enter your EduNexa Connect email/phone and password.');
+      return;
+    }
+    setLinkSubmitting(true);
+    try {
+      const res = await apiRequest('/ai/admin/connect-link', {
+        method: 'POST',
+        body: JSON.stringify({
+          identifier: linkIdentifier.trim(),
+          password: linkPassword,
+        }),
+      });
+      if (res?.success) {
+        setIsConnectLinked(true);
+        setConnectLinkChecked(true);
+        setShowInlineLinkForm(false);
+        setLinkPromptDismissed(true);
+        setLinkPassword('');
+        window.dispatchEvent(
+          new CustomEvent('edunexa:connect-link-changed', { detail: { linked: true } })
+        );
+        setMessages((prev) => [
+          ...prev,
+          {
+            role: 'assistant',
+            text: `EduNexa Connect account **${res.data?.name || linkIdentifier.trim()}** is now linked! You can toggle AI Auto-Reply anytime from **Connect Auto-Pilot** in the sidebar.`,
+            timestamp: Date.now(),
+          },
+        ]);
+        triggerCelebrate();
+      }
+    } catch (err) {
+      setLinkError(err?.message || 'Could not verify Connect credentials.');
+    } finally {
+      setLinkSubmitting(false);
+    }
+  };
+
   const sendMessage = async (promptText) => {
     const text = String(promptText ?? input).trim();
     if (!text || sending) return;
 
+    setLinkPromptDismissed(true);
+    setShowInlineLinkForm(false);
     setInput('');
     triggerSendSwoosh();
     setMascotState('sending');
@@ -1084,6 +1170,100 @@ export default function AdminAiWidget() {
                 </div>
               );
             })}
+
+            {/* Proactive Connect Auto-Pilot Link Suggestion (NEVER rendered when linked === true) */}
+            {connectLinkChecked && !isConnectLinked && (
+              <div
+                className={`transition-all duration-300 ease-out overflow-hidden ${
+                  showWelcomeHero && !linkPromptDismissed && !limitReached
+                    ? 'max-h-[340px] opacity-100'
+                    : 'max-h-0 opacity-0 pointer-events-none'
+                }`}
+              >
+                <div className="rounded-2xl bg-white border border-amber-200/90 shadow-2xs p-3 space-y-2.5">
+                  <div className="flex items-start gap-2">
+                    <div className="w-7 h-7 rounded-lg bg-[#0B132B] text-[#F59E0B] flex items-center justify-center shrink-0 mt-0.5">
+                      <Sparkles className="w-3.5 h-3.5" />
+                    </div>
+                    <p className="text-[11px] text-slate-700 leading-relaxed flex-1">
+                      Want me to auto-reply to student inquiries and send booking confirmations on{' '}
+                      <strong className="text-slate-900">EduNexa Connect</strong>? Link your Connect
+                      account to turn on Auto-Pilot.
+                    </p>
+                  </div>
+
+                  {!showInlineLinkForm ? (
+                    <div className="flex items-center gap-2 pl-9">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLinkError('');
+                          setShowInlineLinkForm(true);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0B132B] hover:bg-[#142042] text-white text-[11px] font-bold cursor-pointer"
+                      >
+                        <Link2 className="w-3 h-3 text-[#F59E0B]" />
+                        Link &amp; Confirm
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpen(false);
+                          navigate('/admin/connect-autopilot');
+                        }}
+                        className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold cursor-pointer"
+                      >
+                        Open Settings
+                      </button>
+                    </div>
+                  ) : (
+                    <form onSubmit={handleInlineConnectLink} className="space-y-2 pl-9">
+                      <input
+                        type="text"
+                        value={linkIdentifier}
+                        onChange={(e) => setLinkIdentifier(e.target.value)}
+                        placeholder="Connect teacher email or phone"
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-900 focus:outline-none focus:bg-white focus:border-[#0B132B]"
+                      />
+                      <input
+                        type="password"
+                        value={linkPassword}
+                        onChange={(e) => setLinkPassword(e.target.value)}
+                        placeholder="Connect account password"
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-900 focus:outline-none focus:bg-white focus:border-[#0B132B]"
+                      />
+                      {linkError && (
+                        <p className="text-[10px] font-semibold text-rose-600">{linkError}</p>
+                      )}
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="submit"
+                          disabled={linkSubmitting}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F59E0B] hover:bg-amber-500 text-[#0B132B] text-[11px] font-bold disabled:opacity-50 cursor-pointer"
+                        >
+                          {linkSubmitting ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : (
+                            <Check className="w-3 h-3" />
+                          )}
+                          Confirm Link
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowInlineLinkForm(false);
+                            setLinkError('');
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-semibold cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* State 1 Quick-Prompts Grid on Welcome Screen */}
             {showWelcomeHero && !limitReached && (

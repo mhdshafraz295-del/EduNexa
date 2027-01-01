@@ -50,6 +50,7 @@ export default function ConnectAutopilotSettingsCard() {
       if (res?.success) {
         setPassword('');
         setSuccessMsg('EduNexa Connect account linked securely!');
+        window.dispatchEvent(new CustomEvent('edunexa:connect-link-changed', { detail: { linked: true } }));
         loadStatus();
       }
     } catch (err) {
@@ -93,6 +94,7 @@ export default function ConnectAutopilotSettingsCard() {
     try {
       await apiRequest('/ai/admin/connect-link', { method: 'DELETE' });
       setSuccessMsg('EduNexa Connect account unlinked.');
+      window.dispatchEvent(new CustomEvent('edunexa:connect-link-changed', { detail: { linked: false } }));
       loadStatus();
     } catch (err) {
       setError(err?.message || 'Could not unlink Connect account.');
