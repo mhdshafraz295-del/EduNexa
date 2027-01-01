@@ -39,3 +39,5 @@ backend/scripts/cleanup-smoke-test-350.js
 backend/scripts/run-production-smoke-test.js
 
 backend/.env
+
+backend/.env
