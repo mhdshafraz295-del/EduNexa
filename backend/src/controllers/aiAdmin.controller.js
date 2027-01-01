@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import prisma from '../config/prisma.js';
 import { formatInstituteSms, sendAndLogInstituteSms } from '../services/notify.service.js';
-import { sendPushToUsersAsync } from '../services/push.service.js';
+import { sendPushToUsersAsync, sendPushToConnectUserAsync } from '../services/push.service.js';
 import { getPendingConnectLeadsForInstitute } from '../services/connectAutopilot.service.js';
 import { getGlobalDailyAiLimit } from './aiCredits.controller.js';
 
@@ -1003,7 +1003,7 @@ export const aiActionInviteConnectStudent = async (req, res) => {
       sentChatMessage = true;
     }
 
-    // 2) Record in-app Connect Notification
+    // 2) Record in-app Connect Notification + Web Push heads-up with sound
     await prisma.connectNotification.create({
       data: {
         userId: connectStudent.id,
@@ -1012,6 +1012,13 @@ export const aiActionInviteConnectStudent = async (req, res) => {
         body: bodyText.slice(0, 260),
         linkTab: sentChatMessage ? 'chat' : 'search',
       },
+    });
+    sendPushToConnectUserAsync({
+      userId: connectStudent.id,
+      title: inviteTitle,
+      body: bodyText.slice(0, 160),
+      url: `/connect?tab=${sentChatMessage ? 'chat' : 'search'}`,
+      tag: `connect-invite-${instituteId}`,
     });
 
     // 3) Optional SMS via backend (only if admin opted in & phone exists — never exposing phone to AI/client)

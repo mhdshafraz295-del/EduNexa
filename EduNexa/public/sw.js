@@ -1,4 +1,4 @@
-/* EduNexa Web Push Service Worker */
+/* EduNexa & EduNexa Connect Web Push Service Worker (Heads-Up + Sound) */
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -37,12 +37,25 @@ self.addEventListener('push', (event) => {
     renotify: true,
     silent: false,
     vibrate: [200, 100, 200],
+    timestamp: Date.now(),
     data: {
       url: payload.url || '/',
     },
   };
 
-  event.waitUntil(self.registration.showNotification(payload.title || 'EduNexa', options));
+  event.waitUntil(
+    Promise.all([
+      self.registration.showNotification(payload.title || 'EduNexa', options),
+      self.clients
+        .matchAll({ type: 'window', includeUncontrolled: true })
+        .then((clients) => {
+          for (const client of clients) {
+            client.postMessage({ type: 'EDUNEXA_PUSH_RECEIVED', payload });
+          }
+        })
+        .catch(() => {}),
+    ])
+  );
 });
 
 self.addEventListener('notificationclick', (event) => {

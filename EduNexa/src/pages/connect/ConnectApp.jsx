@@ -17,7 +17,13 @@ import {
   getConnectToken,
   setConnectToken,
 } from '../../components/connect/connectApi';
-import { Download, Bell, X } from 'lucide-react';
+import {
+  isConnectPushSupported,
+  getConnectNotificationPermission,
+  subscribeConnectPush,
+  playNotificationChime,
+} from '../../components/connect/connectPush';
+import { Download, Bell, X, Volume2 } from 'lucide-react';
 
 // Code-split heavy modals so /connect initial bundle loads fast
 const ConnectAuthView = lazy(() => import('../../components/connect/ConnectAuthView'));
@@ -63,11 +69,15 @@ export default function ConnectApp() {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialDistrict = (searchParams.get('district') || '').trim();
   const initialTeacherId = (searchParams.get('teacher') || '').trim();
+  const initialTabParam = (searchParams.get('tab') || '').trim().toLowerCase();
+  const validInitialTab = ['home', 'search', 'chat', 'bookings', 'profile'].includes(initialTabParam)
+    ? initialTabParam
+    : '';
 
   const [selectedDistrict, setSelectedDistrict] = useState(initialDistrict);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedMedium, setSelectedMedium] = useState('All');
-  const [activeTab, setActiveTab] = useState(initialDistrict ? 'search' : 'home');
+  const [activeTab, setActiveTab] = useState(validInitialTab || (initialDistrict ? 'search' : 'home'));
 
   // Instant open on /connect (splash only shown when explicitly replayed from Profile)
   const [showSplash, setShowSplash] = useState(false);
@@ -92,10 +102,53 @@ export default function ConnectApp() {
   const [notesVaultOpen, setNotesVaultOpen] = useState(false);
   const [sidebarChatCircle, setSidebarChatCircle] = useState(null);
 
-  // Notifications state
+  // Notifications & Heads-Up Sound Banner state
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [pushPerm, setPushPerm] = useState(() => getConnectNotificationPermission());
+  const [pushBannerDismissed, setPushBannerDismissed] = useState(() => {
+    try {
+      return sessionStorage.getItem('connect_push_banner_dismissed') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [enablingPush, setEnablingPush] = useState(false);
+  const [headsUpToast, setHeadsUpToast] = useState(null); // { title, body, linkTab }
+  const headsUpTimerRef = useRef(null);
+  const prevLatestNotifIdRef = useRef(null);
+
+  const showHeadsUpBanner = useCallback((item) => {
+    if (!item?.title) return;
+    playNotificationChime();
+    if (headsUpTimerRef.current) clearTimeout(headsUpTimerRef.current);
+    setHeadsUpToast({
+      title: item.title,
+      body: item.body || '',
+      linkTab: item.linkTab || 'home',
+    });
+    headsUpTimerRef.current = setTimeout(() => {
+      setHeadsUpToast(null);
+      headsUpTimerRef.current = null;
+    }, 4500);
+  }, []);
+
+  const handleEnableSoundNotifications = async () => {
+    if (enablingPush) return;
+    setEnablingPush(true);
+    try {
+      await subscribeConnectPush();
+      setPushPerm(getConnectNotificationPermission());
+      playNotificationChime();
+      showToast('Sound notifications enabled');
+    } catch (err) {
+      setPushPerm(getConnectNotificationPermission());
+      showToast(err?.message || 'Could not enable notifications', 'error');
+    } finally {
+      setEnablingPush(false);
+    }
+  };
 
   // Live API Data (hydrated from session cache for instant tab rendering)
   const [feedFilter, setFeedFilter] = useState('all'); // 'all' | 'following'
@@ -154,15 +207,40 @@ export default function ConnectApp() {
   useEffect(() => {
     return () => {
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      if (headsUpTimerRef.current) clearTimeout(headsUpTimerRef.current);
     };
   }, []);
 
-  // Sync deep-link ?district= and ?teacher=
+  // Listen for foreground push messages from sw.js to play chime + show top heads-up toast
+  useEffect(() => {
+    if (!isConnectPushSupported()) return;
+    const onSwMessage = (event) => {
+      if (event?.data?.type === 'EDUNEXA_PUSH_RECEIVED' && event.data.payload) {
+        const p = event.data.payload;
+        let linkTab = 'home';
+        if (typeof p.url === 'string' && p.url.includes('tab=')) {
+          const m = p.url.match(/tab=([a-z]+)/i);
+          if (m?.[1]) linkTab = m[1].toLowerCase();
+        }
+        showHeadsUpBanner({ title: p.title, body: p.body, linkTab });
+        fetchNotifications();
+      }
+    };
+    navigator.serviceWorker?.addEventListener?.('message', onSwMessage);
+    return () => navigator.serviceWorker?.removeEventListener?.('message', onSwMessage);
+  }, [showHeadsUpBanner]);
+
+  // Sync deep-link ?district=, ?tab=, and ?teacher=
   useEffect(() => {
     const paramDistrict = (searchParams.get('district') || '').trim();
+    const paramTab = (searchParams.get('tab') || '').trim().toLowerCase();
+    if (['home', 'search', 'chat', 'bookings', 'profile'].includes(paramTab)) {
+      setActiveTab(paramTab);
+      setShowOnboarding(false);
+    }
     if (paramDistrict) {
       setSelectedDistrict(paramDistrict);
-      setActiveTab('search');
+      if (!paramTab) setActiveTab('search');
       setShowOnboarding(false);
     }
   }, [searchParams]);
@@ -196,7 +274,21 @@ export default function ConnectApp() {
     try {
       const res = await connectRequest('/notifications');
       if (res.success && res.data) {
-        setNotifications(res.data.notifications || []);
+        const list = res.data.notifications || [];
+        const newestUnread = list.find((n) => !n.isRead);
+        if (
+          prevLatestNotifIdRef.current !== null &&
+          newestUnread &&
+          newestUnread.id !== prevLatestNotifIdRef.current
+        ) {
+          showHeadsUpBanner({
+            title: newestUnread.title,
+            body: newestUnread.body,
+            linkTab: newestUnread.linkTab || 'home',
+          });
+        }
+        prevLatestNotifIdRef.current = newestUnread?.id || (list[0]?.id ?? 0);
+        setNotifications(list);
         setUnreadCount(res.data.unreadCount || 0);
       }
     } catch {
@@ -1170,6 +1262,82 @@ export default function ConnectApp() {
               </div>
             </div>
           </>
+        )}
+
+        {/* Sleek Top Foreground Heads-Up Notification Toast (with Chime) */}
+        {headsUpToast && (
+          <div className="fixed top-3 left-1/2 -translate-x-1/2 z-50 w-[calc(100vw-1.5rem)] max-w-md px-1 pointer-events-auto">
+            <div
+              onClick={() => {
+                if (headsUpToast.linkTab) setActiveTab(headsUpToast.linkTab);
+                setHeadsUpToast(null);
+              }}
+              role="status"
+              className="rounded-2xl bg-[#0B1221] text-white border border-slate-700/80 shadow-2xl px-3.5 py-3 flex items-start gap-2.5 cursor-pointer"
+            >
+              <img
+                src="/icons/connect-icon-192.png"
+                alt="EduNexa Connect"
+                className="w-8 h-8 rounded-lg shrink-0 border border-white/15"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-bold text-white leading-snug truncate">
+                  {headsUpToast.title}
+                </p>
+                {headsUpToast.body && (
+                  <p className="text-[11px] text-slate-300 line-clamp-2 mt-0.5 leading-snug">
+                    {headsUpToast.body}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setHeadsUpToast(null);
+                }}
+                className="p-1 rounded-lg text-slate-400 hover:text-white shrink-0"
+                aria-label="Dismiss notification"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* One-Tap Enable Sound Notifications Bar (only when logged in & permission === 'default') */}
+        {currentUser && pushPerm === 'default' && !pushBannerDismissed && (
+          <div className="shrink-0 bg-[#0F172A] text-white px-3.5 py-2 flex items-center justify-between gap-2 border-b border-slate-800">
+            <div className="flex items-center gap-2 min-w-0">
+              <Volume2 className="w-3.5 h-3.5 text-[#F5B700] shrink-0" />
+              <span className="text-[11px] font-medium text-slate-200 truncate">
+                Get instant phone alerts with sound for messages &amp; bookings
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                disabled={enablingPush}
+                onClick={handleEnableSoundNotifications}
+                className="px-2.5 py-1 rounded-lg bg-[#F5B700] hover:bg-amber-400 text-[#0F172A] text-[10px] font-extrabold whitespace-nowrap cursor-pointer disabled:opacity-50"
+              >
+                {enablingPush ? 'Enabling...' : 'Enable Sound Notifications'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPushBannerDismissed(true);
+                  try {
+                    sessionStorage.setItem('connect_push_banner_dismissed', '1');
+                  } catch {}
+                }}
+                className="p-1 rounded text-slate-400 hover:text-white cursor-pointer"
+                aria-label="Dismiss"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
         )}
 
         {/* Only Middle Content Scrolls (Full-Viewport when Active Chat is open) */}

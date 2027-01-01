@@ -83,6 +83,7 @@ export default function ConnectProfileTab({
   showToast,
 }) {
   const fileInputRef = useRef(null);
+  const coverBannerInputRef = useRef(null);
   const posterInputRef = useRef(null);
   const slipInputRef = useRef(null);
 
@@ -93,6 +94,8 @@ export default function ConnectProfileTab({
 
   const [name, setName] = useState(currentUser?.name || '');
   const [avatarUrl, setAvatarUrl] = useState(currentUser?.avatarUrl || '');
+  const [coverBannerUrl, setCoverBannerUrl] = useState(currentUser?.coverBannerUrl || '');
+  const [coverBannerDirty, setCoverBannerDirty] = useState(false);
   const [district, setDistrict] = useState(currentUser?.district || 'Colombo');
   const [medium, setMedium] = useState(currentUser?.medium || 'English');
   const [phone, setPhone] = useState(currentUser?.phone || '');
@@ -417,6 +420,20 @@ export default function ConnectProfileTab({
     }
   };
 
+  const handleCoverBannerChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !file.type.startsWith('image/')) return;
+    try {
+      const compressed = await compressImageFile(file, 1400, 0.82);
+      setCoverBannerUrl(compressed);
+      setCoverBannerDirty(true);
+    } catch (err) {
+      showToast?.(err?.message || 'Invalid cover banner image', 'error');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!name.trim() || saving) return;
@@ -449,6 +466,9 @@ export default function ConnectProfileTab({
               hourlyRate: hourlyRate === '' ? '' : Number(hourlyRate),
               whatsappGroupUrl: whatsappGroupUrl.trim(),
               studentAppUrl: studentAppUrl.trim(),
+              ...(coverBannerDirty
+                ? { coverBannerUrl: coverBannerUrl ? coverBannerUrl : null }
+                : {}),
               isOnline,
               isPhysical,
               availabilityStatus,
@@ -983,6 +1003,67 @@ export default function ConnectProfileTab({
                   Cancel
                 </button>
               </div>
+
+              {/* Teacher Profile Cover Banner Upload & Dark Gradient Live Preview */}
+              {isTeacher && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="block text-xs font-semibold text-[#0F172A]">
+                      Profile Cover Banner
+                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => coverBannerInputRef.current?.click()}
+                        className="px-2.5 py-1 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white text-[11px] font-semibold cursor-pointer"
+                      >
+                        {coverBannerUrl ? 'Change Cover' : 'Upload Cover'}
+                      </button>
+                      {coverBannerUrl && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCoverBannerUrl('');
+                            setCoverBannerDirty(true);
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-[11px] font-semibold cursor-pointer"
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <input
+                    ref={coverBannerInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleCoverBannerChange}
+                    className="hidden"
+                  />
+                  <div className="relative h-28 rounded-xl overflow-hidden bg-[#0F172A] border border-slate-200 flex items-end p-3">
+                    {coverBannerUrl && (
+                      <>
+                        <img
+                          src={coverBannerUrl}
+                          alt="Cover preview"
+                          className="absolute inset-0 w-full h-full object-cover"
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-b from-[#0B1221]/60 via-[#0B1221]/75 to-[#0B1221]/95" />
+                      </>
+                    )}
+                    <div className="relative z-10 text-white">
+                      <p className="text-xs font-bold leading-tight">
+                        {name || currentUser.name}
+                      </p>
+                      <p className="text-[10px] text-slate-300 mt-0.5">
+                        {coverBannerUrl
+                          ? 'Live header preview with dark contrast overlay'
+                          : 'No cover set — using default dark header'}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               <div className="space-y-1.5">
                 <label className="block text-xs font-semibold text-[#0F172A]">Full Name</label>

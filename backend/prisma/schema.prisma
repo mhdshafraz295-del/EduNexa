@@ -3000,6 +3000,7 @@ model ConnectUser {
   role               ConnectRole   @default(STUDENT)
   status             ConnectStatus @default(APPROVED)
   avatarUrl          String?       @db.LongText
+  coverBannerUrl     String?       @db.LongText
   posterUrl          String?       @db.LongText
   district           String        @default("Colombo")
   medium             String        @default("English")
@@ -3046,6 +3047,7 @@ model ConnectUser {
   bookmarkedBy           ConnectBookmark[]           @relation("ConnectBookmarkedTeacher")
   resourcesUploaded      ConnectResource[]           @relation("ConnectResourceUploader")
   posters                ConnectTeacherPoster[]      @relation("ConnectTeacherPosters")
+  pushSubscriptions      ConnectPushSubscription[]   @relation("ConnectUserPushSubscriptions")
 
   @@index([role, status])
   @@index([role, status, isFeatured])
@@ -3460,4 +3462,17 @@ model ConnectBanner {
 
   @@index([isActive, target, sortOrder])
   @@map("connect_banner")
+}
+
+model ConnectPushSubscription {
+  id        Int         @id @default(autoincrement())
+  userId    Int
+  user      ConnectUser @relation("ConnectUserPushSubscriptions", fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String      @unique @db.VarChar(500)
+  p256dh    String      @db.VarChar(255)
+  auth      String      @db.VarChar(255)
+  createdAt DateTime    @default(now())
+
+  @@index([userId])
+  @@map("connect_push_subscription")
 }

@@ -68,6 +68,9 @@ import {
   replaceMyPoster,
   deleteMyPoster,
   toggleConnectThreadAiState,
+  getConnectPushVapidKey,
+  subscribeConnectPush,
+  unsubscribeConnectPush,
 } from '../controllers/connect.controller.js';
 import {
   listPublicConnectBanners,
@@ -133,6 +136,9 @@ router.post('/circles/:id/polls', connectAuthRequired, createStudyCirclePoll);
 router.post('/circles/:id/polls/:pollId/vote', connectAuthRequired, voteStudyCirclePoll);
 
 // Notifications, Bookmarks & Free Past Papers / Notes Vault
+router.get('/push/vapid-public-key', getConnectPushVapidKey);
+router.post('/push/subscribe', connectAuthRequired, subscribeConnectPush);
+router.post('/push/unsubscribe', connectAuthRequired, unsubscribeConnectPush);
 router.get('/notifications', connectAuthRequired, listConnectNotifications);
 router.put('/notifications/read-all', connectAuthRequired, markAllConnectNotificationsRead);
 router.get('/bookmarks', connectAuthRequired, listConnectBookmarks);

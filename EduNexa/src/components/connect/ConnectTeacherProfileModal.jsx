@@ -165,8 +165,22 @@ export default function ConnectTeacherProfileModal({
         onClick={(e) => e.stopPropagation()}
         className="w-full h-[100dvh] md:h-auto md:max-h-[88vh] md:max-w-2xl md:rounded-2xl md:shadow-2xl md:border md:border-slate-200 bg-[#F8FAFC] flex flex-col overflow-hidden"
       >
-        {/* Monochrome Hero Header */}
-        <div className="shrink-0 bg-[#0F172A] text-white px-4 md:px-6 pt-[max(0.75rem,env(safe-area-inset-top))] md:pt-5 pb-4 space-y-4">
+        {/* Monochrome Hero Header (Optional Cover Banner + Dark Opacity Gradient Overlay) */}
+        <div className="shrink-0 relative overflow-hidden bg-[#0F172A] text-white px-4 md:px-6 pt-[max(0.75rem,env(safe-area-inset-top))] md:pt-5 pb-4">
+          {teacher.coverBannerUrl && (
+            <>
+              <img
+                src={teacher.coverBannerUrl}
+                alt={`${teacher.name} cover banner`}
+                className="absolute inset-0 w-full h-full object-cover"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-gradient-to-b from-[#0B1221]/60 via-[#0B1221]/75 to-[#0B1221]/95"
+              />
+            </>
+          )}
+          <div className="relative z-10 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
@@ -260,10 +274,11 @@ export default function ConnectTeacherProfileModal({
               <p className="text-sm font-bold text-white">{teacher.postsCount ?? 0}</p>
               <p className="text-[10px] text-slate-300">Posts</p>
             </div>
-            <div className="rounded-xl bg-white/10 py-2 px-2 text-center">
+            <div className="rounded-xl bg-white/10 backdrop-blur-xs py-2 px-2 text-center">
               <p className="text-sm font-bold text-white">{teacher.bookingsCount ?? 0}</p>
               <p className="text-[10px] text-slate-300">Bookings</p>
             </div>
+          </div>
           </div>
         </div>
 

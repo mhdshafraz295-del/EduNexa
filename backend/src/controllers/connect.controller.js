@@ -1,8 +1,15 @@
+import fs from 'fs/promises';
+import path from 'path';
 import bcrypt from 'bcryptjs';
 import prisma from '../config/prisma.js';
 import { signConnectToken } from '../middleware/connectAuth.middleware.js';
 import { sendSms, formatInstituteSms } from '../services/notify.service.js';
-import { sendPushToUsersAsync } from '../services/push.service.js';
+import {
+  sendPushToUsersAsync,
+  sendPushToConnectUserAsync,
+  getVapidPublicKey,
+  isPushConfigured,
+} from '../services/push.service.js';
 import {
   handleConnectAutoReplyAsync,
   handleConnectBookingNotificationsAsync,
@@ -112,6 +119,7 @@ const sendConnectSms = ({ phone, recipientUserId = null, triggerType, message })
 
 const createConnectNotification = ({ userId, type, title, body = null, linkTab = 'home' }) => {
   if (!userId || !type || !title) return;
+  const cleanTab = linkTab ? String(linkTab).slice(0, 40) : 'home';
   prisma.connectNotification
     .create({
       data: {
@@ -119,10 +127,21 @@ const createConnectNotification = ({ userId, type, title, body = null, linkTab =
         type: String(type).slice(0, 40),
         title: String(title).slice(0, 160),
         body: body ? String(body).slice(0, 280) : null,
-        linkTab: linkTab ? String(linkTab).slice(0, 40) : null,
+        linkTab: cleanTab,
       },
     })
-    .catch(() => {});
+    .catch((err) => {
+      console.error('[ConnectNotification] create failed:', err?.message || err);
+    });
+
+  // Also dispatch Web Push with sound to all subscribed devices for this Connect user
+  sendPushToConnectUserAsync({
+    userId,
+    title: String(title).slice(0, 120),
+    body: body ? String(body).slice(0, 180) : 'Open EduNexa Connect to view.',
+    url: `/connect?tab=${encodeURIComponent(cleanTab)}`,
+    tag: `connect-${String(type).toLowerCase()}-${userId}`,
+  });
 };
 
 const getConnectUserStats = async (userId) => {
@@ -186,6 +205,7 @@ const sanitizeConnectUser = (user, extras = {}) => {
     role: user.role,
     status: user.status,
     avatarUrl: user.avatarUrl || '',
+    coverBannerUrl: user.coverBannerUrl || '',
     posterUrl: user.posterUrl || '',
     district: user.district,
     medium: user.medium,
@@ -301,6 +321,7 @@ export const applyTeacher = async (req, res) => {
       isOnline,
       isPhysical,
       avatarUrl,
+      coverBannerUrl,
       posterUrl,
     } = req.body || {};
 
@@ -462,6 +483,7 @@ export const updateConnectProfile = async (req, res) => {
       isPhysical,
       availabilityStatus,
       avatarUrl,
+      coverBannerUrl,
       posterUrl,
       whatsappGroupUrl,
       studentAppUrl,
@@ -510,6 +532,16 @@ export const updateConnectProfile = async (req, res) => {
       } else if (typeof posterUrl === 'string' && posterUrl.trim().length > 0 && !posterUrl.startsWith('blob:')) {
         data.posterUrl = posterUrl.trim();
       }
+      if (coverBannerUrl === null) {
+        data.coverBannerUrl = null;
+      } else if (
+        typeof coverBannerUrl === 'string' &&
+        coverBannerUrl.trim().length > 0 &&
+        !coverBannerUrl.startsWith('blob:') &&
+        coverBannerUrl.length <= 6_000_000
+      ) {
+        data.coverBannerUrl = coverBannerUrl.trim();
+      }
       if (whatsappGroupUrl !== undefined) {
         data.whatsappGroupUrl = sanitizeSafeHttpUrl(whatsappGroupUrl);
       }
@@ -518,10 +550,25 @@ export const updateConnectProfile = async (req, res) => {
       }
     }
 
+    const previousCoverBanner = user.coverBannerUrl || null;
     const updated = await prisma.connectUser.update({
       where: { id: user.id },
       data,
     });
+
+    // Clean up previous local uploaded cover banner file if replaced or removed
+    if (
+      data.coverBannerUrl !== undefined &&
+      previousCoverBanner &&
+      previousCoverBanner !== data.coverBannerUrl &&
+      previousCoverBanner.startsWith('/uploads/')
+    ) {
+      const uploadsRoot = path.resolve(process.cwd(), 'uploads');
+      const fullPath = path.resolve(uploadsRoot, previousCoverBanner.replace(/^\/uploads\//, ''));
+      if (fullPath.startsWith(uploadsRoot)) {
+        fs.unlink(fullPath).catch(() => {});
+      }
+    }
 
     const stats = await getConnectUserStats(user.id);
 
@@ -2148,6 +2195,17 @@ export const sendConnectMessage = async (req, res) => {
         .catch(() => {});
     }
 
+    // Dispatch Connect Web Push heads-up notification with sound to receiver
+    if (receiverId !== senderId) {
+      sendPushToConnectUserAsync({
+        userId: receiverId,
+        title: `New message from ${req.connectUser?.name || 'EduNexa Connect'}`,
+        body: (body || 'Sent an attachment in EduNexa Connect').slice(0, 140),
+        url: '/connect?tab=chat',
+        tag: `connect-dm-${senderId}`,
+      });
+    }
+
     // Trigger EduNexa Connect AI Auto-Pilot if student messaged a linked teacher
     if (req.connectUser?.role === 'STUDENT' && receiver?.role === 'TEACHER' && body) {
       handleConnectAutoReplyAsync({
@@ -3535,6 +3593,62 @@ export const toggleConnectThreadAiState = async (req, res) => {
         aiAutoReplyEnabled: Boolean(user.aiAutoReplyEnabled && user.linkedInstituteId),
       },
     });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// =========================================================================
+// CONNECT WEB PUSH SUBSCRIPTION ENDPOINTS (Heads-Up Notifications + Sound)
+// =========================================================================
+
+// GET /api/connect/push/vapid-public-key
+export const getConnectPushVapidKey = async (req, res) => {
+  return res.json({
+    success: true,
+    data: {
+      configured: isPushConfigured(),
+      publicKey: getVapidPublicKey(),
+    },
+  });
+};
+
+// POST /api/connect/push/subscribe
+export const subscribeConnectPush = async (req, res) => {
+  try {
+    const userId = req.connectUser?.id;
+    const subscription = req.body?.subscription || req.body;
+    const endpoint = String(subscription?.endpoint || '').trim();
+    const p256dh = String(subscription?.keys?.p256dh || '').trim();
+    const auth = String(subscription?.keys?.auth || '').trim();
+
+    if (!userId) {
+      return res.status(401).json({ success: false, message: 'Sign in required.' });
+    }
+    if (!endpoint || !p256dh || !auth) {
+      return res.status(400).json({ success: false, message: 'Invalid push subscription payload.' });
+    }
+
+    await prisma.connectPushSubscription.upsert({
+      where: { endpoint },
+      create: { userId, endpoint, p256dh, auth },
+      update: { userId, p256dh, auth },
+    });
+
+    return res.json({ success: true, message: 'Connect sound notifications enabled.' });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// POST /api/connect/push/unsubscribe
+export const unsubscribeConnectPush = async (req, res) => {
+  try {
+    const endpoint = String(req.body?.endpoint || '').trim();
+    if (endpoint) {
+      await prisma.connectPushSubscription.deleteMany({ where: { endpoint } });
+    }
+    return res.json({ success: true });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }

@@ -1,6 +1,6 @@
 import prisma from '../config/prisma.js';
 import { formatInstituteSms, sendAndLogInstituteSms, sendSms } from './notify.service.js';
-import { sendPushToUsersAsync } from './push.service.js';
+import { sendPushToUsersAsync, sendPushToConnectUserAsync } from './push.service.js';
 
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
@@ -218,6 +218,15 @@ export function handleConnectAutoReplyAsync({ teacherId, studentId, studentName,
           receiverId: studentId,
           body: cleanReply,
         },
+      });
+
+      // Notify student with a Connect Web Push heads-up notification + sound
+      sendPushToConnectUserAsync({
+        userId: studentId,
+        title: realFacts.instituteName || teacher.name || 'EduNexa Connect',
+        body: cleanReply.slice(0, 140),
+        url: '/connect?tab=chat',
+        tag: `connect-autopilot-${teacherId}`,
       });
 
       if (needsAdmin) {

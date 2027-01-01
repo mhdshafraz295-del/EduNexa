@@ -33,7 +33,7 @@ function ensureVapidConfigured() {
   }
 }
 
-export async function sendPushToSubscription(sub, payload) {
+export async function sendPushToSubscription(sub, payload, { isConnect = false } = {}) {
   if (!ensureVapidConfigured()) return { ok: false, skipped: true };
   try {
     await webpush.sendNotification(
@@ -42,22 +42,67 @@ export async function sendPushToSubscription(sub, payload) {
         keys: { p256dh: sub.p256dh, auth: sub.auth },
       },
       JSON.stringify({
-        title: payload.title || 'EduNexa',
+        title: payload.title || (isConnect ? 'EduNexa Connect' : 'EduNexa'),
         body: payload.body || '',
-        url: payload.url || '/',
-        tag: payload.tag || 'edunexa-notification',
-        icon: '/logo.png',
-        badge: '/logo.png',
+        url: payload.url || (isConnect ? '/connect' : '/'),
+        tag: payload.tag || (isConnect ? 'connect-notification' : 'edunexa-notification'),
+        icon: payload.icon || (isConnect ? '/icons/connect-icon-192.png' : '/logo.png'),
+        badge: payload.badge || (isConnect ? '/icons/connect-icon-192.png' : '/logo.png'),
       })
     );
     return { ok: true };
   } catch (err) {
     // Clean up expired / unsubscribed endpoints automatically
     if (err?.statusCode === 404 || err?.statusCode === 410) {
-      prisma.pushSubscription.delete({ where: { id: sub.id } }).catch(() => {});
+      if (isConnect) {
+        prisma.connectPushSubscription.delete({ where: { id: sub.id } }).catch(() => {});
+      } else {
+        prisma.pushSubscription.delete({ where: { id: sub.id } }).catch(() => {});
+      }
+    } else {
+      console.error(`[WebPush${isConnect ? ':Connect' : ''}] delivery error:`, err?.statusCode || '', err?.message || err);
     }
     return { ok: false, error: err?.message };
   }
+}
+
+export function sendPushToConnectUserAsync({
+  userId,
+  title,
+  body,
+  url = '/connect',
+  tag = 'connect-alert',
+}) {
+  if (!userId || !title) return;
+  if (!isPushConfigured()) return;
+
+  Promise.resolve()
+    .then(async () => {
+      const subs = await prisma.connectPushSubscription.findMany({
+        where: { userId },
+        take: 25,
+      });
+      if (subs.length === 0) return;
+      await Promise.all(
+        subs.map((sub) =>
+          sendPushToSubscription(
+            sub,
+            {
+              title,
+              body,
+              url,
+              tag,
+              icon: '/icons/connect-icon-192.png',
+              badge: '/icons/connect-icon-192.png',
+            },
+            { isConnect: true }
+          )
+        )
+      );
+    })
+    .catch((err) => {
+      console.error('[WebPush:Connect] dispatch failed:', err?.message || err);
+    });
 }
 
 export function sendPushToUsersAsync({
