@@ -5,6 +5,7 @@ import { apiRequest, resolveMediaUrl } from '../../services/api';
 import EduNexaLogo from '../../components/common/EduNexaLogo';
 import ConnectAppShowcase from '../../components/landing/ConnectAppShowcase';
 import WhatsNewShowcase from '../../components/landing/WhatsNewShowcase';
+import AgentBhaiMascot from '../../components/admin/AgentBhaiMascot';
 import { prefetchConnectApp } from '../../utils/prefetchConnect';
 import {
   Sparkles,
@@ -785,70 +786,191 @@ export default function LandingPage({ previewData = null }) {
                             </div>
                           </div>
 
-                          {/* Slide Media Display / Clean Frame */}
+                          {/* Slide Media Display / Peeking Agent Bhai + Electric SVG Lines + Floating Feature Badges */}
                           <div className="lg:col-span-5 min-w-0">
-                            <div className="relative mx-auto max-w-md lg:max-w-none">
-                              <div className="p-2 sm:p-3 rounded-xl bg-slate-50 border border-slate-200 shadow-sm">
-                                <div className="rounded-lg overflow-hidden bg-slate-900 aspect-4/3 flex items-center justify-center relative">
-                                  {activeHeroSlide.mediaUrl && !failedHeroMedia[activeHeroSlide.mediaUrl] ? (
-                                    activeHeroSlide.mediaType === 'video' ? (
-                                      <video
-                                        src={resolveMediaUrl(activeHeroSlide.mediaUrl)}
-                                        poster={resolveMediaUrl(activeHeroSlide.posterUrl) || undefined}
-                                        autoPlay
-                                        muted
-                                        loop
-                                        playsInline
-                                        className="w-full h-full object-cover"
-                                      />
-                                    ) : (
-                                      <img
-                                        src={resolveMediaUrl(activeHeroSlide.mediaUrl)}
-                                        alt={activeHeroSlide.mediaAlt || activeHeroSlide.headline}
-                                        className="w-full h-full object-cover"
-                                        loading="eager"
-                                        onError={() =>
-                                          setFailedHeroMedia((prev) => ({
-                                            ...prev,
-                                            [activeHeroSlide.mediaUrl]: true,
-                                          }))
-                                        }
-                                      />
-                                    )
-                                  ) : (
-                                    <div className="w-full h-full p-7 flex flex-col justify-between bg-slate-900 text-white">
-                                      <div className="flex items-center justify-between">
-                                        <EduNexaLogo size="sm" />
-                                        <span className="text-[10px] font-semibold uppercase tracking-wider text-[#FFD978] bg-slate-800 px-2.5 py-1 rounded-md border border-slate-700">
-                                          Multi-Institute SaaS
-                                        </span>
-                                      </div>
-                                      <div className="space-y-2">
-                                        <p className="text-xs font-semibold text-amber-300 uppercase tracking-wider">
-                                          Cloud Platform Active
-                                        </p>
-                                        <h3 className="text-xl font-semibold text-white leading-snug tracking-tight">
-                                          {activeHeroSlide.headline}
-                                        </h3>
-                                      </div>
-                                      <div className="grid grid-cols-3 gap-2 text-center pt-4 border-t border-slate-800 text-xs">
-                                        <div className="p-2 rounded-lg bg-slate-800/80 border border-slate-700/60">
-                                          <p className="font-semibold text-white">Live Exams</p>
-                                          <p className="text-[10px] text-slate-400">MCQ & Written</p>
-                                        </div>
-                                        <div className="p-2 rounded-lg bg-slate-800/80 border border-slate-700/60">
-                                          <p className="font-semibold text-white">Portals</p>
-                                          <p className="text-[10px] text-slate-400">4 Roles</p>
-                                        </div>
-                                        <div className="p-2 rounded-lg bg-slate-800/80 border border-slate-700/60">
-                                          <p className="font-semibold text-white">Finance</p>
-                                          <p className="text-[10px] text-slate-400">Invoices & Fees</p>
-                                        </div>
-                                      </div>
-                                    </div>
-                                  )}
+                            <div className="relative mx-auto max-w-md lg:max-w-none pt-20 sm:pt-24 md:pb-11 overflow-visible">
+                              {/* Animated Electric SVG Connector Lines (Desktop/Tablet) */}
+                              <svg
+                                viewBox="0 0 560 430"
+                                fill="none"
+                                aria-hidden="true"
+                                className="hidden md:block pointer-events-none absolute -inset-x-10 -top-2 bottom-0 w-[calc(100%+5rem)] h-[calc(100%+0.5rem)] z-0 overflow-visible"
+                              >
+                                <defs>
+                                  <linearGradient id="bhaiElectricAmber" x1="0%" y1="0%" x2="100%" y2="100%">
+                                    <stop offset="0%" stopColor="#F59E0B" />
+                                    <stop offset="55%" stopColor="#A78BFA" />
+                                    <stop offset="100%" stopColor="#8B5CF6" />
+                                  </linearGradient>
+                                  <linearGradient id="bhaiElectricPurple" x1="100%" y1="0%" x2="0%" y2="100%">
+                                    <stop offset="0%" stopColor="#8B5CF6" />
+                                    <stop offset="55%" stopColor="#F59E0B" />
+                                    <stop offset="100%" stopColor="#FBBF24" />
+                                  </linearGradient>
+                                </defs>
+
+                                {/* Soft Base Tracks */}
+                                <path d="M 255 68 C 195 30, 120 26, 48 42" stroke="url(#bhaiElectricAmber)" strokeWidth="2" strokeOpacity="0.22" strokeLinecap="round" />
+                                <path d="M 305 68 C 365 30, 440 26, 512 42" stroke="url(#bhaiElectricPurple)" strokeWidth="2" strokeOpacity="0.22" strokeLinecap="round" />
+                                <path d="M 240 105 C 80 130, 20 260, 56 392" stroke="url(#bhaiElectricPurple)" strokeWidth="2" strokeOpacity="0.2" strokeLinecap="round" />
+                                <path d="M 320 105 C 480 130, 540 260, 504 392" stroke="url(#bhaiElectricAmber)" strokeWidth="2" strokeOpacity="0.2" strokeLinecap="round" />
+
+                                {/* Animated Electric Pulses Flowing Outward */}
+                                <path d="M 255 68 C 195 30, 120 26, 48 42" stroke="url(#bhaiElectricAmber)" strokeWidth="2.5" strokeLinecap="round" className="hero-electric-pulse" />
+                                <path d="M 305 68 C 365 30, 440 26, 512 42" stroke="url(#bhaiElectricPurple)" strokeWidth="2.5" strokeLinecap="round" className="hero-electric-pulse hero-electric-delay-1" />
+                                <path d="M 240 105 C 80 130, 20 260, 56 392" stroke="url(#bhaiElectricPurple)" strokeWidth="2.5" strokeLinecap="round" className="hero-electric-pulse hero-electric-delay-2" />
+                                <path d="M 320 105 C 480 130, 540 260, 504 392" stroke="url(#bhaiElectricAmber)" strokeWidth="2.5" strokeLinecap="round" className="hero-electric-pulse hero-electric-delay-3" />
+                              </svg>
+
+                              {/* Peeking Agent Bhai Mascot (Behind the Card) */}
+                              <div className="pointer-events-none select-none absolute top-1 sm:top-2 left-1/2 -translate-x-1/2 z-0">
+                                <div className="relative flex items-center justify-center">
+                                  <span className="absolute w-28 h-28 rounded-full bg-gradient-to-tr from-[#8B5CF6]/25 via-[#A78BFA]/20 to-[#F59E0B]/25 blur-xl" />
+                                  <AgentBhaiMascot state="idle" size="hero" />
                                 </div>
                               </div>
+
+                              {/* Floating Feature Badges at SVG Endpoints (Desktop / Tablet) */}
+                              <div className="hidden md:flex items-center gap-1.5 absolute -left-5 top-4 z-20 px-3 py-1.5 rounded-full bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-[0_8px_22px_rgba(15,23,42,0.12)] text-[11px] font-bold text-[#0F172A] whitespace-nowrap hero-float-1">
+                                <span className="w-2 h-2 rounded-full bg-[#8B5CF6] shadow-[0_0_8px_#8B5CF6]" />
+                                <span>24/7 AI Auto-Pilot</span>
+                              </div>
+
+                              <div className="hidden md:flex items-center gap-1.5 absolute -right-5 top-4 z-20 px-3 py-1.5 rounded-full bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-[0_8px_22px_rgba(15,23,42,0.12)] text-[11px] font-bold text-[#0F172A] whitespace-nowrap hero-float-2">
+                                <span className="w-2 h-2 rounded-full bg-[#F59E0B] shadow-[0_0_8px_#F59E0B]" />
+                                <span>Pending Fees AI</span>
+                              </div>
+
+                              <div className="hidden md:flex items-center gap-1.5 absolute -left-5 bottom-0 z-20 px-3 py-1.5 rounded-full bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-[0_8px_22px_rgba(15,23,42,0.12)] text-[11px] font-bold text-[#0F172A] whitespace-nowrap hero-float-3">
+                                <span className="w-2 h-2 rounded-full bg-[#F59E0B] shadow-[0_0_8px_#F59E0B]" />
+                                <span>Free Marketing (Connect)</span>
+                              </div>
+
+                              <div className="hidden md:flex items-center gap-1.5 absolute -right-5 bottom-0 z-20 px-3 py-1.5 rounded-full bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-[0_8px_22px_rgba(15,23,42,0.12)] text-[11px] font-bold text-[#0F172A] whitespace-nowrap hero-float-4">
+                                <span className="w-2 h-2 rounded-full bg-[#8B5CF6] shadow-[0_0_8px_#8B5CF6]" />
+                                <span>Instant SMS &amp; Alerts</span>
+                              </div>
+
+                              {/* Hero Dark Navy Card + 3D Resting Paws on Top Edge */}
+                              <div className="relative z-10">
+                                {/* Two Stylized Mascot Paws Resting on the Top Card Border Edge */}
+                                <span
+                                  aria-hidden="true"
+                                  className="pointer-events-none absolute -top-2 left-[calc(50%-42px)] z-20 w-7 h-4 rounded-full bg-gradient-to-b from-[#DDD6FE] via-[#A78BFA] to-[#7C3AED] border border-[#6D28D9]/40 shadow-md flex items-center justify-center"
+                                >
+                                  <span className="w-3 h-1 rounded-full bg-white/45 -mt-0.5" />
+                                </span>
+                                <span
+                                  aria-hidden="true"
+                                  className="pointer-events-none absolute -top-2 left-[calc(50%+14px)] z-20 w-7 h-4 rounded-full bg-gradient-to-b from-[#DDD6FE] via-[#A78BFA] to-[#7C3AED] border border-[#6D28D9]/40 shadow-md flex items-center justify-center"
+                                >
+                                  <span className="w-3 h-1 rounded-full bg-white/45 -mt-0.5" />
+                                </span>
+
+                                <div className="p-2 sm:p-3 rounded-xl bg-slate-50 border border-slate-200 shadow-lg">
+                                  <div className="rounded-lg overflow-hidden bg-slate-900 aspect-4/3 flex items-center justify-center relative">
+                                    {activeHeroSlide.mediaUrl && !failedHeroMedia[activeHeroSlide.mediaUrl] ? (
+                                      activeHeroSlide.mediaType === 'video' ? (
+                                        <video
+                                          src={resolveMediaUrl(activeHeroSlide.mediaUrl)}
+                                          poster={resolveMediaUrl(activeHeroSlide.posterUrl) || undefined}
+                                          autoPlay
+                                          muted
+                                          loop
+                                          playsInline
+                                          className="w-full h-full object-cover"
+                                        />
+                                      ) : (
+                                        <img
+                                          src={resolveMediaUrl(activeHeroSlide.mediaUrl)}
+                                          alt={activeHeroSlide.mediaAlt || activeHeroSlide.headline}
+                                          className="w-full h-full object-cover"
+                                          loading="eager"
+                                          onError={() =>
+                                            setFailedHeroMedia((prev) => ({
+                                              ...prev,
+                                              [activeHeroSlide.mediaUrl]: true,
+                                            }))
+                                          }
+                                        />
+                                      )
+                                    ) : (
+                                      <div className="w-full h-full p-7 flex flex-col justify-between bg-slate-900 text-white">
+                                        <div className="flex items-center justify-between">
+                                          <EduNexaLogo size="sm" />
+                                          <span className="text-[10px] font-semibold uppercase tracking-wider text-[#FFD978] bg-slate-800 px-2.5 py-1 rounded-md border border-slate-700">
+                                            Multi-Institute SaaS
+                                          </span>
+                                        </div>
+                                        <div className="space-y-2">
+                                          <p className="text-xs font-semibold text-amber-300 uppercase tracking-wider">
+                                            Cloud Platform Active
+                                          </p>
+                                          <h3 className="text-xl font-semibold text-white leading-snug tracking-tight">
+                                            {activeHeroSlide.headline}
+                                          </h3>
+                                        </div>
+                                        <div className="grid grid-cols-3 gap-2 text-center pt-4 border-t border-slate-800 text-xs">
+                                          <div className="p-2 rounded-lg bg-slate-800/80 border border-slate-700/60">
+                                            <p className="font-semibold text-white">Live Exams</p>
+                                            <p className="text-[10px] text-slate-400">MCQ &amp; Written</p>
+                                          </div>
+                                          <div className="p-2 rounded-lg bg-slate-800/80 border border-slate-700/60">
+                                            <p className="font-semibold text-white">Portals</p>
+                                            <p className="text-[10px] text-slate-400">4 Roles</p>
+                                          </div>
+                                          <div className="p-2 rounded-lg bg-slate-800/80 border border-slate-700/60">
+                                            <p className="font-semibold text-white">Finance</p>
+                                            <p className="text-[10px] text-slate-400">Invoices &amp; Fees</p>
+                                          </div>
+                                        </div>
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+
+                              {/* Compact 2x2 Feature Badges Grid on Mobile (< md) */}
+                              <div className="grid grid-cols-2 gap-2 mt-3 md:hidden">
+                                <div className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white border border-slate-200 shadow-2xs text-[11px] font-bold text-[#0F172A]">
+                                  <span className="w-2 h-2 rounded-full bg-[#8B5CF6] shrink-0" />
+                                  <span className="truncate">24/7 AI Auto-Pilot</span>
+                                </div>
+                                <div className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white border border-slate-200 shadow-2xs text-[11px] font-bold text-[#0F172A]">
+                                  <span className="w-2 h-2 rounded-full bg-[#F59E0B] shrink-0" />
+                                  <span className="truncate">Pending Fees AI</span>
+                                </div>
+                                <div className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white border border-slate-200 shadow-2xs text-[11px] font-bold text-[#0F172A]">
+                                  <span className="w-2 h-2 rounded-full bg-[#F59E0B] shrink-0" />
+                                  <span className="truncate">Free Marketing (Connect)</span>
+                                </div>
+                                <div className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white border border-slate-200 shadow-2xs text-[11px] font-bold text-[#0F172A]">
+                                  <span className="w-2 h-2 rounded-full bg-[#8B5CF6] shrink-0" />
+                                  <span className="truncate">Instant SMS &amp; Alerts</span>
+                                </div>
+                              </div>
+
+                              <style>{`
+                                @keyframes heroElectricFlow {
+                                  from { stroke-dashoffset: 44; }
+                                  to { stroke-dashoffset: 0; }
+                                }
+                                @keyframes heroBadgeFloat {
+                                  0%, 100% { transform: translateY(0px); }
+                                  50% { transform: translateY(-5px); }
+                                }
+                                .hero-electric-pulse {
+                                  stroke-dasharray: 12 32;
+                                  animation: heroElectricFlow 1.8s linear infinite;
+                                }
+                                .hero-electric-delay-1 { animation-delay: -0.45s; }
+                                .hero-electric-delay-2 { animation-delay: -0.9s; }
+                                .hero-electric-delay-3 { animation-delay: -1.35s; }
+                                .hero-float-1 { animation: heroBadgeFloat 3.6s ease-in-out infinite; }
+                                .hero-float-2 { animation: heroBadgeFloat 3.6s ease-in-out 0.7s infinite; }
+                                .hero-float-3 { animation: heroBadgeFloat 3.6s ease-in-out 1.4s infinite; }
+                                .hero-float-4 { animation: heroBadgeFloat 3.6s ease-in-out 2.1s infinite; }
+                              `}</style>
                             </div>
                           </div>
                         </div>
