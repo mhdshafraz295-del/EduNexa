@@ -86,11 +86,13 @@ export default function ConnectChatTab({
     }
   };
 
+  const lastMessageId = messages.length > 0 ? messages[messages.length - 1]?.id : null;
+
   useEffect(() => {
     if (activePeer) {
       endRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
-  }, [activePeer?.id, messages.length]);
+  }, [activePeer?.id, messages.length, lastMessageId]);
 
   if (!currentUser) {
     return (

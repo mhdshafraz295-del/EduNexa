@@ -121,6 +121,10 @@ export default function ConnectApp() {
   // In-flight guards to prevent overlapping background polls
   const threadsInFlightRef = useRef(false);
   const notifsInFlightRef = useRef(false);
+  const activeMsgInFlightRef = useRef(false);
+  const activePeerIdRef = useRef(null);
+  const postSendTimersRef = useRef([]);
+  activePeerIdRef.current = activeTab === 'chat' ? activePeer?.id || null : null;
   const postsLenRef = useRef(posts.length);
   const circlesLenRef = useRef(circles.length);
   const teachersLenRef = useRef(teachers.length);
@@ -400,6 +404,67 @@ export default function ConnectApp() {
     }
   }, [currentUser]);
 
+  // Silent, non-overlapping sync for the currently open chat thread (marks read on backend + clears unread badge)
+  const syncActiveThreadMessages = useCallback(async (peerId) => {
+    if (!peerId || !getConnectToken()) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    if (activeMsgInFlightRef.current) return;
+    activeMsgInFlightRef.current = true;
+    try {
+      const res = await connectRequest(`/messages/${peerId}`);
+      if (!res?.success || activePeerIdRef.current !== peerId) return;
+      const incoming = Array.isArray(res.data?.messages) ? res.data.messages : [];
+      setMessages((prev) => {
+        const pending = prev.filter((m) => m?.isPending);
+        const serverIds = new Set(incoming.map((m) => m.id));
+        const prevReal = prev.filter((m) => !m?.isPending);
+        const sameLength = prevReal.length === incoming.length;
+        const sameLast =
+          sameLength &&
+          (prevReal.length === 0 ||
+            prevReal[prevReal.length - 1]?.id === incoming[incoming.length - 1]?.id);
+        if (sameLast && pending.length === 0) return prev;
+        const merged = [...incoming, ...pending.filter((p) => !serverIds.has(p.id))];
+        return merged;
+      });
+      // Immediately clear unread badge for the open conversation
+      setThreads((prev) =>
+        prev.map((t) =>
+          t.peer?.id === peerId
+            ? {
+                ...t,
+                unreadCount: 0,
+                lastMessage: incoming.length ? incoming[incoming.length - 1] : t.lastMessage,
+              }
+            : t
+        )
+      );
+    } catch {
+      // non-blocking silent poll
+    } finally {
+      activeMsgInFlightRef.current = false;
+    }
+  }, []);
+
+  // Poll the currently open chat thread every 2.5s while visible so incoming & Auto-Pilot replies appear instantly
+  useEffect(() => {
+    if (!currentUser || activeTab !== 'chat' || !activePeer?.id) return;
+    const peerId = activePeer.id;
+    const timer = setInterval(() => {
+      if (!document.hidden) syncActiveThreadMessages(peerId);
+    }, 2500);
+    const onVisible = () => {
+      if (!document.hidden) syncActiveThreadMessages(peerId);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      postSendTimersRef.current.forEach((id) => clearTimeout(id));
+      postSendTimersRef.current = [];
+    };
+  }, [currentUser?.id, activeTab, activePeer?.id, syncActiveThreadMessages]);
+
   // Fetch Message Threads (non-overlapping, silent refresh if cache populated)
   const fetchThreads = useCallback(
     async (silent = false) => {
@@ -415,9 +480,21 @@ export default function ConnectApp() {
         if (showSpinner) setLoadingThreads(true);
         const res = await connectRequest('/messages/threads');
         if (res.success) {
-          const list = res.data || [];
+          const openPeerId = activePeerIdRef.current;
+          const rawList = res.data || [];
+          let openPeerHadUnread = false;
+          const list = rawList.map((t) => {
+            if (openPeerId && t.peer?.id === openPeerId) {
+              if (t.unreadCount > 0) openPeerHadUnread = true;
+              return { ...t, unreadCount: 0 };
+            }
+            return t;
+          });
           setThreads(list);
           writeConnectCache('connect_cache_threads', list.slice(0, 20));
+          if (openPeerHadUnread && openPeerId) {
+            syncActiveThreadMessages(openPeerId);
+          }
         }
       } catch {
         if (showSpinner) setThreads([]);
@@ -426,7 +503,7 @@ export default function ConnectApp() {
         if (showSpinner) setLoadingThreads(false);
       }
     },
-    [currentUser]
+    [currentUser, syncActiveThreadMessages]
   );
 
   // Smart DM polling: 12s on Chat tab, 20s on other tabs; pauses when tab hidden
@@ -845,7 +922,16 @@ export default function ConnectApp() {
       });
       if (res.success && res.data) {
         setMessages((prev) => prev.map((m) => (m.id === tempId ? res.data : m)));
-        fetchThreads();
+        fetchThreads(true);
+        // Fast burst syncs at 1.5s, 3s, and 5s so Agent Bhai Auto-Pilot replies appear immediately
+        postSendTimersRef.current.forEach((id) => clearTimeout(id));
+        postSendTimersRef.current = [1500, 3000, 5000].map((delay) =>
+          setTimeout(() => {
+            if (activePeerIdRef.current === receiverId) {
+              syncActiveThreadMessages(receiverId);
+            }
+          }, delay)
+        );
       } else {
         throw new Error('Failed to send message');
       }

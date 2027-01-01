@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { apiRequest } from '../../services/api';
-import { Link2, Unlink, Sparkles, CheckCircle2, Loader2, AlertCircle } from 'lucide-react';
+import { Link2, Unlink, CheckCircle2, Loader2, AlertCircle } from 'lucide-react';
+import AgentBhaiMascot from './AgentBhaiMascot';
 
 export default function ConnectAutopilotSettingsCard() {
   const [loading, setLoading] = useState(true);
@@ -107,8 +108,8 @@ export default function ConnectAutopilotSettingsCard() {
     <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-[#0B132B] text-white flex items-center justify-center shrink-0">
-            <Sparkles className="w-4.5 h-4.5 text-[#F59E0B]" />
+          <div className="w-10 h-10 rounded-xl bg-[#0B132B] border border-[#A78BFA]/40 flex items-center justify-center shrink-0 overflow-hidden">
+            <AgentBhaiMascot state="idle" size="sm" />
           </div>
           <div>
             <h2 className="text-sm font-bold text-slate-900">

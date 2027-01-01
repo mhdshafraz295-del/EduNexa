@@ -1,6 +1,7 @@
 import React from 'react';
-import { Sparkles, MessageSquare, Bell, ShieldCheck } from 'lucide-react';
+import { MessageSquare, Bell, ShieldCheck } from 'lucide-react';
 import ConnectAutopilotSettingsCard from '../../components/admin/ConnectAutopilotSettingsCard';
+import AgentBhaiMascot from '../../components/admin/AgentBhaiMascot';
 
 export default function ConnectAutopilotPage() {
   return (
@@ -8,8 +9,8 @@ export default function ConnectAutopilotPage() {
       {/* Page Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#0B132B] text-white flex items-center justify-center shadow-xs shrink-0">
-            <Sparkles className="w-5 h-5 text-[#F59E0B]" />
+          <div className="w-11 h-11 rounded-xl bg-[#0B132B] border border-[#A78BFA]/40 flex items-center justify-center shadow-xs shrink-0 overflow-hidden">
+            <AgentBhaiMascot state="idle" size="sm" />
           </div>
           <div>
             <h1 className="text-xl font-bold text-slate-900 leading-tight">Connect Auto-Pilot</h1>
