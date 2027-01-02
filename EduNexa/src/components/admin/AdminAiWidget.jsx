@@ -38,7 +38,8 @@ const VOICE_LANG_STORAGE_KEY = 'edunexa_agent_bhai_voice_lang';
 function readSavedVoiceLang() {
   try {
     const saved = localStorage.getItem(VOICE_LANG_STORAGE_KEY);
-    return saved === 'ta-LK' || saved === 'en-IN' ? saved : 'en-IN';
+    if (saved === 'ta-IN' || saved === 'ta-LK') return 'ta-IN';
+    return 'en-IN';
   } catch {
     return 'en-IN';
   }
@@ -57,7 +58,7 @@ function detectLanguageSwitchCommand(rawText) {
   if (tamilSwitchRegex.test(lower) || tamilSwitchRegex.test(text)) {
     const stripped = text.replace(tamilSwitchRegex, '').replace(/[,.\s!?-]+/g, '').trim();
     return {
-      lang: 'ta-LK',
+      lang: 'ta-IN',
       confirmText: 'Okay! Inime naan Tamil-la pesuren!',
       isPureCommand: stripped.length < 5,
     };
@@ -162,6 +163,7 @@ function VoiceEqualizerBars({ active = false }) {
 }
 
 function cleanTextForSpeech(raw) {
+  // Strictly preserves all Tamil Unicode (\u0B80-\u0BFF) and sentence punctuation
   return String(raw || '')
     .replace(/https?:\/\/\S+/gi, '')
     .replace(/\*\*([^*]+)\*\*/g, '$1')
@@ -170,8 +172,42 @@ function cleanTextForSpeech(raw) {
     .replace(/^\s*[-•]\s+/gm, '')
     .replace(/\bLKR\b/gi, 'rupees')
     .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
-    .replace(/\s+/g, ' ')
+    .replace(/[ \t]+/g, ' ')
     .trim();
+}
+
+function splitSpeechChunks(text, maxLen = 150) {
+  const sentences = String(text || '')
+    .split(/(?<=[.!?।])\s+|\n+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const chunks = [];
+  for (const sentence of sentences) {
+    if (sentence.length <= maxLen) {
+      chunks.push(sentence);
+    } else {
+      const subParts = sentence.split(/(?<=,|;)\s+/);
+      let buf = '';
+      for (const part of subParts) {
+        if ((buf ? `${buf} ${part}` : part).length <= maxLen) {
+          buf = buf ? `${buf} ${part}` : part;
+        } else {
+          if (buf) chunks.push(buf);
+          buf = part;
+        }
+      }
+      if (buf) chunks.push(buf);
+    }
+  }
+  return chunks.length > 0 ? chunks : [text];
+}
+
+function isTamilOrTanglishText(text, activeVoiceLang = 'en-IN') {
+  if (/[\u0B80-\u0BFF]/.test(text)) return true;
+  if (String(activeVoiceLang || '').toLowerCase().startsWith('ta')) return true;
+  return /\b(vanakkam|pesu|pesuren|anuppu|anuppitten|anuppattumaa|sollunga|inime|indha|enna|evvalo|pothum|pannu|pannunga|nalla|umma)\b/i.test(
+    text
+  );
 }
 
 function pickCuteVoice(text, voices) {
@@ -180,11 +216,10 @@ function pickCuteVoice(text, voices) {
 
   if (hasTamil) {
     return (
+      voices.find((v) => /google/i.test(v.name) && (/தமிழ்|tamil/i.test(v.name) || /^ta/i.test(v.lang))) ||
       voices.find((v) => /pallavi/i.test(v.name)) ||
-      voices.find((v) => /google/i.test(v.name) && /^ta/i.test(v.lang)) ||
-      voices.find((v) => /தமிழ்|tamil/i.test(v.name)) ||
-      voices.find((v) => /^ta[-_]?lk/i.test(v.lang)) ||
-      voices.find((v) => /^ta/i.test(v.lang)) ||
+      voices.find((v) => /valluvar/i.test(v.name)) ||
+      voices.find((v) => String(v.lang || '').toLowerCase().startsWith('ta')) ||
       null
     );
   }
@@ -327,7 +362,10 @@ export default function AdminAiWidget() {
   const utteranceRef = useRef(null);
   const voiceNoticeTimerRef = useRef(null);
   const voiceRestartTimerRef = useRef(null);
+  const voiceSubmitDebounceRef = useRef(null);
+  const speechQueueIdRef = useRef(0);
   const baseInputRef = useRef('');
+  const finalTranscriptRef = useRef('');
   const latestTranscriptRef = useRef('');
   const manualStopVoiceRef = useRef(false);
   const voiceSessionActiveRef = useRef(false);
@@ -422,6 +460,8 @@ export default function AdminAiWidget() {
       if (celebrateTimerRef.current) clearTimeout(celebrateTimerRef.current);
       if (voiceNoticeTimerRef.current) clearTimeout(voiceNoticeTimerRef.current);
       if (voiceRestartTimerRef.current) clearTimeout(voiceRestartTimerRef.current);
+      if (voiceSubmitDebounceRef.current) clearTimeout(voiceSubmitDebounceRef.current);
+      speechQueueIdRef.current += 1;
       voiceSessionActiveRef.current = false;
       try {
         recognitionRef.current?.abort?.();
@@ -448,6 +488,7 @@ export default function AdminAiWidget() {
   };
 
   const stopSpeaking = () => {
+    speechQueueIdRef.current += 1;
     try {
       window.speechSynthesis?.cancel?.();
     } catch {}
@@ -498,47 +539,71 @@ export default function AdminAiWidget() {
 
     try {
       if (voiceRestartTimerRef.current) clearTimeout(voiceRestartTimerRef.current);
+      const queueId = ++speechQueueIdRef.current;
       window.speechSynthesis.cancel();
       window.speechSynthesis.resume?.();
+
       const voices =
         availableVoices.length > 0
           ? availableVoices
           : window.speechSynthesis.getVoices() || [];
+      const hasTamilScript = /[\u0B80-\u0BFF]/.test(cleaned);
+      const isTamilTone = isTamilOrTanglishText(cleaned, voiceLang);
       const selectedVoice = pickCuteVoice(cleaned, voices);
-      const utterance = new SpeechSynthesisUtterance(cleaned);
-      if (selectedVoice) utterance.voice = selectedVoice;
-      utterance.lang = /[\u0B80-\u0BFF]/.test(cleaned)
+      const targetLang = hasTamilScript
         ? selectedVoice?.lang || 'ta-IN'
         : selectedVoice?.lang || 'en-IN';
-      utterance.pitch = 1.45;
-      utterance.rate = 1.06;
-      utterance.volume = 1;
+      const chunks = splitSpeechChunks(cleaned, 150);
 
-      utterance.onstart = () => {
-        setIsSpeaking(true);
-        setSpeakingMsgIdx(msgIdx);
-      };
-      utterance.onend = () => {
-        if (utteranceRef.current === utterance) {
+      const speakChunkAt = (chunkIdx) => {
+        if (speechQueueIdRef.current !== queueId) return;
+        const chunkText = chunks[chunkIdx];
+        if (!chunkText) {
           utteranceRef.current = null;
           setIsSpeaking(false);
           setSpeakingMsgIdx(null);
-          // Hands-free continuous loop: auto-restart listening after Agent Bhai finishes speaking
           scheduleVoiceRestart(360);
+          return;
         }
-      };
-      utterance.onerror = () => {
-        if (utteranceRef.current === utterance) {
+
+        const utterance = new SpeechSynthesisUtterance(chunkText);
+        if (selectedVoice) utterance.voice = selectedVoice;
+        utterance.lang = targetLang;
+        utterance.rate = isTamilTone ? 0.90 : 0.94;
+        utterance.pitch = isTamilTone ? 1.38 : 1.40;
+        utterance.volume = 1;
+
+        utterance.onstart = () => {
+          if (speechQueueIdRef.current !== queueId) return;
+          setIsSpeaking(true);
+          setSpeakingMsgIdx(msgIdx);
+        };
+        utterance.onend = () => {
+          if (speechQueueIdRef.current !== queueId) return;
+          if (chunkIdx + 1 < chunks.length) {
+            speakChunkAt(chunkIdx + 1);
+          } else {
+            utteranceRef.current = null;
+            setIsSpeaking(false);
+            setSpeakingMsgIdx(null);
+            // Hands-free continuous loop: auto-restart listening after Agent Bhai finishes speaking
+            scheduleVoiceRestart(360);
+          }
+        };
+        utterance.onerror = () => {
+          if (speechQueueIdRef.current !== queueId) return;
           utteranceRef.current = null;
           setIsSpeaking(false);
           setSpeakingMsgIdx(null);
           scheduleVoiceRestart(450);
-        }
+        };
+
+        utteranceRef.current = utterance;
+        window.speechSynthesis.resume?.();
+        window.speechSynthesis.speak(utterance);
       };
 
-      utteranceRef.current = utterance;
-      window.speechSynthesis.resume?.();
-      window.speechSynthesis.speak(utterance);
+      speakChunkAt(0);
     } catch {
       setIsSpeaking(false);
       setSpeakingMsgIdx(null);
@@ -548,6 +613,7 @@ export default function AdminAiWidget() {
 
   const stopListening = (manual = false) => {
     if (voiceRestartTimerRef.current) clearTimeout(voiceRestartTimerRef.current);
+    if (voiceSubmitDebounceRef.current) clearTimeout(voiceSubmitDebounceRef.current);
     manualStopVoiceRef.current = manual;
     try {
       recognitionRef.current?.stop?.();
@@ -567,7 +633,9 @@ export default function AdminAiWidget() {
     }
 
     stopSpeaking();
+    if (voiceSubmitDebounceRef.current) clearTimeout(voiceSubmitDebounceRef.current);
     manualStopVoiceRef.current = false;
+    finalTranscriptRef.current = '';
     latestTranscriptRef.current = '';
     setLiveTranscript('');
 
@@ -582,22 +650,31 @@ export default function AdminAiWidget() {
       setIsListening(true);
     };
     recognition.onresult = (event) => {
-      let transcript = '';
-      for (let i = 0; i < event.results.length; i++) {
-        transcript += event.results[i][0]?.transcript || '';
+      let interimTranscript = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const piece = event.results[i][0]?.transcript || '';
+        if (event.results[i].isFinal) {
+          finalTranscriptRef.current = `${finalTranscriptRef.current} ${piece}`
+            .replace(/\s+/g, ' ')
+            .trim();
+        } else {
+          interimTranscript += piece;
+        }
       }
-      const cleanTranscript = transcript.trim();
-      latestTranscriptRef.current = cleanTranscript;
-      setLiveTranscript(cleanTranscript);
+      const fullLive = `${finalTranscriptRef.current} ${interimTranscript}`
+        .replace(/\s+/g, ' ')
+        .trim();
+      latestTranscriptRef.current = fullLive;
+      setLiveTranscript(fullLive);
       if (!voiceSessionActiveRef.current) {
-        const combined = `${baseInputRef.current}${transcript}`.trimStart();
+        const combined = `${baseInputRef.current}${fullLive}`.trimStart();
         setInput(combined);
       }
     };
     recognition.onerror = (event) => {
       if (event?.error === 'language-not-supported' && !fallbackLang) {
         recognitionRef.current = null;
-        startVoiceInput(voiceLang === 'ta-LK' ? 'ta-IN' : 'en-US');
+        startVoiceInput(voiceLang === 'ta-IN' ? 'ta-LK' : 'en-US');
         return;
       }
       setIsListening(false);
@@ -615,21 +692,35 @@ export default function AdminAiWidget() {
     };
     recognition.onend = () => {
       setIsListening(false);
-      setLiveTranscript('');
       recognitionRef.current = null;
-      const captured = `${baseInputRef.current}${latestTranscriptRef.current}`.trim();
-      latestTranscriptRef.current = '';
-      if (!manualStopVoiceRef.current && captured) {
-        submitMessageRef.current?.(captured, { fromVoice: true });
-      } else if (
-        !manualStopVoiceRef.current &&
-        voiceSessionActiveRef.current &&
-        !voiceMutedRef.current &&
-        !sendingRef.current
-      ) {
-        // Silence timeout in continuous voice mode -> keep listening seamlessly
-        scheduleVoiceRestart(450);
+
+      if (manualStopVoiceRef.current) {
+        setLiveTranscript('');
+        finalTranscriptRef.current = '';
+        latestTranscriptRef.current = '';
+        return;
       }
+
+      // Brief 950ms debounce so trailing spoken words finish flushing into finalTranscript
+      if (voiceSubmitDebounceRef.current) clearTimeout(voiceSubmitDebounceRef.current);
+      voiceSubmitDebounceRef.current = setTimeout(() => {
+        voiceSubmitDebounceRef.current = null;
+        const bestTranscript = (finalTranscriptRef.current || latestTranscriptRef.current || '').trim();
+        const captured = `${baseInputRef.current}${bestTranscript}`.trim();
+        finalTranscriptRef.current = '';
+        latestTranscriptRef.current = '';
+        setLiveTranscript('');
+
+        if (captured) {
+          submitMessageRef.current?.(captured, { fromVoice: true });
+        } else if (
+          voiceSessionActiveRef.current &&
+          !voiceMutedRef.current &&
+          !sendingRef.current
+        ) {
+          scheduleVoiceRestart(450);
+        }
+      }, 950);
     };
 
     recognitionRef.current = recognition;
@@ -881,7 +972,7 @@ export default function AdminAiWidget() {
         recordVoiceTurn(
           text,
           langSwitch.confirmText,
-          langSwitch.lang === 'ta-LK' ? 'Switched language to Tamil' : 'Switched language to English'
+          langSwitch.lang === 'ta-IN' ? 'Switched language to Tamil' : 'Switched language to English'
         );
         triggerCelebrate();
         speakText(langSwitch.confirmText, nextIdx);
@@ -1498,51 +1589,10 @@ export default function AdminAiWidget() {
             </div>
           ) : (
             <>
-          {/* Sleek Unclipped Centered Agent Bhai Voice Stage (Zero Red/Pink Colors) */}
-          <div className="shrink-0 px-4 py-5 overflow-hidden bg-gradient-to-b from-[#7C3AED]/[0.06] via-[#F5F3FF]/60 to-white/90 border-b border-purple-100/80 flex flex-col items-center justify-center text-center">
-            <div className="relative py-1 px-4 flex items-center justify-center bhai-hero-levitate">
-              <span
-                aria-hidden="true"
-                className={`pointer-events-none absolute w-24 h-24 rounded-full blur-2xl transition-all duration-300 ${
-                  isSpeaking
-                    ? 'bg-gradient-to-tr from-[#7C3AED]/40 via-[#6366F1]/30 to-[#FFD978]/40 bhai-halo-breathe'
-                    : 'bg-gradient-to-tr from-[#7C3AED]/25 via-[#A855F7]/18 to-[#FFD978]/25 bhai-halo-breathe'
-                }`}
-              />
-              <div className="relative z-10">
-                <AgentBhaiMascot
-                  state={sending ? 'thinking' : mascotState}
-                  isSpeaking={isSpeaking}
-                  size={showWelcomeHero ? 'lg' : 'md'}
-                />
-              </div>
-            </div>
-            {(isListening || isSpeaking) && (
-              <div className="mt-1">
-                <VoiceEqualizerBars active={true} />
-              </div>
-            )}
-            <p className="mt-1.5 text-[11px] font-semibold text-slate-600 truncate max-w-full">
-              {isSpeaking ? (
-                <span className="text-[#6D28D9]">Agent Bhai is speaking...</span>
-              ) : sending ? (
-                <span className="text-[#6D28D9]">Thinking...</span>
-              ) : smsDraftFlow === 'awaiting_message' ? (
-                <span className="text-amber-700">Type or tap mic to speak the SMS message</span>
-              ) : smsDraftFlow === 'awaiting_confirm' ? (
-                <span className="text-emerald-700">
-                  Say &ldquo;Send&rdquo; / &ldquo;Yes&rdquo; or tap Send SMS to confirm
-                </span>
-              ) : (
-                'Tap mic for Live Voice or type below'
-              )}
-            </p>
-          </div>
-
-          {/* Chat Feed with Subtle Cosmic Aurora Mesh Gradient */}
+          {/* Chat Feed with Subtle Cosmic Aurora Mesh Gradient (Full Vertical Space in Normal Chat Mode) */}
           <div
             ref={scrollRef}
-            className="flex-1 min-h-[220px] overflow-y-auto overscroll-contain p-3.5 space-y-3 bhai-aurora-bg"
+            className="flex-1 min-h-[290px] overflow-y-auto overscroll-contain p-3.5 space-y-3 bhai-aurora-bg"
           >
 
             {messages.map((msg, idx) => {
