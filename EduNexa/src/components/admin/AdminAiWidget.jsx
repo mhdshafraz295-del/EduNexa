@@ -644,8 +644,8 @@ export default function AdminAiWidget() {
     }
   };
 
-  // Primary Neural TTS via POST /api/ai/speak (ta-LK-SaranyaNeural / en-IN-NeerjaNeural)
-  const speakText = async (rawText, msgIdx = null, langOverride = null) => {
+  // Primary: Gemini Live Fola voice via POST /api/ai/speak-fola (only falls back on real error + logs console.warn)
+  const speakWithFola = async (rawText, msgIdx = null, langOverride = null) => {
     const cleaned = cleanTextForSpeech(rawText);
     if (!cleaned) {
       scheduleVoiceRestart(400);
@@ -658,7 +658,7 @@ export default function AdminAiWidget() {
 
     const controller = new AbortController();
     ttsAbortRef.current = controller;
-    const timeoutId = setTimeout(() => controller.abort(), 12000);
+    const timeoutId = setTimeout(() => controller.abort(), 20000);
 
     try {
       const token = localStorage.getItem('edunexa_token');
@@ -671,7 +671,6 @@ export default function AdminAiWidget() {
         lang: langOverride || voiceLang,
       });
 
-      // Primary: Gemini Live Fola voice (/api/ai/speak-fola), graceful fallback to /api/ai/speak
       let res = await fetch(`${API_BASE}/ai/speak-fola`, {
         method: 'POST',
         headers,
@@ -680,6 +679,10 @@ export default function AdminAiWidget() {
       });
 
       if (!res.ok && speechQueueIdRef.current === queueId) {
+        const errBody = await res.text().catch(() => '');
+        console.warn(
+          `[Agent Bhai TTS] POST /api/ai/speak-fola returned HTTP ${res.status} (${errBody.slice(0, 160)}). Falling back to /api/ai/speak.`
+        );
         res = await fetch(`${API_BASE}/ai/speak`, {
           method: 'POST',
           headers,
@@ -692,7 +695,7 @@ export default function AdminAiWidget() {
       if (speechQueueIdRef.current !== queueId) return;
 
       if (!res.ok) {
-        throw new Error(`Neural TTS returned HTTP ${res.status}`);
+        throw new Error(`TTS endpoint returned HTTP ${res.status}`);
       }
 
       const blob = await res.blob();
@@ -725,11 +728,11 @@ export default function AdminAiWidget() {
         }
         setIsSpeaking(false);
         setSpeakingMsgIdx(null);
-        // Continuous hands-free loop: automatically restart listening
         scheduleVoiceRestart(360);
       };
-      audio.onerror = () => {
+      audio.onerror = (e) => {
         if (speechQueueIdRef.current !== queueId) return;
+        console.warn('[Agent Bhai TTS] Audio element playback failed, falling back to browser TTS:', e);
         if (audioBlobUrlRef.current === blobUrl) {
           URL.revokeObjectURL(blobUrl);
           audioBlobUrlRef.current = null;
@@ -741,10 +744,14 @@ export default function AdminAiWidget() {
     } catch (err) {
       clearTimeout(timeoutId);
       if (speechQueueIdRef.current !== queueId) return;
-      // Graceful fallback to browser speechSynthesis if /api/ai/speak fails or times out
+      console.warn(
+        '[Agent Bhai TTS] POST /api/ai/speak-fola failed, falling back to browser speechSynthesis:',
+        err?.message || err
+      );
       speakWithBrowserFallback(cleaned, msgIdx, queueId);
     }
   };
+  const speakText = speakWithFola;
 
   const stopListening = (manual = false) => {
     if (voiceRestartTimerRef.current) clearTimeout(voiceRestartTimerRef.current);
@@ -1943,7 +1950,26 @@ export default function AdminAiWidget() {
                                     if (isSpeaking && speakingMsgIdx === idx) {
                                       stopSpeaking();
                                     } else {
-                                      speakText(msg.text, idx);
+                                      const spokenContent =
+                                        msg.isWelcome &&
+                                        connectActivity.linked &&
+                                        (connectActivity.autoRepliedToday > 0 ||
+                                          connectActivity.needsAdminReply > 0)
+                                          ? `Welcome! Since you were away, I auto-replied to ${connectActivity.autoRepliedToday} student ${
+                                              connectActivity.autoRepliedToday === 1
+                                                ? 'inquiry'
+                                                : 'inquiries'
+                                            } on Connect.${
+                                              connectActivity.needsAdminReply > 0
+                                                ? ` ${connectActivity.needsAdminReply} ${
+                                                    connectActivity.needsAdminReply === 1
+                                                      ? 'needs'
+                                                      : 'need'
+                                                  } your reply.`
+                                                : ''
+                                            }`
+                                          : msg.text;
+                                      speakWithFola(spokenContent, idx);
                                     }
                                   }}
                                   className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md transition-colors cursor-pointer ${

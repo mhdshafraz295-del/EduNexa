@@ -38,6 +38,9 @@ async function synthesizeWithGeminiFola(cleanedText) {
   await new Promise((resolve, reject) => {
     let settled = false;
     let session = null;
+    let setupReady = false;
+    let promptSent = false;
+
     const finish = (err) => {
       if (settled) return;
       settled = true;
@@ -49,7 +52,20 @@ async function synthesizeWithGeminiFola(cleanedText) {
       else resolve();
     };
 
-    const timer = setTimeout(() => finish(new Error('Fola synthesis timeout')), 14000);
+    const sendPromptIfReady = () => {
+      if (promptSent || !session || !setupReady || settled) return;
+      promptSent = true;
+      try {
+        session.sendClientContent({
+          turns: [{ role: 'user', parts: [{ text: cleanedText }] }],
+          turnComplete: true,
+        });
+      } catch (e) {
+        finish(e);
+      }
+    };
+
+    const timer = setTimeout(() => finish(new Error('Fola synthesis timeout')), 18000);
 
     ai.live
       .connect({
@@ -74,15 +90,9 @@ async function synthesizeWithGeminiFola(cleanedText) {
         callbacks: {
           onopen: () => {},
           onmessage: (msg) => {
-            if (msg?.setupComplete && session) {
-              try {
-                session.sendClientContent({
-                  turns: [{ role: 'user', parts: [{ text: cleanedText }] }],
-                  turnComplete: true,
-                });
-              } catch (e) {
-                finish(e);
-              }
+            if (msg?.setupComplete) {
+              setupReady = true;
+              sendPromptIfReady();
               return;
             }
             const parts = msg?.serverContent?.modelTurn?.parts || [];
@@ -104,6 +114,7 @@ async function synthesizeWithGeminiFola(cleanedText) {
       })
       .then((s) => {
         session = s;
+        sendPromptIfReady();
       })
       .catch(finish);
   });
