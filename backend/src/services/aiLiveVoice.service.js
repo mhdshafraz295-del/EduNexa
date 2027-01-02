@@ -23,6 +23,12 @@ function sendJson(ws, payload) {
   }
 }
 
+function parseCookieToken(cookieHeader = '') {
+  if (!cookieHeader || typeof cookieHeader !== 'string') return '';
+  const match = cookieHeader.match(/(?:^|;\s*)token=([^;]+)/);
+  return match ? decodeURIComponent(match[1].trim()) : '';
+}
+
 /**
  * Authenticates a WebSocket upgrade request using the exact same JWT, user active,
  * role (ADMIN | SUPER_ADMIN), and institute active checks as REST /api/ai/admin/*.
@@ -41,9 +47,12 @@ async function authenticateLiveUpgrade(req) {
       token = '';
     }
   }
+  if (!token && req.headers?.cookie) {
+    token = parseCookieToken(req.headers.cookie);
+  }
 
   if (!token) {
-    return { ok: false, status: 401, message: 'Authentication required.' };
+    return { ok: false, status: 401, message: 'Authentication required (missing token).' };
   }
 
   let decoded;
@@ -122,13 +131,14 @@ export function attachAiLiveVoiceServer(httpServer, options = {}) {
     } catch {
       return;
     }
-    if (pathname !== path) return;
+    if (pathname !== path && pathname !== `/api${path}`) return;
 
     try {
       const auth = await authVerifier(req);
       if (!auth?.ok) {
         const status = auth?.status || 401;
         const msg = auth?.message || 'Unauthorized';
+        console.warn(`[AI Live WS] Upgrade rejected (${status}) on ${pathname}: ${msg}`);
         socket.write(`HTTP/1.1 ${status} ${status === 403 ? 'Forbidden' : 'Unauthorized'}\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\n${msg}`);
         socket.destroy();
         return;
@@ -205,10 +215,16 @@ export function attachAiLiveVoiceServer(httpServer, options = {}) {
 
     let geminiSession = null;
     let isClosed = false;
+    let setupCompleted = false;
+    let setupTimer = null;
 
     const cleanup = () => {
       if (isClosed) return;
       isClosed = true;
+      if (setupTimer) {
+        clearTimeout(setupTimer);
+        setupTimer = null;
+      }
       try {
         geminiSession?.close?.();
       } catch {}
@@ -220,6 +236,22 @@ export function attachAiLiveVoiceServer(httpServer, options = {}) {
       const systemInstruction = buildAdminAiSystemInstruction(instituteName, dateStr, {
         isLiveVoice: true,
       });
+
+      setupTimer = setTimeout(() => {
+        if (!setupCompleted && !isClosed) {
+          console.error(
+            `[AI Live WS] Gemini Live setupComplete timeout (model=${DEFAULT_LIVE_MODEL}, instituteId=${instituteId})`
+          );
+          sendJson(clientWs, {
+            type: 'error',
+            message: 'Gemini Live took too long to initialize. Please retry.',
+          });
+          cleanup();
+          if (clientWs.readyState === WebSocket.OPEN) {
+            clientWs.close(1011, 'Gemini setup timeout');
+          }
+        }
+      }, 12000);
 
       geminiSession = await ai.live.connect({
         model: DEFAULT_LIVE_MODEL,
@@ -247,6 +279,14 @@ export function attachAiLiveVoiceServer(httpServer, options = {}) {
             if (isClosed) return;
 
             if (msg?.setupComplete) {
+              setupCompleted = true;
+              if (setupTimer) {
+                clearTimeout(setupTimer);
+                setupTimer = null;
+              }
+              console.log(
+                `[AI Live WS] Session ready (model=${DEFAULT_LIVE_MODEL}, voice=${DEFAULT_LIVE_VOICE}, instituteId=${instituteId})`
+              );
               sendJson(clientWs, {
                 type: 'ready',
                 model: DEFAULT_LIVE_MODEL,
@@ -340,11 +380,22 @@ export function attachAiLiveVoiceServer(httpServer, options = {}) {
           },
           onclose: (evt) => {
             if (!isClosed) {
-              sendJson(clientWs, {
-                type: 'closed',
-                code: evt?.code || 1000,
-                reason: evt?.reason || '',
-              });
+              const reason = evt?.reason || '';
+              if (!setupCompleted) {
+                console.error(
+                  `[AI Live WS] Gemini closed before setupComplete (code=${evt?.code}, reason=${reason})`
+                );
+                sendJson(clientWs, {
+                  type: 'error',
+                  message: reason || `Gemini Live closed unexpectedly (code ${evt?.code || 1006}).`,
+                });
+              } else {
+                sendJson(clientWs, {
+                  type: 'closed',
+                  code: evt?.code || 1000,
+                  reason,
+                });
+              }
               cleanup();
               if (clientWs.readyState === WebSocket.OPEN) {
                 clientWs.close(1000, 'Gemini session closed');

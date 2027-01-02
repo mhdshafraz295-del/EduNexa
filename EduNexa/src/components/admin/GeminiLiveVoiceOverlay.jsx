@@ -12,21 +12,32 @@ import {
   Sparkles,
   AlertCircle,
   Radio,
+  RotateCcw,
 } from 'lucide-react';
 
 function buildLiveWsUrl() {
   const token = localStorage.getItem('edunexa_token') || '';
-  const base = String(API_BASE || '/api').replace(/\/+$/, '');
-  let wsOrigin = '';
-  if (/^https?:\/\//i.test(base)) {
-    const url = new URL(base);
-    const proto = url.protocol === 'https:' ? 'wss:' : 'ws:';
-    wsOrigin = `${proto}//${url.host}`;
+  const explicitWs = String(import.meta.env.VITE_WS_URL || '').trim().replace(/\/+$/, '');
+  const apiUrl = String(import.meta.env.VITE_API_URL || API_BASE || '/api').trim().replace(/\/+$/, '');
+
+  let wsBase = '';
+  if (explicitWs) {
+    wsBase = explicitWs
+      .replace(/^https:\/\//i, 'wss://')
+      .replace(/^http:\/\//i, 'ws://')
+      .replace(/\/ws\/ai\/live$/i, '');
+  } else if (/^https?:\/\//i.test(apiUrl)) {
+    // Production cross-origin backend (e.g. Railway https://...up.railway.app/api -> wss://...up.railway.app)
+    const parsed = new URL(apiUrl);
+    const proto = parsed.protocol === 'https:' ? 'wss:' : 'ws:';
+    wsBase = `${proto}//${parsed.host}`;
   } else {
+    // Local dev (Vite proxy) or same-origin deployment
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    wsOrigin = `${proto}//${window.location.host}`;
+    wsBase = `${proto}//${window.location.host}`;
   }
-  return `${wsOrigin}/ws/ai/live?token=${encodeURIComponent(token)}`;
+
+  return `${wsBase}/ws/ai/live?token=${encodeURIComponent(token)}`;
 }
 
 function downsampleTo16kPcm(float32Buffer, inputSampleRate) {
@@ -108,6 +119,7 @@ function formatDuration(ms) {
 export default function GeminiLiveVoiceOverlay({ onClose, onSessionSummary }) {
   const [status, setStatus] = useState('connecting'); // 'connecting' | 'connected' | 'error'
   const [errorMsg, setErrorMsg] = useState('');
+  const [retryCount, setRetryCount] = useState(0);
   const [isMuted, setIsMuted] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [micLevel, setMicLevel] = useState(0); // 0..1 live mic energy
@@ -311,10 +323,27 @@ export default function GeminiLiveVoiceOverlay({ onClose, onSessionSummary }) {
 
   useEffect(() => {
     let cancelled = false;
+    let isReady = false;
     startTimeRef.current = Date.now();
+    setStatus('connecting');
+    setErrorMsg('');
 
-    const ws = new WebSocket(buildLiveWsUrl());
+    const wsUrl = buildLiveWsUrl();
+    const ws = new WebSocket(wsUrl);
     wsRef.current = ws;
+
+    // Clear 8-second connection timeout so UI never stays stuck on "Connecting..."
+    const connectTimer = setTimeout(() => {
+      if (!cancelled && !isReady) {
+        try {
+          ws.close(4008, 'Connection timeout');
+        } catch {}
+        setStatus('error');
+        setErrorMsg(
+          'Could not connect to Live Voice within 8 seconds. Please check your connection and tap Retry.'
+        );
+      }
+    }, 8000);
 
     ws.onmessage = async (event) => {
       if (cancelled) return;
@@ -326,6 +355,8 @@ export default function GeminiLiveVoiceOverlay({ onClose, onSessionSummary }) {
       }
 
       if (msg.type === 'ready') {
+        isReady = true;
+        clearTimeout(connectTimer);
         setVoiceName(msg.voice || 'Fola');
         setStatus('connected');
         try {
@@ -417,6 +448,7 @@ export default function GeminiLiveVoiceOverlay({ onClose, onSessionSummary }) {
       }
 
       if (msg.type === 'error') {
+        clearTimeout(connectTimer);
         setStatus('error');
         setErrorMsg(msg.message || 'Live Voice connection error.');
       }
@@ -424,23 +456,33 @@ export default function GeminiLiveVoiceOverlay({ onClose, onSessionSummary }) {
 
     ws.onerror = () => {
       if (!cancelled) {
+        clearTimeout(connectTimer);
         setStatus('error');
-        setErrorMsg('Could not connect to EduNexa Live Voice server.');
+        setErrorMsg('Could not reach the Live Voice server. Please tap Retry.');
       }
     };
 
     ws.onclose = (evt) => {
-      if (!cancelled && evt.code !== 1000) {
-        setStatus('error');
-        setErrorMsg((prev) => prev || evt.reason || 'Live Voice session disconnected.');
+      if (!cancelled) {
+        clearTimeout(connectTimer);
+        if (evt.code !== 1000) {
+          setStatus('error');
+          setErrorMsg(
+            (prev) =>
+              prev ||
+              evt.reason ||
+              `Live Voice disconnected (code ${evt.code || 1006}). Tap Retry to reconnect.`
+          );
+        }
       }
     };
 
     return () => {
       cancelled = true;
+      clearTimeout(connectTimer);
       cleanupResources();
     };
-  }, [cleanupResources, enqueuePcmAudio, startMicCapture, stopPlaybackImmediate]);
+  }, [retryCount, cleanupResources, enqueuePcmAudio, startMicCapture, stopPlaybackImmediate]);
 
   const handleToggleMute = () => {
     const nextMuted = !isMuted;
@@ -631,9 +673,24 @@ export default function GeminiLiveVoiceOverlay({ onClose, onSessionSummary }) {
         </div>
 
         {errorMsg && (
-          <div className="w-full max-w-sm rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] text-amber-900 flex items-start gap-2">
-            <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
-            <span>{errorMsg}</span>
+          <div className="w-full max-w-sm rounded-xl bg-amber-50 border border-amber-200 px-3 py-2.5 text-[11px] text-amber-900 flex items-center justify-between gap-2.5">
+            <div className="flex items-start gap-2 min-w-0">
+              <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+              <span className="leading-snug">{errorMsg}</span>
+            </div>
+            {status === 'error' && (
+              <button
+                type="button"
+                onClick={() => {
+                  cleanupResources();
+                  setRetryCount((n) => n + 1);
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0B1221] hover:bg-slate-800 text-white text-[10px] font-bold shrink-0 cursor-pointer"
+              >
+                <RotateCcw className="w-3 h-3 text-[#FFD978]" />
+                <span>Retry</span>
+              </button>
+            )}
           </div>
         )}
 
