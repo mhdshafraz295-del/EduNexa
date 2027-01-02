@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { apiRequest } from '../../services/api';
+import { apiRequest, API_BASE } from '../../services/api';
 import AgentBhaiMascot from './AgentBhaiMascot';
 import {
   X,
@@ -59,7 +59,7 @@ function detectLanguageSwitchCommand(rawText) {
     const stripped = text.replace(tamilSwitchRegex, '').replace(/[,.\s!?-]+/g, '').trim();
     return {
       lang: 'ta-IN',
-      confirmText: 'Okay! Inime naan Tamil-la pesuren!',
+      confirmText: 'சரி! இனிமேல் நான் தமிழில் பேசுகிறேன்!',
       isPureCommand: stripped.length < 5,
     };
   }
@@ -363,7 +363,11 @@ export default function AdminAiWidget() {
   const voiceNoticeTimerRef = useRef(null);
   const voiceRestartTimerRef = useRef(null);
   const voiceSubmitDebounceRef = useRef(null);
+  const silenceTimerRef = useRef(null);
   const speechQueueIdRef = useRef(0);
+  const audioRef = useRef(null);
+  const audioBlobUrlRef = useRef(null);
+  const ttsAbortRef = useRef(null);
   const baseInputRef = useRef('');
   const finalTranscriptRef = useRef('');
   const latestTranscriptRef = useRef('');
@@ -461,8 +465,22 @@ export default function AdminAiWidget() {
       if (voiceNoticeTimerRef.current) clearTimeout(voiceNoticeTimerRef.current);
       if (voiceRestartTimerRef.current) clearTimeout(voiceRestartTimerRef.current);
       if (voiceSubmitDebounceRef.current) clearTimeout(voiceSubmitDebounceRef.current);
+      if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
       speechQueueIdRef.current += 1;
       voiceSessionActiveRef.current = false;
+      try {
+        ttsAbortRef.current?.abort?.();
+      } catch {}
+      try {
+        if (audioRef.current) {
+          audioRef.current.pause();
+          audioRef.current.src = '';
+        }
+        if (audioBlobUrlRef.current) {
+          URL.revokeObjectURL(audioBlobUrlRef.current);
+          audioBlobUrlRef.current = null;
+        }
+      } catch {}
       try {
         recognitionRef.current?.abort?.();
       } catch {}
@@ -489,6 +507,24 @@ export default function AdminAiWidget() {
 
   const stopSpeaking = () => {
     speechQueueIdRef.current += 1;
+    try {
+      ttsAbortRef.current?.abort?.();
+    } catch {}
+    ttsAbortRef.current = null;
+    try {
+      if (audioRef.current) {
+        audioRef.current.onplay = null;
+        audioRef.current.onended = null;
+        audioRef.current.onerror = null;
+        audioRef.current.pause();
+        audioRef.current.currentTime = 0;
+        audioRef.current.src = '';
+      }
+      if (audioBlobUrlRef.current) {
+        URL.revokeObjectURL(audioBlobUrlRef.current);
+        audioBlobUrlRef.current = null;
+      }
+    } catch {}
     try {
       window.speechSynthesis?.cancel?.();
     } catch {}
@@ -525,21 +561,17 @@ export default function AdminAiWidget() {
     }
   };
 
-  const speakText = (rawText, msgIdx = null) => {
+  // Graceful browser TTS fallback if /api/ai/speak is unavailable or times out
+  const speakWithBrowserFallback = (cleaned, msgIdx, queueId) => {
+    if (speechQueueIdRef.current !== queueId) return;
     if (typeof window === 'undefined' || !window.speechSynthesis) {
-      showVoiceNotice('Voice playback is not supported in this browser.');
+      setIsSpeaking(false);
+      setSpeakingMsgIdx(null);
       scheduleVoiceRestart(500);
-      return;
-    }
-    const cleaned = cleanTextForSpeech(rawText);
-    if (!cleaned) {
-      scheduleVoiceRestart(400);
       return;
     }
 
     try {
-      if (voiceRestartTimerRef.current) clearTimeout(voiceRestartTimerRef.current);
-      const queueId = ++speechQueueIdRef.current;
       window.speechSynthesis.cancel();
       window.speechSynthesis.resume?.();
 
@@ -586,7 +618,6 @@ export default function AdminAiWidget() {
             utteranceRef.current = null;
             setIsSpeaking(false);
             setSpeakingMsgIdx(null);
-            // Hands-free continuous loop: auto-restart listening after Agent Bhai finishes speaking
             scheduleVoiceRestart(360);
           }
         };
@@ -611,9 +642,99 @@ export default function AdminAiWidget() {
     }
   };
 
+  // Primary Neural TTS via POST /api/ai/speak (ta-LK-SaranyaNeural / en-IN-NeerjaNeural)
+  const speakText = async (rawText, msgIdx = null, langOverride = null) => {
+    const cleaned = cleanTextForSpeech(rawText);
+    if (!cleaned) {
+      scheduleVoiceRestart(400);
+      return;
+    }
+
+    stopSpeaking();
+    if (voiceRestartTimerRef.current) clearTimeout(voiceRestartTimerRef.current);
+    const queueId = speechQueueIdRef.current;
+
+    const controller = new AbortController();
+    ttsAbortRef.current = controller;
+    const timeoutId = setTimeout(() => controller.abort(), 12000);
+
+    try {
+      const token = localStorage.getItem('edunexa_token');
+      const res = await fetch(`${API_BASE}/ai/speak`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          text: cleaned,
+          lang: langOverride || voiceLang,
+        }),
+        signal: controller.signal,
+      });
+
+      clearTimeout(timeoutId);
+      if (speechQueueIdRef.current !== queueId) return;
+
+      if (!res.ok) {
+        throw new Error(`Neural TTS returned HTTP ${res.status}`);
+      }
+
+      const blob = await res.blob();
+      if (speechQueueIdRef.current !== queueId) return;
+      if (!blob || blob.size === 0) {
+        throw new Error('Empty audio blob');
+      }
+
+      if (!audioRef.current) {
+        audioRef.current = new Audio();
+      }
+      const audio = audioRef.current;
+      if (audioBlobUrlRef.current) {
+        URL.revokeObjectURL(audioBlobUrlRef.current);
+      }
+      const blobUrl = URL.createObjectURL(blob);
+      audioBlobUrlRef.current = blobUrl;
+
+      audio.src = blobUrl;
+      audio.onplay = () => {
+        if (speechQueueIdRef.current !== queueId) return;
+        setIsSpeaking(true);
+        setSpeakingMsgIdx(msgIdx);
+      };
+      audio.onended = () => {
+        if (speechQueueIdRef.current !== queueId) return;
+        if (audioBlobUrlRef.current === blobUrl) {
+          URL.revokeObjectURL(blobUrl);
+          audioBlobUrlRef.current = null;
+        }
+        setIsSpeaking(false);
+        setSpeakingMsgIdx(null);
+        // Continuous hands-free loop: automatically restart listening
+        scheduleVoiceRestart(360);
+      };
+      audio.onerror = () => {
+        if (speechQueueIdRef.current !== queueId) return;
+        if (audioBlobUrlRef.current === blobUrl) {
+          URL.revokeObjectURL(blobUrl);
+          audioBlobUrlRef.current = null;
+        }
+        speakWithBrowserFallback(cleaned, msgIdx, queueId);
+      };
+
+      await audio.play();
+    } catch (err) {
+      clearTimeout(timeoutId);
+      if (speechQueueIdRef.current !== queueId) return;
+      // Graceful fallback to browser speechSynthesis if /api/ai/speak fails or times out
+      speakWithBrowserFallback(cleaned, msgIdx, queueId);
+    }
+  };
+
   const stopListening = (manual = false) => {
     if (voiceRestartTimerRef.current) clearTimeout(voiceRestartTimerRef.current);
     if (voiceSubmitDebounceRef.current) clearTimeout(voiceSubmitDebounceRef.current);
+    if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
     manualStopVoiceRef.current = manual;
     try {
       recognitionRef.current?.stop?.();
@@ -634,6 +755,7 @@ export default function AdminAiWidget() {
 
     stopSpeaking();
     if (voiceSubmitDebounceRef.current) clearTimeout(voiceSubmitDebounceRef.current);
+    if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
     manualStopVoiceRef.current = false;
     finalTranscriptRef.current = '';
     latestTranscriptRef.current = '';
@@ -643,8 +765,37 @@ export default function AdminAiWidget() {
     const targetLang = fallbackLang || voiceLang;
     recognition.lang = targetLang;
     recognition.interimResults = true;
-    recognition.continuous = false;
+    recognition.continuous = true;
     baseInputRef.current = voiceSessionActiveRef.current ? '' : input ? `${input.trim()} ` : '';
+
+    const flushAndSubmitCaptured = () => {
+      if (silenceTimerRef.current) {
+        clearTimeout(silenceTimerRef.current);
+        silenceTimerRef.current = null;
+      }
+      const bestTranscript = (finalTranscriptRef.current || latestTranscriptRef.current || '').trim();
+      const captured = `${baseInputRef.current}${bestTranscript}`.trim();
+      finalTranscriptRef.current = '';
+      latestTranscriptRef.current = '';
+      setLiveTranscript('');
+
+      manualStopVoiceRef.current = true;
+      try {
+        recognitionRef.current?.stop?.();
+      } catch {}
+      recognitionRef.current = null;
+      setIsListening(false);
+
+      if (captured) {
+        submitMessageRef.current?.(captured, { fromVoice: true });
+      } else if (
+        voiceSessionActiveRef.current &&
+        !voiceMutedRef.current &&
+        !sendingRef.current
+      ) {
+        scheduleVoiceRestart(450);
+      }
+    };
 
     recognition.onstart = () => {
       setIsListening(true);
@@ -670,8 +821,17 @@ export default function AdminAiWidget() {
         const combined = `${baseInputRef.current}${fullLive}`.trimStart();
         setInput(combined);
       }
+
+      // Reset 2.2s silence auto-submit timer on every speech chunk so phone numbers & Tamil phrases never cut off mid-sentence
+      if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
+      if (fullLive) {
+        silenceTimerRef.current = setTimeout(() => {
+          flushAndSubmitCaptured();
+        }, 2200);
+      }
     };
     recognition.onerror = (event) => {
+      if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
       if (event?.error === 'language-not-supported' && !fallbackLang) {
         recognitionRef.current = null;
         startVoiceInput(voiceLang === 'ta-IN' ? 'ta-LK' : 'en-US');
@@ -701,7 +861,8 @@ export default function AdminAiWidget() {
         return;
       }
 
-      // Brief 950ms debounce so trailing spoken words finish flushing into finalTranscript
+      // If browser ended continuous recognition early (common on mobile), submit captured speech after a brief 400ms flush
+      if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
       if (voiceSubmitDebounceRef.current) clearTimeout(voiceSubmitDebounceRef.current);
       voiceSubmitDebounceRef.current = setTimeout(() => {
         voiceSubmitDebounceRef.current = null;
@@ -720,7 +881,7 @@ export default function AdminAiWidget() {
         ) {
           scheduleVoiceRestart(450);
         }
-      }, 950);
+      }, 450);
     };
 
     recognitionRef.current = recognition;
@@ -975,7 +1136,7 @@ export default function AdminAiWidget() {
           langSwitch.lang === 'ta-IN' ? 'Switched language to Tamil' : 'Switched language to English'
         );
         triggerCelebrate();
-        speakText(langSwitch.confirmText, nextIdx);
+        speakText(langSwitch.confirmText, nextIdx, langSwitch.lang);
         return;
       }
     }

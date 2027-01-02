@@ -20,6 +20,7 @@ import {
   getInstituteAiCreditsOverview,
   submitAiCreditRequest,
 } from '../controllers/aiCredits.controller.js';
+import { speakAdminAiText } from '../controllers/aiSpeech.controller.js';
 
 const router = Router();
 
@@ -27,6 +28,7 @@ router.use(authenticate, tenantMiddleware, requireRoles('ADMIN', 'SUPER_ADMIN'))
 
 router.get('/usage', getAdminAiUsage);
 router.post('/chat', chatWithAdminAi);
+router.post('/speak', speakAdminAiText);
 router.post('/actions/notify-class', aiActionNotifyClass);
 router.post('/actions/alert-absent', aiActionAlertAbsent);
 router.post('/actions/invite-connect-student', aiActionInviteConnectStudent);
