@@ -1226,9 +1226,7 @@ export default function AdminAiWidget() {
         { role: 'assistant', text: askPrompt, timestamp: Date.now() },
       ]);
       recordVoiceTurn(text, askPrompt, 'Started guided SMS flow');
-      if (!voiceSessionActiveRef.current) {
-        setTimeout(() => inputRef.current?.focus?.(), 60);
-      }
+      setTimeout(() => inputRef.current?.focus?.(), 60);
       if (shouldSpeak) speakText(askPrompt, nextIdx);
       return;
     }
@@ -1724,28 +1722,76 @@ export default function AdminAiWidget() {
                 })()}
               </div>
 
-              {/* Bottom Controls Dock (Mute/Resume + End Voice) */}
-              <div className="shrink-0 px-5 py-4 bg-white/85 backdrop-blur-md border-t border-purple-100/80 flex items-center justify-center gap-3">
-                <button
-                  type="button"
-                  onClick={toggleVoiceMute}
-                  className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
-                    isVoiceMuted
-                      ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200'
-                      : 'bg-gradient-to-r from-[#7C3AED] to-[#6366F1] text-white shadow-[0_6px_18px_rgba(124,58,237,0.35)] hover:brightness-105'
-                  }`}
+              {/* Bottom Controls Dock: Always-Accessible Floating Glass Input + Mute/Resume & End */}
+              <div className="shrink-0 px-3.5 py-3 bg-white/90 backdrop-blur-md border-t border-purple-100/80 space-y-2.5">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!input.trim() || sending || limitReached) return;
+                    submitMessage(input, { fromVoice: true });
+                  }}
                 >
-                  {isVoiceMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-                  <span>{isVoiceMuted ? 'Resume' : 'Mute'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={endVoiceSession}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#0B1221] hover:bg-slate-800 text-white text-xs font-bold shadow-sm border border-[#FFD978]/40 transition-all cursor-pointer"
-                >
-                  <PhoneOff className="w-3.5 h-3.5 text-[#FFD978]" />
-                  <span>End</span>
-                </button>
+                  <div
+                    className={`flex items-center gap-1.5 p-1.5 rounded-2xl border backdrop-blur-md transition-all duration-200 focus-within:bg-white focus-within:border-[#7C3AED]/60 focus-within:ring-2 focus-within:ring-[#7C3AED]/20 ${
+                      smsDraftFlow === 'awaiting_message'
+                        ? 'bg-amber-50/80 border-amber-300 ring-2 ring-amber-200/70'
+                        : 'bg-white/95 border-purple-200/70 shadow-2xs'
+                    }`}
+                  >
+                    <input
+                      ref={inputRef}
+                      type="text"
+                      value={input}
+                      disabled={sending || limitReached}
+                      onChange={(e) => setInput(e.target.value)}
+                      placeholder={
+                        limitReached
+                          ? 'Daily AI limit reached'
+                          : smsDraftFlow === 'awaiting_message'
+                          ? 'Type the SMS message to send...'
+                          : smsDraftFlow === 'awaiting_confirm'
+                          ? 'Type or say "Yes" / "Cancel"...'
+                          : 'Type a message or keep speaking...'
+                      }
+                      className="flex-1 min-w-0 px-2.5 py-1.5 bg-transparent text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none disabled:opacity-60"
+                    />
+                    <button
+                      type="submit"
+                      disabled={sending || limitReached || !input.trim()}
+                      className={`p-2 rounded-xl shrink-0 transition-all duration-200 cursor-pointer disabled:cursor-not-allowed ${
+                        input.trim() && !sending && !limitReached
+                          ? 'bg-gradient-to-r from-[#FFD978] via-amber-400 to-amber-500 text-[#0B1221] shadow-[0_4px_14px_rgba(245,158,11,0.35)] hover:scale-105 active:scale-95'
+                          : 'bg-slate-200 text-slate-400 opacity-70'
+                      }`}
+                      aria-label="Send message"
+                    >
+                      <Send className="w-4 h-4" />
+                    </button>
+                  </div>
+                </form>
+
+                <div className="flex items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={toggleVoiceMute}
+                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                      isVoiceMuted
+                        ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200'
+                        : 'bg-gradient-to-r from-[#7C3AED] to-[#6366F1] text-white shadow-[0_6px_18px_rgba(124,58,237,0.35)] hover:brightness-105'
+                    }`}
+                  >
+                    {isVoiceMuted ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+                    <span>{isVoiceMuted ? 'Resume' : 'Mute'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={endVoiceSession}
+                    className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[#0B1221] hover:bg-slate-800 text-white text-xs font-bold shadow-sm border border-[#FFD978]/40 transition-all cursor-pointer"
+                  >
+                    <PhoneOff className="w-3.5 h-3.5 text-[#FFD978]" />
+                    <span>End</span>
+                  </button>
+                </div>
               </div>
             </div>
           ) : (
