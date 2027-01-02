@@ -24,7 +24,93 @@ import {
   Minimize2,
   Link2,
   Sparkles,
+  Mic,
+  MicOff,
+  Volume2,
+  VolumeX,
+  Square,
 } from 'lucide-react';
+
+const VOICE_LANG_STORAGE_KEY = 'edunexa_agent_bhai_voice_lang';
+
+function readSavedVoiceLang() {
+  try {
+    const saved = localStorage.getItem(VOICE_LANG_STORAGE_KEY);
+    return saved === 'ta-LK' || saved === 'en-IN' ? saved : 'en-IN';
+  } catch {
+    return 'en-IN';
+  }
+}
+
+function detectLanguageSwitchCommand(rawText) {
+  const text = String(rawText || '').trim();
+  if (!text) return null;
+  const lower = text.toLowerCase();
+
+  const tamilSwitchRegex =
+    /(tamil[\s-]*la\s+pesu|tamila\s+pesu|speak\s+in\s+tamil|switch\s+to\s+tamil|tamil\s+mode|தமிழ்ல\s*பேசு|தமிழில்\s*பேசு|^தமிழ்[.!?]*$)/i;
+  const englishSwitchRegex =
+    /(english[\s-]*la\s+pesu|speak\s+in\s+english|switch\s+to\s+english|english\s+mode|ஆங்கிலத்தில்\s*பேசு|இங்கிலீஷ்)/i;
+
+  if (tamilSwitchRegex.test(lower) || tamilSwitchRegex.test(text)) {
+    const stripped = text.replace(tamilSwitchRegex, '').replace(/[,.\s!?-]+/g, '').trim();
+    return {
+      lang: 'ta-LK',
+      confirmText: 'Okay! Inime naan Tamil-la pesuren!',
+      isPureCommand: stripped.length < 4,
+    };
+  }
+  if (englishSwitchRegex.test(lower) || englishSwitchRegex.test(text)) {
+    const stripped = text.replace(englishSwitchRegex, '').replace(/[,.\s!?-]+/g, '').trim();
+    return {
+      lang: 'en-IN',
+      confirmText: "Okay! I'll speak in English from now on!",
+      isPureCommand: stripped.length < 4,
+    };
+  }
+  return null;
+}
+
+function cleanTextForSpeech(raw) {
+  return String(raw || '')
+    .replace(/https?:\/\/\S+/gi, '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/__([^_]+)__/g, '$1')
+    .replace(/[`#*_~]/g, '')
+    .replace(/^\s*[-•]\s+/gm, '')
+    .replace(/\bLKR\b/gi, 'rupees')
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function pickCuteVoice(text, voices) {
+  if (!Array.isArray(voices) || voices.length === 0) return null;
+  const hasTamil = /[\u0B80-\u0BFF]/.test(text);
+
+  if (hasTamil) {
+    return (
+      voices.find((v) => /pallavi/i.test(v.name)) ||
+      voices.find((v) => /google/i.test(v.name) && /^ta/i.test(v.lang)) ||
+      voices.find((v) => /தமிழ்|tamil/i.test(v.name)) ||
+      voices.find((v) => /^ta[-_]?lk/i.test(v.lang)) ||
+      voices.find((v) => /^ta/i.test(v.lang)) ||
+      null
+    );
+  }
+
+  return (
+    voices.find((v) => /google uk english female/i.test(v.name)) ||
+    voices.find((v) => /google/i.test(v.name) && /^en[-_]?in/i.test(v.lang)) ||
+    voices.find((v) => /samantha|zira|neerja|heera|veena|victoria|karen/i.test(v.name)) ||
+    voices.find((v) => /google/i.test(v.name) && /^en/i.test(v.lang)) ||
+    voices.find((v) => /^en[-_]?in/i.test(v.lang)) ||
+    voices.find((v) => /^en[-_]?gb/i.test(v.lang)) ||
+    voices.find((v) => /^en/i.test(v.lang)) ||
+    voices[0] ||
+    null
+  );
+}
 
 const QUICK_PROMPTS = [
   { label: "Today's classes", icon: Calendar, tint: 'text-indigo-500' },
@@ -117,6 +203,15 @@ export default function AdminAiWidget() {
     needsAdminReply: 0,
   });
 
+  // Voice Input (STT) & Cute Child-Like Voice Output (TTS)
+  const [voiceLang, setVoiceLang] = useState(() => readSavedVoiceLang()); // 'en-IN' | 'ta-LK'
+  const [isListening, setIsListening] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [speakingMsgIdx, setSpeakingMsgIdx] = useState(null);
+  const [autoSpeak, setAutoSpeak] = useState(true);
+  const [voiceNotice, setVoiceNotice] = useState('');
+  const [availableVoices, setAvailableVoices] = useState([]);
+
   const [messages, setMessages] = useState([
     {
       role: 'assistant',
@@ -128,6 +223,10 @@ export default function AdminAiWidget() {
 
   const scrollRef = useRef(null);
   const celebrateTimerRef = useRef(null);
+  const recognitionRef = useRef(null);
+  const utteranceRef = useRef(null);
+  const voiceNoticeTimerRef = useRef(null);
+  const baseInputRef = useRef('');
   const isAdmin = user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN';
 
   useEffect(() => {
@@ -191,12 +290,210 @@ export default function AdminAiWidget() {
   }, [messages, sending, open, actionStates]);
 
   useEffect(() => {
+    if (typeof window === 'undefined' || !window.speechSynthesis) return;
+    const loadVoices = () => {
+      try {
+        const list = window.speechSynthesis.getVoices() || [];
+        if (list.length > 0) setAvailableVoices(list);
+      } catch {}
+    };
+    loadVoices();
+    window.speechSynthesis.onvoiceschanged = loadVoices;
+    return () => {
+      if (window.speechSynthesis) {
+        window.speechSynthesis.onvoiceschanged = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     return () => {
       if (celebrateTimerRef.current) clearTimeout(celebrateTimerRef.current);
+      if (voiceNoticeTimerRef.current) clearTimeout(voiceNoticeTimerRef.current);
+      try {
+        recognitionRef.current?.abort?.();
+      } catch {}
+      try {
+        window.speechSynthesis?.cancel?.();
+      } catch {}
     };
   }, []);
 
   if (!isAdmin) return null;
+
+  const updateVoiceLang = (nextLang) => {
+    setVoiceLang(nextLang);
+    try {
+      localStorage.setItem(VOICE_LANG_STORAGE_KEY, nextLang);
+    } catch {}
+  };
+
+  const showVoiceNotice = (msg) => {
+    if (voiceNoticeTimerRef.current) clearTimeout(voiceNoticeTimerRef.current);
+    setVoiceNotice(msg);
+    voiceNoticeTimerRef.current = setTimeout(() => setVoiceNotice(''), 3200);
+  };
+
+  const stopSpeaking = () => {
+    try {
+      window.speechSynthesis?.cancel?.();
+    } catch {}
+    utteranceRef.current = null;
+    setIsSpeaking(false);
+    setSpeakingMsgIdx(null);
+  };
+
+  const speakText = (rawText, msgIdx = null) => {
+    if (typeof window === 'undefined' || !window.speechSynthesis) {
+      showVoiceNotice('Voice playback is not supported in this browser.');
+      return;
+    }
+    const cleaned = cleanTextForSpeech(rawText);
+    if (!cleaned) return;
+
+    try {
+      window.speechSynthesis.cancel();
+      const voices =
+        availableVoices.length > 0
+          ? availableVoices
+          : window.speechSynthesis.getVoices() || [];
+      const selectedVoice = pickCuteVoice(cleaned, voices);
+      const utterance = new SpeechSynthesisUtterance(cleaned);
+      if (selectedVoice) utterance.voice = selectedVoice;
+      utterance.lang = /[\u0B80-\u0BFF]/.test(cleaned)
+        ? selectedVoice?.lang || 'ta-IN'
+        : selectedVoice?.lang || 'en-IN';
+      utterance.pitch = 1.45;
+      utterance.rate = 1.06;
+      utterance.volume = 1;
+
+      utterance.onstart = () => {
+        setIsSpeaking(true);
+        setSpeakingMsgIdx(msgIdx);
+      };
+      utterance.onend = () => {
+        if (utteranceRef.current === utterance) {
+          utteranceRef.current = null;
+          setIsSpeaking(false);
+          setSpeakingMsgIdx(null);
+        }
+      };
+      utterance.onerror = () => {
+        if (utteranceRef.current === utterance) {
+          utteranceRef.current = null;
+          setIsSpeaking(false);
+          setSpeakingMsgIdx(null);
+        }
+      };
+
+      utteranceRef.current = utterance;
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      setIsSpeaking(false);
+      setSpeakingMsgIdx(null);
+    }
+  };
+
+  const stopListening = () => {
+    try {
+      recognitionRef.current?.stop?.();
+    } catch {}
+    recognitionRef.current = null;
+    setIsListening(false);
+  };
+
+  const startVoiceInput = (fallbackLang = null) => {
+    const SpeechRecognition =
+      typeof window !== 'undefined' &&
+      (window.SpeechRecognition || window.webkitSpeechRecognition);
+    if (!SpeechRecognition) {
+      showVoiceNotice('Voice input is not supported in this browser. Try Chrome or Edge.');
+      return;
+    }
+
+    stopSpeaking();
+
+    const recognition = new SpeechRecognition();
+    const targetLang = fallbackLang || voiceLang;
+    recognition.lang = targetLang;
+    recognition.interimResults = true;
+    recognition.continuous = false;
+    baseInputRef.current = input ? `${input.trim()} ` : '';
+
+    recognition.onstart = () => {
+      setIsListening(true);
+    };
+    recognition.onresult = (event) => {
+      let transcript = '';
+      let isFinal = false;
+      for (let i = 0; i < event.results.length; i++) {
+        transcript += event.results[i][0]?.transcript || '';
+        if (event.results[i].isFinal) isFinal = true;
+      }
+      const combined = `${baseInputRef.current}${transcript}`.trimStart();
+      setInput(combined);
+
+      if (isFinal) {
+        const langSwitch = detectLanguageSwitchCommand(transcript);
+        if (langSwitch) {
+          updateVoiceLang(langSwitch.lang);
+          if (langSwitch.isPureCommand) {
+            stopListening();
+            setInput('');
+            const nextIdx = messages.length + 1;
+            setMessages((prev) => [
+              ...prev,
+              { role: 'user', text: transcript.trim(), timestamp: Date.now() },
+              { role: 'assistant', text: langSwitch.confirmText, timestamp: Date.now() },
+            ]);
+            triggerCelebrate();
+            speakText(langSwitch.confirmText, nextIdx);
+          }
+        }
+      }
+    };
+    recognition.onerror = (event) => {
+      if (event?.error === 'language-not-supported' && !fallbackLang) {
+        recognitionRef.current = null;
+        startVoiceInput(voiceLang === 'ta-LK' ? 'ta-IN' : 'en-US');
+        return;
+      }
+      setIsListening(false);
+      recognitionRef.current = null;
+      if (event?.error === 'not-allowed' || event?.error === 'service-not-allowed') {
+        showVoiceNotice('Microphone permission denied. Please allow mic access.');
+      } else if (event?.error && event.error !== 'no-speech' && event.error !== 'aborted') {
+        showVoiceNotice('Could not capture voice. Please try again.');
+      }
+    };
+    recognition.onend = () => {
+      setIsListening(false);
+      recognitionRef.current = null;
+    };
+
+    recognitionRef.current = recognition;
+    try {
+      recognition.start();
+    } catch {
+      setIsListening(false);
+      recognitionRef.current = null;
+      showVoiceNotice('Could not start microphone.');
+    }
+  };
+
+  const toggleVoiceInput = () => {
+    if (isListening) {
+      stopListening();
+    } else {
+      startVoiceInput();
+    }
+  };
+
+  const handleCloseWidget = () => {
+    stopSpeaking();
+    stopListening();
+    setOpen(false);
+  };
 
   const triggerCelebrate = () => {
     if (celebrateTimerRef.current) clearTimeout(celebrateTimerRef.current);
@@ -268,6 +565,29 @@ export default function AdminAiWidget() {
     const text = String(promptText ?? input).trim();
     if (!text || sending) return;
 
+    stopListening();
+    stopSpeaking();
+
+    // Detect natural language switch commands (e.g., "Tamil la pesu", "speak in English")
+    const langSwitch = detectLanguageSwitchCommand(text);
+    if (langSwitch) {
+      updateVoiceLang(langSwitch.lang);
+      if (langSwitch.isPureCommand) {
+        setLinkPromptDismissed(true);
+        setShowInlineLinkForm(false);
+        setInput('');
+        const nextIdx = messages.length + 1;
+        setMessages((prev) => [
+          ...prev,
+          { role: 'user', text, timestamp: Date.now() },
+          { role: 'assistant', text: langSwitch.confirmText, timestamp: Date.now() },
+        ]);
+        triggerCelebrate();
+        speakText(langSwitch.confirmText, nextIdx);
+        return;
+      }
+    }
+
     setLinkPromptDismissed(true);
     setShowInlineLinkForm(false);
     setInput('');
@@ -303,6 +623,7 @@ export default function AdminAiWidget() {
             new CustomEvent('edunexa:ai-usage-updated', { detail: res.data.usage })
           );
         }
+        const nextReplyIdx = messages.length + 1;
         setMessages((prev) => [
           ...prev,
           {
@@ -318,6 +639,9 @@ export default function AdminAiWidget() {
           },
         ]);
         triggerCelebrate();
+        if (autoSpeak && res.data.reply) {
+          speakText(res.data.reply, nextReplyIdx);
+        }
       }
     } catch (err) {
       setMascotState('idle');
@@ -553,7 +877,7 @@ export default function AdminAiWidget() {
           className="group fixed bottom-5 right-5 z-40 w-15 h-15 rounded-full bg-[#0B132B] hover:bg-[#142042] shadow-[0_8px_28px_rgba(124,58,237,0.38)] ring-2 ring-[#F59E0B]/80 ring-offset-2 ring-offset-[#F8F7F4] flex items-center justify-center transition-transform duration-200 hover:scale-105 active:scale-95 cursor-pointer"
         >
           <span className="absolute inset-0 rounded-full bg-[#A78BFA]/20 animate-ping opacity-40 pointer-events-none" />
-          <AgentBhaiMascot state="idle" size="md" />
+          <AgentBhaiMascot state="idle" isSpeaking={isSpeaking} size="md" />
         </button>
       )}
 
@@ -570,13 +894,15 @@ export default function AdminAiWidget() {
           <div className="shrink-0 relative bg-gradient-to-r from-[#0B1221] via-[#111936] to-[#0B1221] text-white px-4 py-3 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-9 h-9 rounded-full bg-[#A78BFA]/20 border border-[#A78BFA]/50 shadow-[0_0_12px_rgba(167,139,250,0.35)] flex items-center justify-center shrink-0">
-                <AgentBhaiMascot state={mascotState} size="sm" />
+                <AgentBhaiMascot state={mascotState} isSpeaking={isSpeaking} size="sm" />
               </div>
               <div className="min-w-0">
                 <h3 className="text-sm font-bold text-white truncate leading-tight">
                   EduNexa Agent Bhai
                 </h3>
-                <p className="text-[11px] text-slate-300 truncate">AI Operations Agent</p>
+                <p className="text-[11px] text-slate-300 truncate">
+                  {isSpeaking ? 'Speaking...' : 'AI Operations Agent'}
+                </p>
               </div>
             </div>
 
@@ -588,6 +914,26 @@ export default function AdminAiWidget() {
               </span>
               <button
                 type="button"
+                onClick={() => {
+                  if (autoSpeak) {
+                    stopSpeaking();
+                    setAutoSpeak(false);
+                  } else {
+                    setAutoSpeak(true);
+                  }
+                }}
+                className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                  autoSpeak
+                    ? 'bg-[#A78BFA]/25 text-[#FCD34D] hover:bg-[#A78BFA]/35'
+                    : 'text-slate-400 hover:text-white hover:bg-white/10'
+                }`}
+                aria-label={autoSpeak ? 'Mute auto-speak' : 'Enable auto-speak'}
+                title={autoSpeak ? 'Auto-Speak ON (click to mute)' : 'Auto-Speak OFF'}
+              >
+                {autoSpeak ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+              </button>
+              <button
+                type="button"
                 onClick={() => setExpanded((v) => !v)}
                 className="hidden sm:inline-flex p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
                 aria-label={expanded ? 'Compact view' : 'Expand view'}
@@ -597,7 +943,7 @@ export default function AdminAiWidget() {
               </button>
               <button
                 type="button"
-                onClick={() => setOpen(false)}
+                onClick={handleCloseWidget}
                 className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
                 aria-label="Close EduNexa Agent Bhai"
               >
@@ -638,7 +984,7 @@ export default function AdminAiWidget() {
                   className="pointer-events-none absolute w-32 h-32 rounded-full bg-gradient-to-tr from-[#8B5CF6]/30 via-[#C084FC]/20 to-[#F59E0B]/30 blur-2xl bhai-halo-breathe"
                 />
                 <div className="relative z-10">
-                  <AgentBhaiMascot state={mascotState} size="hero" />
+                  <AgentBhaiMascot state={mascotState} isSpeaking={isSpeaking} size="hero" />
                 </div>
               </div>
             </div>
@@ -667,6 +1013,7 @@ export default function AdminAiWidget() {
                       <div className="w-8 h-8 rounded-full bg-[#EDE9FE] border border-[#C4B5FD] shadow-xs flex items-center justify-center shrink-0 mt-0.5 overflow-hidden">
                         <AgentBhaiMascot
                           state={idx === messages.length - 1 ? mascotState : 'idle'}
+                          isSpeaking={isSpeaking && speakingMsgIdx === idx}
                           size="sm"
                         />
                       </div>
@@ -718,24 +1065,60 @@ export default function AdminAiWidget() {
                               renderCleanMarkdown(msg.text)
                             )}
                           </div>
-                          {!msg.isWelcome && !msg.isError && (
+                          {!msg.isError && (
                             <div className="mt-2 pt-1.5 border-t border-slate-100 flex items-center justify-between text-[10px] text-slate-400">
-                              <span>{formatTimeLabel(msg.timestamp)}</span>
-                              <button
-                                type="button"
-                                onClick={() => handleCopyText(msg.text, idx)}
-                                className="inline-flex items-center gap-1 text-slate-400 hover:text-slate-700 cursor-pointer"
-                                title="Copy reply"
-                              >
-                                {copiedIdx === idx ? (
-                                  <>
-                                    <Check className="w-3 h-3 text-emerald-600" />
-                                    <span className="text-emerald-600 font-semibold">Copied</span>
-                                  </>
-                                ) : (
-                                  <Copy className="w-3 h-3" />
+                              <span>{msg.isWelcome ? 'Agent Bhai' : formatTimeLabel(msg.timestamp)}</span>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (isSpeaking && speakingMsgIdx === idx) {
+                                      stopSpeaking();
+                                    } else {
+                                      speakText(msg.text, idx);
+                                    }
+                                  }}
+                                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md transition-colors cursor-pointer ${
+                                    isSpeaking && speakingMsgIdx === idx
+                                      ? 'bg-purple-100 text-purple-700 font-semibold'
+                                      : 'text-slate-400 hover:text-purple-700 hover:bg-purple-50'
+                                  }`}
+                                  title={
+                                    isSpeaking && speakingMsgIdx === idx
+                                      ? 'Stop speaking'
+                                      : 'Listen to Agent Bhai'
+                                  }
+                                >
+                                  {isSpeaking && speakingMsgIdx === idx ? (
+                                    <>
+                                      <Square className="w-2.5 h-2.5 fill-current" />
+                                      <span>Stop</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Volume2 className="w-3 h-3" />
+                                      <span>Speak</span>
+                                    </>
+                                  )}
+                                </button>
+                                {!msg.isWelcome && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCopyText(msg.text, idx)}
+                                    className="inline-flex items-center gap-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                                    title="Copy reply"
+                                  >
+                                    {copiedIdx === idx ? (
+                                      <>
+                                        <Check className="w-3 h-3 text-emerald-600" />
+                                        <span className="text-emerald-600 font-semibold">Copied</span>
+                                      </>
+                                    ) : (
+                                      <Copy className="w-3 h-3" />
+                                    )}
+                                  </button>
                                 )}
-                              </button>
+                              </div>
                             </div>
                           )}
                         </div>
@@ -1553,25 +1936,61 @@ export default function AdminAiWidget() {
             </div>
           )}
 
-          {/* Frosted Magic Input Bar & Vibrant Gradient Send Button */}
+          {/* Frosted Magic Input Bar with Language Toggle, Prominent Mic Button & Vibrant Send Button */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
               sendMessage();
             }}
-            className="shrink-0 p-2.5 bg-white/85 backdrop-blur-md border-t border-purple-100/80"
+            className="shrink-0 p-2.5 bg-white/85 backdrop-blur-md border-t border-purple-100/80 space-y-1.5"
           >
-            <div className="flex items-center gap-2 p-1 rounded-2xl bg-slate-50/90 border border-slate-200/90 transition-all duration-200 focus-within:bg-white focus-within:border-purple-400 focus-within:ring-2 focus-within:ring-purple-400/25 focus-within:shadow-[0_0_0_3px_rgba(245,158,11,0.12)]">
+            {voiceNotice && (
+              <div className="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-[11px] font-medium text-amber-900 flex items-center justify-between gap-2">
+                <span className="truncate">{voiceNotice}</span>
+                <button
+                  type="button"
+                  onClick={() => setVoiceNotice('')}
+                  className="text-amber-700 hover:text-amber-950 shrink-0 cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            )}
+            <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-slate-50/90 border border-slate-200/90 transition-all duration-200 focus-within:bg-white focus-within:border-purple-400 focus-within:ring-2 focus-within:ring-purple-400/25 focus-within:shadow-[0_0_0_3px_rgba(245,158,11,0.12)]">
               <input
                 type="text"
                 value={input}
                 disabled={sending || limitReached}
                 onChange={(e) => setInput(e.target.value)}
                 placeholder={
-                  limitReached ? 'Daily AI limit reached' : 'Ask Agent Bhai (English, Tamil, Tanglish)...'
+                  limitReached
+                    ? 'Daily AI limit reached'
+                    : isListening
+                    ? voiceLang === 'ta-LK'
+                      ? 'கேட்கிறேன்... பேசுங்கள்!'
+                      : 'Listening... speak now!'
+                    : 'Ask Agent Bhai (English, Tamil, Tanglish)...'
                 }
-                className="flex-1 px-2.5 py-1.5 bg-transparent text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none disabled:opacity-60"
+                className="flex-1 min-w-0 px-2.5 py-1.5 bg-transparent text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none disabled:opacity-60"
               />
+              <button
+                type="button"
+                disabled={sending || limitReached}
+                onClick={toggleVoiceInput}
+                className={`p-2 rounded-xl shrink-0 transition-all duration-200 cursor-pointer disabled:opacity-50 ${
+                  isListening
+                    ? 'bg-rose-500 text-white ring-4 ring-rose-400/35 animate-pulse shadow-sm'
+                    : 'bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200/80'
+                }`}
+                aria-label={isListening ? 'Stop voice input' : 'Start voice input'}
+                title={
+                  isListening
+                    ? 'Tap to stop listening'
+                    : 'Voice input (say "Tamil la pesu" or "Speak in English" to switch)'
+                }
+              >
+                {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+              </button>
               <button
                 type="submit"
                 disabled={sending || limitReached || !input.trim()}
