@@ -29,6 +29,8 @@ import {
   Volume2,
   VolumeX,
   Square,
+  PhoneOff,
+  Clock,
 } from 'lucide-react';
 
 const VOICE_LANG_STORAGE_KEY = 'edunexa_agent_bhai_voice_lang';
@@ -91,6 +93,72 @@ function isConfirmCommand(rawText) {
 function isCancelCommand(rawText) {
   const text = String(rawText || '').trim();
   return /^(no|nope|cancel|stop|nevermind|venaam|vendam|venam|வேண்டாம்)[.!?]*$/i.test(text);
+}
+
+function isEndVoiceCommand(rawText) {
+  const text = String(rawText || '').trim();
+  return /^(stop\s*voice|end\s*(voice|call|session)|bye+|ok(ay)?\s*bye+|thank\s*you\s*bye+|pothum|podhum|mudichidalaam|mudichikalam|mudichudalam|போதும்|முடிச்சிடலாம்)[.!?]*$/i.test(
+    text
+  );
+}
+
+function formatSessionDuration(ms) {
+  const totalSec = Math.max(1, Math.round((ms || 0) / 1000));
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  if (mins === 0) return `${secs}s`;
+  return secs > 0 ? `${mins}m ${secs}s` : `${mins}m`;
+}
+
+function buildVoiceSummaryHighlights(turns) {
+  if (!Array.isArray(turns) || turns.length === 0) return [];
+  const highlights = [];
+  const seen = new Set();
+  for (const t of turns) {
+    let label = t.actionTag || '';
+    if (!label && t.user) {
+      const clean = String(t.user).replace(/\s+/g, ' ').trim();
+      label = clean.length > 68 ? `${clean.slice(0, 65)}...` : clean;
+    }
+    if (label && !seen.has(label.toLowerCase())) {
+      seen.add(label.toLowerCase());
+      highlights.push(label);
+    }
+    if (highlights.length >= 5) break;
+  }
+  return highlights;
+}
+
+const EQ_BARS = [
+  { color: '#7C3AED', delay: '0ms', height: 'h-3' },
+  { color: '#6366F1', delay: '120ms', height: 'h-5' },
+  { color: '#A855F7', delay: '220ms', height: 'h-7' },
+  { color: '#FFD978', delay: '80ms', height: 'h-8' },
+  { color: '#A855F7', delay: '260ms', height: 'h-7' },
+  { color: '#6366F1', delay: '160ms', height: 'h-5' },
+  { color: '#7C3AED', delay: '40ms', height: 'h-3' },
+];
+
+function VoiceEqualizerBars({ active = false }) {
+  return (
+    <div
+      className="flex items-center justify-center gap-1 h-8"
+      aria-hidden="true"
+    >
+      {EQ_BARS.map((bar, i) => (
+        <span
+          key={i}
+          style={{
+            backgroundColor: bar.color,
+            animationDelay: bar.delay,
+          }}
+          className={`w-1 rounded-full transition-all duration-300 ${
+            active ? `${bar.height} bhai-eq-bar opacity-100` : 'h-1.5 opacity-35'
+          }`}
+        />
+      ))}
+    </div>
+  );
 }
 
 function cleanTextForSpeech(raw) {
@@ -225,10 +293,13 @@ export default function AdminAiWidget() {
     needsAdminReply: 0,
   });
 
-  // Voice Input (STT) & Cute Child-Like Voice Output (TTS)
+  // Voice Input (STT), Cute Child-Like TTS & ChatGPT-Style Continuous Live Voice Mode
   const [voiceLang, setVoiceLang] = useState(() => readSavedVoiceLang()); // 'en-IN' | 'ta-LK'
+  const [isVoiceSessionActive, setIsVoiceSessionActive] = useState(false);
+  const [isVoiceMuted, setIsVoiceMuted] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [liveTranscript, setLiveTranscript] = useState('');
+  const [lastVoiceCaption, setLastVoiceCaption] = useState('');
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [speakingMsgIdx, setSpeakingMsgIdx] = useState(null);
   const [autoSpeak, setAutoSpeak] = useState(true);
@@ -255,11 +326,19 @@ export default function AdminAiWidget() {
   const recognitionRef = useRef(null);
   const utteranceRef = useRef(null);
   const voiceNoticeTimerRef = useRef(null);
+  const voiceRestartTimerRef = useRef(null);
   const baseInputRef = useRef('');
   const latestTranscriptRef = useRef('');
   const manualStopVoiceRef = useRef(false);
+  const voiceSessionActiveRef = useRef(false);
+  const voiceMutedRef = useRef(false);
+  const voiceSessionStartRef = useRef(null);
+  const voiceSessionTurnsRef = useRef([]);
+  const sendingRef = useRef(false);
   const submitMessageRef = useRef(null);
+  const startVoiceInputRef = useRef(null);
   const isAdmin = user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN';
+  sendingRef.current = sending;
 
   useEffect(() => {
     if (!isAdmin || !open) return;
@@ -342,6 +421,8 @@ export default function AdminAiWidget() {
     return () => {
       if (celebrateTimerRef.current) clearTimeout(celebrateTimerRef.current);
       if (voiceNoticeTimerRef.current) clearTimeout(voiceNoticeTimerRef.current);
+      if (voiceRestartTimerRef.current) clearTimeout(voiceRestartTimerRef.current);
+      voiceSessionActiveRef.current = false;
       try {
         recognitionRef.current?.abort?.();
       } catch {}
@@ -375,15 +456,48 @@ export default function AdminAiWidget() {
     setSpeakingMsgIdx(null);
   };
 
+  const scheduleVoiceRestart = (delayMs = 380) => {
+    if (voiceRestartTimerRef.current) clearTimeout(voiceRestartTimerRef.current);
+    if (!voiceSessionActiveRef.current || voiceMutedRef.current) return;
+    voiceRestartTimerRef.current = setTimeout(() => {
+      voiceRestartTimerRef.current = null;
+      if (
+        voiceSessionActiveRef.current &&
+        !voiceMutedRef.current &&
+        !sendingRef.current &&
+        !recognitionRef.current
+      ) {
+        startVoiceInputRef.current?.();
+      }
+    }, delayMs);
+  };
+
+  const recordVoiceTurn = (userText, assistantText, actionTag = '') => {
+    if (!voiceSessionActiveRef.current) return;
+    voiceSessionTurnsRef.current.push({
+      user: userText,
+      assistant: assistantText,
+      actionTag,
+    });
+    if (assistantText) {
+      setLastVoiceCaption(cleanTextForSpeech(assistantText));
+    }
+  };
+
   const speakText = (rawText, msgIdx = null) => {
     if (typeof window === 'undefined' || !window.speechSynthesis) {
       showVoiceNotice('Voice playback is not supported in this browser.');
+      scheduleVoiceRestart(500);
       return;
     }
     const cleaned = cleanTextForSpeech(rawText);
-    if (!cleaned) return;
+    if (!cleaned) {
+      scheduleVoiceRestart(400);
+      return;
+    }
 
     try {
+      if (voiceRestartTimerRef.current) clearTimeout(voiceRestartTimerRef.current);
       window.speechSynthesis.cancel();
       window.speechSynthesis.resume?.();
       const voices =
@@ -409,6 +523,8 @@ export default function AdminAiWidget() {
           utteranceRef.current = null;
           setIsSpeaking(false);
           setSpeakingMsgIdx(null);
+          // Hands-free continuous loop: auto-restart listening after Agent Bhai finishes speaking
+          scheduleVoiceRestart(360);
         }
       };
       utterance.onerror = () => {
@@ -416,6 +532,7 @@ export default function AdminAiWidget() {
           utteranceRef.current = null;
           setIsSpeaking(false);
           setSpeakingMsgIdx(null);
+          scheduleVoiceRestart(450);
         }
       };
 
@@ -425,10 +542,12 @@ export default function AdminAiWidget() {
     } catch {
       setIsSpeaking(false);
       setSpeakingMsgIdx(null);
+      scheduleVoiceRestart(450);
     }
   };
 
   const stopListening = (manual = false) => {
+    if (voiceRestartTimerRef.current) clearTimeout(voiceRestartTimerRef.current);
     manualStopVoiceRef.current = manual;
     try {
       recognitionRef.current?.stop?.();
@@ -444,7 +563,7 @@ export default function AdminAiWidget() {
       (window.SpeechRecognition || window.webkitSpeechRecognition);
     if (!SpeechRecognition) {
       showVoiceNotice('Voice input is not supported in this browser. Try Chrome or Edge.');
-      return;
+      return false;
     }
 
     stopSpeaking();
@@ -457,7 +576,7 @@ export default function AdminAiWidget() {
     recognition.lang = targetLang;
     recognition.interimResults = true;
     recognition.continuous = false;
-    baseInputRef.current = input ? `${input.trim()} ` : '';
+    baseInputRef.current = voiceSessionActiveRef.current ? '' : input ? `${input.trim()} ` : '';
 
     recognition.onstart = () => {
       setIsListening(true);
@@ -470,8 +589,10 @@ export default function AdminAiWidget() {
       const cleanTranscript = transcript.trim();
       latestTranscriptRef.current = cleanTranscript;
       setLiveTranscript(cleanTranscript);
-      const combined = `${baseInputRef.current}${transcript}`.trimStart();
-      setInput(combined);
+      if (!voiceSessionActiveRef.current) {
+        const combined = `${baseInputRef.current}${transcript}`.trimStart();
+        setInput(combined);
+      }
     };
     recognition.onerror = (event) => {
       if (event?.error === 'language-not-supported' && !fallbackLang) {
@@ -483,7 +604,11 @@ export default function AdminAiWidget() {
       setLiveTranscript('');
       recognitionRef.current = null;
       if (event?.error === 'not-allowed' || event?.error === 'service-not-allowed') {
+        voiceSessionActiveRef.current = false;
+        setIsVoiceSessionActive(false);
         showVoiceNotice('Microphone permission denied. Please allow mic access.');
+      } else if (event?.error === 'no-speech' && voiceSessionActiveRef.current && !voiceMutedRef.current) {
+        scheduleVoiceRestart(450);
       } else if (event?.error && event.error !== 'no-speech' && event.error !== 'aborted') {
         showVoiceNotice('Could not capture voice. Please try again.');
       }
@@ -495,33 +620,111 @@ export default function AdminAiWidget() {
       const captured = `${baseInputRef.current}${latestTranscriptRef.current}`.trim();
       latestTranscriptRef.current = '';
       if (!manualStopVoiceRef.current && captured) {
-        // Route ALL voice transcripts through the exact same unified submitMessage pipeline
         submitMessageRef.current?.(captured, { fromVoice: true });
+      } else if (
+        !manualStopVoiceRef.current &&
+        voiceSessionActiveRef.current &&
+        !voiceMutedRef.current &&
+        !sendingRef.current
+      ) {
+        // Silence timeout in continuous voice mode -> keep listening seamlessly
+        scheduleVoiceRestart(450);
       }
     };
 
     recognitionRef.current = recognition;
     try {
       recognition.start();
+      return true;
     } catch {
       setIsListening(false);
       setLiveTranscript('');
       recognitionRef.current = null;
       showVoiceNotice('Could not start microphone.');
+      return false;
+    }
+  };
+  startVoiceInputRef.current = startVoiceInput;
+
+  const startVoiceSession = () => {
+    const SpeechRecognition =
+      typeof window !== 'undefined' &&
+      (window.SpeechRecognition || window.webkitSpeechRecognition);
+    if (!SpeechRecognition) {
+      showVoiceNotice('Live Voice Mode is not supported in this browser. Try Chrome or Edge.');
+      return;
+    }
+    voiceSessionActiveRef.current = true;
+    voiceMutedRef.current = false;
+    voiceSessionStartRef.current = Date.now();
+    voiceSessionTurnsRef.current = [];
+    setIsVoiceSessionActive(true);
+    setIsVoiceMuted(false);
+    setLastVoiceCaption('');
+    startVoiceInput();
+  };
+
+  const endVoiceSession = () => {
+    const wasActive = voiceSessionActiveRef.current;
+    voiceSessionActiveRef.current = false;
+    voiceMutedRef.current = false;
+    setIsVoiceSessionActive(false);
+    setIsVoiceMuted(false);
+    stopSpeaking();
+    stopListening(true);
+
+    if (wasActive && voiceSessionTurnsRef.current.length > 0) {
+      const elapsedMs = Date.now() - (voiceSessionStartRef.current || Date.now());
+      const turns = [...voiceSessionTurnsRef.current];
+      const highlights = buildVoiceSummaryHighlights(turns);
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: 'assistant',
+          text: 'Voice session ended.',
+          timestamp: Date.now(),
+          voiceSessionSummary: {
+            durationLabel: formatSessionDuration(elapsedMs),
+            turnCount: turns.length,
+            highlights,
+          },
+        },
+      ]);
+    }
+    voiceSessionTurnsRef.current = [];
+    voiceSessionStartRef.current = null;
+    setLastVoiceCaption('');
+  };
+
+  const toggleVoiceMute = () => {
+    if (voiceMutedRef.current) {
+      voiceMutedRef.current = false;
+      setIsVoiceMuted(false);
+      if (!isSpeaking && !sendingRef.current) {
+        startVoiceInput();
+      }
+    } else {
+      voiceMutedRef.current = true;
+      setIsVoiceMuted(true);
+      stopListening(true);
     }
   };
 
   const toggleVoiceInput = () => {
-    if (isListening) {
-      stopListening(true);
+    if (isVoiceSessionActive) {
+      endVoiceSession();
     } else {
-      startVoiceInput();
+      startVoiceSession();
     }
   };
 
   const handleCloseWidget = () => {
-    stopSpeaking();
-    stopListening(true);
+    if (voiceSessionActiveRef.current) {
+      endVoiceSession();
+    } else {
+      stopSpeaking();
+      stopListening(true);
+    }
     setOpen(false);
   };
 
@@ -615,6 +818,7 @@ export default function AdminAiWidget() {
       setPendingSmsMessage('');
       setPendingSmsKey(null);
       triggerCelebrate();
+      recordVoiceTurn('Confirm SMS', 'Done! SMS anuppitten!', `SMS sent to ${sentCount} students`);
       if (shouldSpeak || autoSpeak) {
         speakText('Done! SMS anuppitten!');
       }
@@ -651,7 +855,14 @@ export default function AdminAiWidget() {
     stopListening(true);
     stopSpeaking();
 
-    const shouldSpeak = fromVoice || autoSpeak;
+    const shouldSpeak = fromVoice || autoSpeak || voiceSessionActiveRef.current;
+
+    // 0. Natural End Voice Session command ("stop voice", "bye", "pothum", "mudichidalaam", "end call")
+    if (voiceSessionActiveRef.current && isEndVoiceCommand(text)) {
+      setInput('');
+      endVoiceSession();
+      return;
+    }
 
     // 1. Detect fuzzy Tamil / English language switch commands
     const langSwitch = detectLanguageSwitchCommand(text);
@@ -667,6 +878,11 @@ export default function AdminAiWidget() {
           { role: 'user', text, timestamp: Date.now() },
           { role: 'assistant', text: langSwitch.confirmText, timestamp: Date.now() },
         ]);
+        recordVoiceTurn(
+          text,
+          langSwitch.confirmText,
+          langSwitch.lang === 'ta-LK' ? 'Switched language to Tamil' : 'Switched language to English'
+        );
         triggerCelebrate();
         speakText(langSwitch.confirmText, nextIdx);
         return;
@@ -689,6 +905,7 @@ export default function AdminAiWidget() {
           { role: 'user', text, timestamp: Date.now() },
           { role: 'assistant', text: cancelReply, timestamp: Date.now() },
         ]);
+        recordVoiceTurn(text, cancelReply, 'SMS draft cancelled');
         if (shouldSpeak) speakText(cancelReply, nextIdx);
         return;
       }
@@ -710,6 +927,7 @@ export default function AdminAiWidget() {
           guidedSmsConfirm: { message: text, actionKey: gKey },
         },
       ]);
+      recordVoiceTurn(text, confirmPrompt, 'SMS drafted for confirmation');
       if (shouldSpeak) speakText(confirmPrompt, nextIdx);
       return;
     }
@@ -730,6 +948,7 @@ export default function AdminAiWidget() {
           { role: 'user', text, timestamp: Date.now() },
           { role: 'assistant', text: cancelReply, timestamp: Date.now() },
         ]);
+        recordVoiceTurn(text, cancelReply, 'SMS draft cancelled');
         cancelGuidedSms(pendingSmsKey, false);
         if (shouldSpeak) speakText(cancelReply, nextIdx);
         return;
@@ -745,14 +964,19 @@ export default function AdminAiWidget() {
       setShowInlineLinkForm(false);
       setInput('');
       setSmsDraftFlow('awaiting_message');
-      const askPrompt = 'Enna SMS anuppanum? Keela text box-la type pannunga!';
+      const askPrompt = voiceSessionActiveRef.current
+        ? 'Enna SMS anuppanum? Sollunga!'
+        : 'Enna SMS anuppanum? Keela text box-la type pannunga!';
       const nextIdx = messages.length + 1;
       setMessages((prev) => [
         ...prev,
         { role: 'user', text, timestamp: Date.now() },
         { role: 'assistant', text: askPrompt, timestamp: Date.now() },
       ]);
-      setTimeout(() => inputRef.current?.focus?.(), 60);
+      recordVoiceTurn(text, askPrompt, 'Started guided SMS flow');
+      if (!voiceSessionActiveRef.current) {
+        setTimeout(() => inputRef.current?.focus?.(), 60);
+      }
       if (shouldSpeak) speakText(askPrompt, nextIdx);
       return;
     }
@@ -808,9 +1032,23 @@ export default function AdminAiWidget() {
             pendingLeads: res.data.pendingLeads || null,
           },
         ]);
+        const actionTag = res.data.pendingFees
+          ? 'Pending fees checked'
+          : res.data.todayClasses
+          ? "Today's classes listed"
+          : res.data.attendanceSummary
+          ? 'Attendance summary checked'
+          : res.data.connectStudents
+          ? 'Connect students searched'
+          : res.data.smsDraft
+          ? 'SMS drafted'
+          : '';
+        recordVoiceTurn(text, res.data.reply, actionTag);
         triggerCelebrate();
         if (shouldSpeak && res.data.reply) {
           speakText(res.data.reply, nextReplyIdx);
+        } else if (voiceSessionActiveRef.current) {
+          scheduleVoiceRestart(400);
         }
       }
     } catch (err) {
@@ -1132,32 +1370,145 @@ export default function AdminAiWidget() {
             />
           </div>
 
-          {/* Centered Voice-First Agent Bhai Mascot Stage */}
-          <div className="shrink-0 px-4 py-2.5 bg-gradient-to-b from-[#0B1221]/[0.04] via-[#F5F3FF]/60 to-white/80 border-b border-purple-100/80 flex flex-col items-center justify-center text-center">
-            <div className="relative flex items-center justify-center bhai-hero-levitate">
-              {/* Ambient / Voice-Wave Halo Rings */}
+          {/* IMMERSIVE CENTERED LIVE VOICE MODE (ChatGPT-style Hands-Free Loop) */}
+          {isVoiceSessionActive ? (
+            <div className="flex-1 flex flex-col justify-between bhai-aurora-bg overflow-hidden">
+              <div className="flex-1 flex flex-col items-center justify-center px-5 py-6 text-center space-y-4 overflow-y-auto">
+                {/* Generously Padded Mascot Aura (Zero Clipped Rings, Pure Violet/Indigo/Gold) */}
+                <div className="relative py-5 px-5 flex items-center justify-center bhai-hero-levitate">
+                  <span
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute w-40 h-40 rounded-full blur-2xl transition-all duration-500 ${
+                      isListening
+                        ? 'bg-gradient-to-tr from-[#7C3AED]/45 via-[#6366F1]/35 to-[#FFD978]/45 scale-110'
+                        : isSpeaking
+                        ? 'bg-gradient-to-tr from-[#A855F7]/45 via-[#7C3AED]/35 to-[#FFD978]/45 bhai-halo-breathe'
+                        : 'bg-gradient-to-tr from-[#7C3AED]/25 via-[#6366F1]/20 to-[#FFD978]/25'
+                    }`}
+                  />
+                  <div className="relative z-10">
+                    <AgentBhaiMascot
+                      state={sending ? 'thinking' : mascotState}
+                      isSpeaking={isSpeaking}
+                      size="hero"
+                    />
+                  </div>
+                </div>
+
+                {/* Animated Voice Equalizer Pill Bars */}
+                <VoiceEqualizerBars active={isListening || isSpeaking} />
+
+                {/* Clean Status & Live Transcript Caption */}
+                <div className="space-y-1.5 max-w-xs mx-auto">
+                  <p className="text-xs font-bold tracking-wide text-[#6D28D9]">
+                    {isVoiceMuted
+                      ? 'Voice paused'
+                      : isListening
+                      ? 'Listening...'
+                      : sending
+                      ? 'Thinking...'
+                      : isSpeaking
+                      ? 'Agent Bhai is speaking...'
+                      : 'Ready — speak anytime'}
+                  </p>
+                  {liveTranscript ? (
+                    <p className="text-xs font-medium text-slate-700 bg-white/80 backdrop-blur-md border border-purple-100 rounded-xl px-3 py-1.5 shadow-2xs line-clamp-2">
+                      &ldquo;{liveTranscript}&rdquo;
+                    </p>
+                  ) : lastVoiceCaption ? (
+                    <p className="text-[11px] text-slate-500 leading-relaxed line-clamp-3">
+                      {lastVoiceCaption}
+                    </p>
+                  ) : (
+                    <p className="text-[11px] text-slate-500">
+                      Say &ldquo;Bye&rdquo; or &ldquo;Pothum&rdquo; anytime to finish
+                    </p>
+                  )}
+                </div>
+
+                {/* Inline SMS Confirmation Card inside Voice Mode when awaiting_confirm */}
+                {smsDraftFlow === 'awaiting_confirm' && pendingSmsMessage && pendingSmsKey && (() => {
+                  const gState = actionStates[pendingSmsKey] || { stage: 'idle' };
+                  return (
+                    <div className="w-full max-w-sm rounded-2xl bg-white/95 backdrop-blur-md border border-purple-200 shadow-sm p-3.5 text-left space-y-2.5">
+                      <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        <span className="inline-flex items-center gap-1 text-[#6D28D9]">
+                          <Send className="w-3 h-3" />
+                          Confirm SMS
+                        </span>
+                        <span>Say &ldquo;Yes&rdquo; or tap</span>
+                      </div>
+                      <p className="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-xs text-slate-900 whitespace-pre-wrap">
+                        {pendingSmsMessage}
+                      </p>
+                      {gState.stage === 'loading' ? (
+                        <div className="w-full py-2 rounded-xl bg-emerald-500/85 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5">
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          <span>Sending...</span>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              executeGuidedSmsSend(pendingSmsKey, pendingSmsMessage, true)
+                            }
+                            className="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            <span>Send SMS</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => cancelGuidedSms(pendingSmsKey, true)}
+                            className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+              </div>
+
+              {/* Bottom Controls Dock (Mute/Resume + End Voice) */}
+              <div className="shrink-0 px-5 py-4 bg-white/85 backdrop-blur-md border-t border-purple-100/80 flex items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={toggleVoiceMute}
+                  className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                    isVoiceMuted
+                      ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200'
+                      : 'bg-gradient-to-r from-[#7C3AED] to-[#6366F1] text-white shadow-[0_6px_18px_rgba(124,58,237,0.35)] hover:brightness-105'
+                  }`}
+                >
+                  {isVoiceMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                  <span>{isVoiceMuted ? 'Resume' : 'Mute'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={endVoiceSession}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#0B1221] hover:bg-slate-800 text-white text-xs font-bold shadow-sm border border-[#FFD978]/40 transition-all cursor-pointer"
+                >
+                  <PhoneOff className="w-3.5 h-3.5 text-[#FFD978]" />
+                  <span>End</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+          {/* Sleek Unclipped Centered Agent Bhai Voice Stage (Zero Red/Pink Colors) */}
+          <div className="shrink-0 px-4 py-5 overflow-hidden bg-gradient-to-b from-[#7C3AED]/[0.06] via-[#F5F3FF]/60 to-white/90 border-b border-purple-100/80 flex flex-col items-center justify-center text-center">
+            <div className="relative py-1 px-4 flex items-center justify-center bhai-hero-levitate">
               <span
                 aria-hidden="true"
-                className={`pointer-events-none absolute rounded-full blur-xl transition-all duration-300 ${
-                  isListening
-                    ? 'w-28 h-28 bg-gradient-to-tr from-rose-500/35 via-purple-500/30 to-amber-400/35 animate-pulse'
-                    : isSpeaking
-                    ? 'w-28 h-28 bg-gradient-to-tr from-[#8B5CF6]/40 via-[#C084FC]/30 to-[#F59E0B]/40 bhai-halo-breathe'
-                    : 'w-24 h-24 bg-gradient-to-tr from-[#8B5CF6]/25 via-[#C084FC]/15 to-[#F59E0B]/25 bhai-halo-breathe'
+                className={`pointer-events-none absolute w-24 h-24 rounded-full blur-2xl transition-all duration-300 ${
+                  isSpeaking
+                    ? 'bg-gradient-to-tr from-[#7C3AED]/40 via-[#6366F1]/30 to-[#FFD978]/40 bhai-halo-breathe'
+                    : 'bg-gradient-to-tr from-[#7C3AED]/25 via-[#A855F7]/18 to-[#FFD978]/25 bhai-halo-breathe'
                 }`}
               />
-              {isListening && (
-                <>
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute w-20 h-20 rounded-full border-2 border-rose-400/70 animate-ping"
-                  />
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute w-24 h-24 rounded-full border-2 border-purple-400/50 animate-ping [animation-delay:300ms]"
-                  />
-                </>
-              )}
               <div className="relative z-10">
                 <AgentBhaiMascot
                   state={sending ? 'thinking' : mascotState}
@@ -1166,23 +1517,24 @@ export default function AdminAiWidget() {
                 />
               </div>
             </div>
-            <p className="mt-1 text-[11px] font-semibold text-slate-600 truncate max-w-full">
-              {isListening ? (
-                <span className="text-rose-600">
-                  Listening...{liveTranscript ? ` "${liveTranscript}"` : ''}
-                </span>
-              ) : isSpeaking ? (
-                <span className="text-purple-700">Agent Bhai is speaking...</span>
+            {(isListening || isSpeaking) && (
+              <div className="mt-1">
+                <VoiceEqualizerBars active={true} />
+              </div>
+            )}
+            <p className="mt-1.5 text-[11px] font-semibold text-slate-600 truncate max-w-full">
+              {isSpeaking ? (
+                <span className="text-[#6D28D9]">Agent Bhai is speaking...</span>
               ) : sending ? (
-                <span className="text-purple-700">Thinking...</span>
+                <span className="text-[#6D28D9]">Thinking...</span>
               ) : smsDraftFlow === 'awaiting_message' ? (
-                <span className="text-amber-700">Type or speak the SMS message below</span>
+                <span className="text-amber-700">Type or tap mic to speak the SMS message</span>
               ) : smsDraftFlow === 'awaiting_confirm' ? (
                 <span className="text-emerald-700">
                   Say &ldquo;Send&rdquo; / &ldquo;Yes&rdquo; or tap Send SMS to confirm
                 </span>
               ) : (
-                'Tap mic or type to talk with Agent Bhai'
+                'Tap mic for Live Voice or type below'
               )}
             </p>
           </div>
@@ -1190,7 +1542,7 @@ export default function AdminAiWidget() {
           {/* Chat Feed with Subtle Cosmic Aurora Mesh Gradient */}
           <div
             ref={scrollRef}
-            className="flex-1 min-h-[240px] overflow-y-auto overscroll-contain p-3.5 space-y-3 bhai-aurora-bg"
+            className="flex-1 min-h-[220px] overflow-y-auto overscroll-contain p-3.5 space-y-3 bhai-aurora-bg"
           >
 
             {messages.map((msg, idx) => {
@@ -1208,7 +1560,31 @@ export default function AdminAiWidget() {
                     msg.role === 'user' ? 'items-end' : 'items-start'
                   } space-y-2 bhai-msg-in`}
                 >
-                  {msg.role === 'user' ? (
+                  {msg.voiceSessionSummary ? (
+                    <div className="w-full rounded-2xl bg-white/95 backdrop-blur-md border border-purple-200/90 shadow-xs p-3.5 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#6D28D9]">
+                          <Sparkles className="w-3.5 h-3.5 text-[#F59E0B]" />
+                          Voice Session Summary
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500 bg-purple-50 border border-purple-100 px-2 py-0.5 rounded-full">
+                          <Clock className="w-3 h-3 text-[#7C3AED]" />
+                          {msg.voiceSessionSummary.durationLabel} · {msg.voiceSessionSummary.turnCount}{' '}
+                          {msg.voiceSessionSummary.turnCount === 1 ? 'turn' : 'turns'}
+                        </span>
+                      </div>
+                      {msg.voiceSessionSummary.highlights?.length > 0 && (
+                        <ul className="space-y-1 text-[11px] text-slate-700">
+                          {msg.voiceSessionSummary.highlights.map((h, hIdx) => (
+                            <li key={hIdx} className="flex items-start gap-1.5 leading-snug">
+                              <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-[#7C3AED] shrink-0" />
+                              <span>{h}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  ) : msg.role === 'user' ? (
                     <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-gradient-to-r from-[#0B1221] to-indigo-950 text-white px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-wrap shadow-sm border border-indigo-900/40">
                       {msg.text}
                     </div>
@@ -2230,10 +2606,10 @@ export default function AdminAiWidget() {
               </div>
             )}
             <div
-              className={`flex items-center gap-1.5 p-1 rounded-2xl border transition-all duration-200 focus-within:bg-white focus-within:border-purple-400 focus-within:ring-2 focus-within:ring-purple-400/25 focus-within:shadow-[0_0_0_3px_rgba(245,158,11,0.12)] ${
+              className={`flex items-center gap-1.5 p-1.5 rounded-2xl border backdrop-blur-md transition-all duration-200 focus-within:bg-white focus-within:border-[#7C3AED]/60 focus-within:ring-2 focus-within:ring-[#7C3AED]/20 ${
                 smsDraftFlow === 'awaiting_message'
-                  ? 'bg-amber-50/70 border-amber-400 ring-2 ring-amber-300/50'
-                  : 'bg-slate-50/90 border-slate-200/90'
+                  ? 'bg-amber-50/75 border-amber-300 ring-2 ring-amber-200/60'
+                  : 'bg-white/90 border-purple-200/70 shadow-xs'
               }`}
             >
               <input
@@ -2245,10 +2621,6 @@ export default function AdminAiWidget() {
                 placeholder={
                   limitReached
                     ? 'Daily AI limit reached'
-                    : isListening
-                    ? voiceLang === 'ta-LK'
-                      ? 'கேட்கிறேன்... பேசுங்கள்!'
-                      : 'Listening... speak now!'
                     : smsDraftFlow === 'awaiting_message'
                     ? 'Type the SMS message to send...'
                     : smsDraftFlow === 'awaiting_confirm'
@@ -2262,27 +2634,21 @@ export default function AdminAiWidget() {
                 disabled={sending || limitReached}
                 onClick={toggleVoiceInput}
                 className={`p-2 rounded-xl shrink-0 transition-all duration-200 cursor-pointer disabled:opacity-50 ${
-                  isListening
-                    ? 'bg-rose-500 text-white ring-4 ring-rose-400/35 animate-pulse shadow-sm'
-                    : smsDraftFlow !== 'idle'
-                    ? 'bg-purple-600 hover:bg-purple-700 text-white ring-2 ring-purple-400/50 shadow-sm'
-                    : 'bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200/80'
+                  smsDraftFlow !== 'idle'
+                    ? 'bg-gradient-to-r from-[#7C3AED] to-[#6366F1] text-white ring-2 ring-[#7C3AED]/35 shadow-[0_4px_14px_rgba(124,58,237,0.35)] hover:brightness-105'
+                    : 'bg-gradient-to-r from-[#7C3AED]/10 to-[#6366F1]/10 hover:from-[#7C3AED] hover:to-[#6366F1] text-[#6D28D9] hover:text-white border border-purple-200/80'
                 }`}
-                aria-label={isListening ? 'Stop voice input' : 'Start voice input'}
-                title={
-                  isListening
-                    ? 'Tap to stop listening'
-                    : 'Voice input (auto-sends when you finish speaking)'
-                }
+                aria-label="Start Live Voice Mode"
+                title="Start Live Voice Mode (hands-free conversation)"
               >
-                {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                <Mic className="w-4 h-4" />
               </button>
               <button
                 type="submit"
                 disabled={sending || limitReached || !input.trim()}
                 className={`p-2 rounded-xl shrink-0 transition-all duration-200 cursor-pointer disabled:cursor-not-allowed ${
                   input.trim() && !sending && !limitReached
-                    ? 'bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500 text-[#0B1221] shadow-[0_4px_14px_rgba(245,158,11,0.4)] hover:scale-105 active:scale-95'
+                    ? 'bg-gradient-to-r from-[#FFD978] via-amber-400 to-amber-500 text-[#0B1221] shadow-[0_4px_14px_rgba(245,158,11,0.35)] hover:scale-105 active:scale-95'
                     : 'bg-slate-200 text-slate-400 opacity-70'
                 } ${sendSwoosh ? 'scale-110 -translate-y-0.5 rotate-12' : ''}`}
                 aria-label="Send message"
@@ -2291,6 +2657,8 @@ export default function AdminAiWidget() {
               </button>
             </div>
           </form>
+            </>
+          )}
 
           <style>{`
             @keyframes bhaiMsgIn {
@@ -2309,8 +2677,16 @@ export default function AdminAiWidget() {
               0%, 100% { opacity: 0.55; transform: scale(0.95); }
               50% { opacity: 0.9; transform: scale(1.08); }
             }
+            @keyframes bhaiEqBounce {
+              0%, 100% { transform: scaleY(0.35); }
+              50% { transform: scaleY(1.15); }
+            }
             .bhai-msg-in { animation: bhaiMsgIn 0.26s ease-out both; }
             .bhai-stagger-2 { animation: bhaiMsgIn 0.36s ease-out 0.1s both; }
+            .bhai-eq-bar {
+              transform-origin: center;
+              animation: bhaiEqBounce 0.65s ease-in-out infinite;
+            }
             .bhai-shimmer-bar {
               background: linear-gradient(90deg, #8B5CF6, #F59E0B, #A78BFA, #FBBF24, #8B5CF6);
               background-size: 200% 100%;
