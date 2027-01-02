@@ -32,7 +32,6 @@ import {
   Square,
   PhoneOff,
   Clock,
-  Radio,
 } from 'lucide-react';
 
 const VOICE_LANG_STORAGE_KEY = 'edunexa_agent_bhai_voice_lang';
@@ -663,18 +662,31 @@ export default function AdminAiWidget() {
 
     try {
       const token = localStorage.getItem('edunexa_token');
-      const res = await fetch(`${API_BASE}/ai/speak`, {
+      const headers = {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      };
+      const payload = JSON.stringify({
+        text: cleaned,
+        lang: langOverride || voiceLang,
+      });
+
+      // Primary: Gemini Live Fola voice (/api/ai/speak-fola), graceful fallback to /api/ai/speak
+      let res = await fetch(`${API_BASE}/ai/speak-fola`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({
-          text: cleaned,
-          lang: langOverride || voiceLang,
-        }),
+        headers,
+        body: payload,
         signal: controller.signal,
       });
+
+      if (!res.ok && speechQueueIdRef.current === queueId) {
+        res = await fetch(`${API_BASE}/ai/speak`, {
+          method: 'POST',
+          headers,
+          body: payload,
+          signal: controller.signal,
+        });
+      }
 
       clearTimeout(timeoutId);
       if (speechQueueIdRef.current !== queueId) return;
@@ -1579,25 +1591,6 @@ export default function AdminAiWidget() {
                 {usage.remaining}/{usage.limit} left today
                 {Number(usage.bonusCredits || 0) > 0 && ` • +${usage.bonusCredits}`}
               </span>
-              <button
-                type="button"
-                disabled={limitReached}
-                onClick={() => {
-                  stopSpeaking();
-                  stopListening(true);
-                  setLiveGeminiOpen((v) => !v);
-                }}
-                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold transition-colors cursor-pointer disabled:opacity-40 ${
-                  liveGeminiOpen
-                    ? 'bg-gradient-to-r from-[#7C3AED] to-[#6366F1] text-white shadow-xs'
-                    : 'bg-white/10 hover:bg-white/20 text-[#FFD978]'
-                }`}
-                aria-label="Toggle Gemini Live Voice Mode"
-                title="Real-Time Gemini Live Voice (Fola • Tamil / Sinhala / English)"
-              >
-                <Radio className="w-3 h-3" />
-                <span>Live</span>
-              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -2927,14 +2920,18 @@ export default function AdminAiWidget() {
               <button
                 type="button"
                 disabled={sending || limitReached}
-                onClick={toggleVoiceInput}
+                onClick={() => {
+                  stopSpeaking();
+                  stopListening(true);
+                  setLiveGeminiOpen(true);
+                }}
                 className={`p-2 rounded-xl shrink-0 transition-all duration-200 cursor-pointer disabled:opacity-50 ${
                   smsDraftFlow !== 'idle'
                     ? 'bg-gradient-to-r from-[#7C3AED] to-[#6366F1] text-white ring-2 ring-[#7C3AED]/35 shadow-[0_4px_14px_rgba(124,58,237,0.35)] hover:brightness-105'
                     : 'bg-gradient-to-r from-[#7C3AED]/10 to-[#6366F1]/10 hover:from-[#7C3AED] hover:to-[#6366F1] text-[#6D28D9] hover:text-white border border-purple-200/80'
                 }`}
                 aria-label="Start Live Voice Mode"
-                title="Start Live Voice Mode (hands-free conversation)"
+                title="Live Voice Mode (Fola • Tamil, Sinhala & English)"
               >
                 <Mic className="w-4 h-4" />
               </button>

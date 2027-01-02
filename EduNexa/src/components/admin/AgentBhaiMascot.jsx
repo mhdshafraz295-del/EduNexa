@@ -2,8 +2,8 @@ import React from 'react';
 
 /**
  * Reusable Animated Purple Mascot ("Agent Bhai")
- * States: 'idle' | 'thinking' | 'sending' | 'celebrating'
- * Sizes: 'xs' (24px) | 'sm' (32px) | 'md' (42px) | 'lg' (72px)
+ * States: 'idle' | 'thinking' | 'sending' | 'celebrating' | 'speaking'
+ * Sizes: 'xs' (24px) | 'sm' (32px) | 'md' (42px) | 'lg' (72px) | 'hero'
  */
 const SIZE_MAP = {
   xs: 'w-6 h-6',
@@ -13,25 +13,46 @@ const SIZE_MAP = {
   hero: 'w-32 h-32 sm:w-36 sm:h-36',
 };
 
-export default function AgentBhaiMascot({ state = 'idle', size = 'md', className = '' }) {
+export default function AgentBhaiMascot({
+  state = 'idle',
+  isSpeaking = false,
+  size = 'md',
+  className = '',
+}) {
   const sizeClass = SIZE_MAP[size] || SIZE_MAP.md;
+  const talking = Boolean(isSpeaking || state === 'speaking');
 
-  const animClass =
-    state === 'celebrating'
-      ? 'bhai-celebrate'
-      : state === 'thinking'
-      ? 'bhai-think'
-      : state === 'sending'
-      ? 'bhai-send'
-      : 'bhai-float';
+  const animClass = talking
+    ? 'bhai-talk-bob'
+    : state === 'celebrating'
+    ? 'bhai-celebrate'
+    : state === 'thinking'
+    ? 'bhai-think'
+    : state === 'sending'
+    ? 'bhai-send'
+    : 'bhai-float';
 
   return (
     <div className={`relative inline-flex items-center justify-center select-none shrink-0 ${sizeClass} ${className}`}>
+      {/* Pulsing Purple & Gold Sound-Wave Rings while Speaking */}
+      {talking && (
+        <>
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 rounded-full border-2 border-[#A78BFA]/70 bhai-wave-ring-1"
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 rounded-full border-2 border-[#F59E0B]/65 bhai-wave-ring-2"
+          />
+        </>
+      )}
+
       <svg
         viewBox="0 0 100 100"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        className={`w-full h-full overflow-visible ${animClass}`}
+        className={`relative z-10 w-full h-full overflow-visible ${animClass}`}
         aria-hidden="true"
       >
         <defs>
@@ -124,7 +145,22 @@ export default function AgentBhaiMascot({ state = 'idle', size = 'md', className
         <ellipse cx="67" cy="54" rx="4.2" ry="2.4" fill="#F472B6" fillOpacity="0.45" />
 
         {/* Facial Expressions by State */}
-        {state === 'thinking' ? (
+        {talking ? (
+          <>
+            {/* Bright friendly blinking eyes while speaking */}
+            <g className="bhai-eyes">
+              <circle cx="40" cy="46" r="4.8" fill="#0B132B" />
+              <circle cx="60" cy="46" r="4.8" fill="#0B132B" />
+              <circle cx="38.5" cy="44.3" r="1.6" fill="#FFFFFF" />
+              <circle cx="58.5" cy="44.3" r="1.6" fill="#FFFFFF" />
+            </g>
+            {/* Animated Lip-Sync Mouth */}
+            <g className="bhai-lip-sync">
+              <ellipse cx="50" cy="57" rx="5.6" ry="4.4" fill="#0B132B" />
+              <ellipse cx="50" cy="59.2" rx="3.1" ry="1.6" fill="#FB7185" />
+            </g>
+          </>
+        ) : state === 'thinking' ? (
           <>
             {/* Focused closed thinking eyes */}
             <path d="M35 47Q40 51 45 47" stroke="#0B132B" strokeWidth="2.8" strokeLinecap="round" />
@@ -142,7 +178,7 @@ export default function AgentBhaiMascot({ state = 'idle', size = 'md', className
           </>
         ) : (
           <>
-            {/* Bright friendly eyes with shine */}
+            {/* Bright friendly eyes with natural blink */}
             <g className="bhai-eyes">
               <circle cx="40" cy="46" r="4.8" fill="#0B132B" />
               <circle cx="60" cy="46" r="4.8" fill="#0B132B" />
@@ -159,6 +195,30 @@ export default function AgentBhaiMascot({ state = 'idle', size = 'md', className
         @keyframes bhaiFloat {
           0%, 100% { transform: translateY(0px); }
           50% { transform: translateY(-4px); }
+        }
+        @keyframes bhaiTalkBob {
+          0%, 100% { transform: translateY(0px) rotate(0deg); }
+          25% { transform: translateY(-3px) rotate(-1.5deg); }
+          75% { transform: translateY(-2px) rotate(1.5deg); }
+        }
+        @keyframes bhaiLipSync {
+          0%   { transform: scaleY(0.32) scaleX(1.06); }
+          22%  { transform: scaleY(1.12) scaleX(0.95); }
+          45%  { transform: scaleY(0.45) scaleX(1.03); }
+          70%  { transform: scaleY(0.98) scaleX(0.96); }
+          88%  { transform: scaleY(0.55) scaleX(1.02); }
+          100% { transform: scaleY(0.32) scaleX(1.06); }
+        }
+        @keyframes bhaiBlink {
+          0%, 44%, 48%, 92%, 100% { transform: scaleY(1) translateX(0px) rotate(0deg); }
+          22% { transform: scaleY(1) translateX(1.2px) rotate(1.5deg); }
+          46% { transform: scaleY(0.14) translateX(0px) rotate(0deg); }
+          70% { transform: scaleY(1) translateX(-1.2px) rotate(-1.5deg); }
+          95% { transform: scaleY(0.12) translateX(0px) rotate(0deg); }
+        }
+        @keyframes bhaiSoundWave {
+          0%   { transform: scale(0.92); opacity: 0.78; }
+          100% { transform: scale(1.48); opacity: 0; }
         }
         @keyframes bhaiThink {
           0%, 100% { transform: translateY(0px) rotate(-2deg); }
@@ -185,6 +245,11 @@ export default function AgentBhaiMascot({ state = 'idle', size = 'md', className
           50% { opacity: 1; transform: scale(1.1); }
         }
         .bhai-float { animation: bhaiFloat 2.8s ease-in-out infinite; }
+        .bhai-talk-bob { animation: bhaiTalkBob 0.7s ease-in-out infinite; }
+        .bhai-lip-sync { transform-origin: 50px 56.5px; animation: bhaiLipSync 0.24s ease-in-out infinite; }
+        .bhai-eyes { transform-origin: 50px 46px; animation: bhaiBlink 3.6s ease-in-out infinite; }
+        .bhai-wave-ring-1 { animation: bhaiSoundWave 1.25s ease-out infinite; }
+        .bhai-wave-ring-2 { animation: bhaiSoundWave 1.25s ease-out 0.55s infinite; }
         .bhai-think { animation: bhaiThink 1.6s ease-in-out infinite; }
         .bhai-send { animation: bhaiSend 0.55s ease-out; }
         .bhai-celebrate { animation: bhaiCelebrate 0.75s ease-in-out 2; }

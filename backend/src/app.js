@@ -40,7 +40,7 @@ import aiSuperAdminRoutes from './routes/aiSuperAdmin.routes.js';
 import { authenticate } from './middleware/auth.middleware.js';
 import { tenantMiddleware } from './middleware/tenant.middleware.js';
 import { requireRoles } from './middleware/role.middleware.js';
-import { speakAdminAiText } from './controllers/aiSpeech.controller.js';
+import { speakAdminAiText, speakAdminAiTextFola } from './controllers/aiSpeech.controller.js';
 import pushRoutes from './routes/push.routes.js';
 
 import path from 'path';
@@ -118,6 +118,7 @@ app.use('/api/community', communityRouter);
 app.use('/api/users', userAvatarRouter);
 app.use('/api/sms', smsRoutes);
 app.post('/api/ai/speak', authenticate, tenantMiddleware, requireRoles('ADMIN', 'SUPER_ADMIN'), speakAdminAiText);
+app.post('/api/ai/speak-fola', authenticate, tenantMiddleware, requireRoles('ADMIN', 'SUPER_ADMIN'), speakAdminAiTextFola);
 app.use('/api/ai/admin', aiAdminRoutes);
 app.use('/api/ai/super-admin', aiSuperAdminRoutes);
 app.use('/api/push', pushRoutes);

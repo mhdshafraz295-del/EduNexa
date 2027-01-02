@@ -1,4 +1,118 @@
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
+import { GoogleGenAI, Modality } from '@google/genai';
+
+const DEFAULT_LIVE_MODEL = process.env.GEMINI_LIVE_MODEL || 'gemini-live-1';
+const DEFAULT_LIVE_VOICE = process.env.GEMINI_LIVE_VOICE || 'Fola';
+
+function wrapPcm24kToWav(pcmBuffer) {
+  const sampleRate = 24000;
+  const numChannels = 1;
+  const bitsPerSample = 16;
+  const byteRate = sampleRate * numChannels * (bitsPerSample / 8);
+  const blockAlign = numChannels * (bitsPerSample / 8);
+  const dataSize = pcmBuffer.length;
+  const header = Buffer.alloc(44);
+  header.write('RIFF', 0);
+  header.writeUInt32LE(36 + dataSize, 4);
+  header.write('WAVE', 8);
+  header.write('fmt ', 12);
+  header.writeUInt32LE(16, 16); // PCM chunk size
+  header.writeUInt16LE(1, 20);  // Audio format: PCM
+  header.writeUInt16LE(numChannels, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(byteRate, 28);
+  header.writeUInt16LE(blockAlign, 32);
+  header.writeUInt16LE(bitsPerSample, 34);
+  header.write('data', 36);
+  header.writeUInt32LE(dataSize, 40);
+  return Buffer.concat([header, pcmBuffer]);
+}
+
+async function synthesizeWithGeminiFola(cleanedText) {
+  const apiKey = String(process.env.GEMINI_API_KEY || '').trim();
+  if (!apiKey) throw new Error('GEMINI_API_KEY is not configured.');
+
+  const ai = new GoogleGenAI({ apiKey, apiVersion: 'v1beta' });
+  const pcmChunks = [];
+
+  await new Promise((resolve, reject) => {
+    let settled = false;
+    let session = null;
+    const finish = (err) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try {
+        session?.close?.();
+      } catch {}
+      if (err) reject(err);
+      else resolve();
+    };
+
+    const timer = setTimeout(() => finish(new Error('Fola synthesis timeout')), 14000);
+
+    ai.live
+      .connect({
+        model: DEFAULT_LIVE_MODEL,
+        config: {
+          responseModalities: [Modality.AUDIO],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: {
+                voiceName: DEFAULT_LIVE_VOICE,
+              },
+            },
+          },
+          systemInstruction: {
+            parts: [
+              {
+                text: 'You are a warm, natural text-to-speech narrator. Read the user provided text aloud verbatim in the same language (Tamil, Sinhala, or English) with clear, cheerful pronunciation. Do not add any extra commentary or greetings.',
+              },
+            ],
+          },
+        },
+        callbacks: {
+          onopen: () => {},
+          onmessage: (msg) => {
+            if (msg?.setupComplete && session) {
+              try {
+                session.sendClientContent({
+                  turns: [{ role: 'user', parts: [{ text: cleanedText }] }],
+                  turnComplete: true,
+                });
+              } catch (e) {
+                finish(e);
+              }
+              return;
+            }
+            const parts = msg?.serverContent?.modelTurn?.parts || [];
+            for (const part of parts) {
+              if (part?.inlineData?.data) {
+                pcmChunks.push(Buffer.from(part.inlineData.data, 'base64'));
+              }
+            }
+            if (msg?.serverContent?.turnComplete) {
+              finish(null);
+            }
+          },
+          onerror: (err) => finish(new Error(err?.message || 'Gemini Fola TTS error')),
+          onclose: () => {
+            if (pcmChunks.length > 0) finish(null);
+            else finish(new Error('Gemini Fola session closed before audio'));
+          },
+        },
+      })
+      .then((s) => {
+        session = s;
+      })
+      .catch(finish);
+  });
+
+  if (pcmChunks.length === 0) {
+    throw new Error('No PCM audio received from Fola');
+  }
+  return wrapPcm24kToWav(Buffer.concat(pcmChunks));
+}
 
 /**
  * Cleans text for Neural TTS while preserving ALL Tamil Unicode (\u0B80-\u0BFF).
@@ -78,6 +192,37 @@ async function synthesizeWithEdgeVoice(text, voiceName, prosody = {}) {
     }
   }
 }
+
+// POST /api/ai/speak-fola (Gemini Live Fola voice with graceful Edge Neural fallback)
+export const speakAdminAiTextFola = async (req, res) => {
+  try {
+    const rawText = String(req.body?.text || '').trim();
+    if (!rawText) {
+      return res.status(400).json({ success: false, message: 'Text is required.' });
+    }
+    const cleaned = cleanTextForNeuralTts(rawText);
+    if (!cleaned) {
+      return res.status(400).json({ success: false, message: 'No speakable text provided.' });
+    }
+
+    try {
+      const wavBuffer = await synthesizeWithGeminiFola(cleaned);
+      res.setHeader('Content-Type', 'audio/wav');
+      res.setHeader('Content-Length', wavBuffer.length);
+      res.setHeader('Cache-Control', 'no-store');
+      return res.send(wavBuffer);
+    } catch (folaErr) {
+      console.warn('[AI Speak Fola] Falling back to Edge Neural TTS:', folaErr?.message || folaErr);
+      return speakAdminAiText(req, res);
+    }
+  } catch (error) {
+    console.error('[AI Speak Fola] Error:', error?.message || error);
+    return res.status(500).json({
+      success: false,
+      message: error?.message || 'Failed to synthesize Fola speech.',
+    });
+  }
+};
 
 // POST /api/ai/speak
 export const speakAdminAiText = async (req, res) => {

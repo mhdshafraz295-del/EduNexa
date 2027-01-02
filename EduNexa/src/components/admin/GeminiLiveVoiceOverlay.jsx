@@ -14,16 +14,6 @@ import {
   Radio,
 } from 'lucide-react';
 
-const EQ_BARS = [
-  { color: '#7C3AED', delay: '0ms', height: 'h-3' },
-  { color: '#6366F1', delay: '120ms', height: 'h-5' },
-  { color: '#A855F7', delay: '220ms', height: 'h-7' },
-  { color: '#FFD978', delay: '80ms', height: 'h-8' },
-  { color: '#A855F7', delay: '260ms', height: 'h-7' },
-  { color: '#6366F1', delay: '160ms', height: 'h-5' },
-  { color: '#7C3AED', delay: '40ms', height: 'h-3' },
-];
-
 function buildLiveWsUrl() {
   const token = localStorage.getItem('edunexa_token') || '';
   const base = String(API_BASE || '/api').replace(/\/+$/, '');
@@ -90,10 +80,14 @@ function base64Pcm24kToFloat32(base64) {
   const view = new DataView(bytes.buffer);
   const sampleCount = Math.floor(len / 2);
   const float32 = new Float32Array(sampleCount);
+  let sumSq = 0;
   for (let i = 0; i < sampleCount; i++) {
-    float32[i] = view.getInt16(i * 2, true) / 32768;
+    const v = view.getInt16(i * 2, true) / 32768;
+    float32[i] = v;
+    sumSq += v * v;
   }
-  return float32;
+  const rms = sampleCount > 0 ? Math.sqrt(sumSq / sampleCount) : 0;
+  return { float32, rms };
 }
 
 function formatDuration(ms) {
@@ -106,22 +100,24 @@ function formatDuration(ms) {
 
 /**
  * Real-Time Gemini Live Duplex Voice Overlay (gemini-live-1 + Fola voice)
- * - Connects strictly via server-side WS proxy (/ws/ai/live) so GEMINI_API_KEY never touches the browser.
- * - Supports Tamil, Sinhala, and English real-time audio streaming, instant barge-in interruption,
- *   live transcription, and explicit SMS approval gate before sending.
+ * - Keeps our Agent Bhai ghost mascot wrapped in a rotating multi-color neon aura ring
+ *   pulsing in real time with mic RMS and Fola output RMS.
+ * - Live spoken words / Typing... / Speaking... pop directly out of the mascot's mouth area.
+ * - Enforces explicit Confirm & Send approval before any SMS send.
  */
 export default function GeminiLiveVoiceOverlay({ onClose, onSessionSummary }) {
   const [status, setStatus] = useState('connecting'); // 'connecting' | 'connected' | 'error'
   const [errorMsg, setErrorMsg] = useState('');
   const [isMuted, setIsMuted] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
-  const [isUserTalking, setIsUserTalking] = useState(false);
+  const [micLevel, setMicLevel] = useState(0); // 0..1 live mic energy
+  const [outputLevel, setOutputLevel] = useState(0); // 0..1 live Fola audio energy
   const [voiceName, setVoiceName] = useState('Fola');
   const [liveInputText, setLiveInputText] = useState('');
   const [liveOutputText, setLiveOutputText] = useState('');
   const [transcripts, setTranscripts] = useState([]); // [{ role: 'user'|'assistant', text }]
   const [pendingSmsDraft, setPendingSmsDraft] = useState(null);
-  const [smsSendState, setSmsSendState] = useState({ stage: 'idle', text: '' }); // idle | loading | done | error
+  const [smsSendState, setSmsSendState] = useState({ stage: 'idle', text: '' });
   const [textInput, setTextInput] = useState('');
 
   const wsRef = useRef(null);
@@ -147,7 +143,7 @@ export default function GeminiLiveVoiceOverlay({ onClose, onSessionSummary }) {
 
   useEffect(() => {
     transcriptEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [transcripts, liveInputText, liveOutputText, pendingSmsDraft]);
+  }, [transcripts, pendingSmsDraft]);
 
   // Immediately stop & flush all scheduled AI audio playback (used for barge-in & end-call)
   const stopPlaybackImmediate = useCallback(() => {
@@ -165,9 +161,10 @@ export default function GeminiLiveVoiceOverlay({ onClose, onSessionSummary }) {
       nextPlayTimeRef.current = 0;
     }
     setIsSpeaking(false);
+    setOutputLevel(0);
   }, []);
 
-  // Schedule gapless 24kHz PCM audio chunk playback
+  // Schedule gapless 24kHz PCM audio chunk playback + track real-time output RMS
   const enqueuePcmAudio = useCallback((base64Data) => {
     try {
       if (!playbackCtxRef.current) {
@@ -179,8 +176,10 @@ export default function GeminiLiveVoiceOverlay({ onClose, onSessionSummary }) {
         ctx.resume().catch(() => {});
       }
 
-      const float32 = base64Pcm24kToFloat32(base64Data);
+      const { float32, rms } = base64Pcm24kToFloat32(base64Data);
       if (float32.length === 0) return;
+
+      setOutputLevel(Math.min(1, rms * 5.2));
 
       const audioBuffer = ctx.createBuffer(1, float32.length, 24000);
       audioBuffer.copyToChannel(float32, 0);
@@ -200,6 +199,7 @@ export default function GeminiLiveVoiceOverlay({ onClose, onSessionSummary }) {
         activeSourcesRef.current.delete(source);
         if (activeSourcesRef.current.size === 0) {
           setIsSpeaking(false);
+          setOutputLevel(0);
         }
       };
 
@@ -258,13 +258,12 @@ export default function GeminiLiveVoiceOverlay({ onClose, onSessionSummary }) {
     const processor = ctx.createScriptProcessor(4096, 1, 1);
     processorRef.current = processor;
 
-    // Silent gain sink so ScriptProcessor fires without echoing mic to speakers
     const silentGain = ctx.createGain();
     silentGain.gain.value = 0;
 
     processor.onaudioprocess = (event) => {
       if (isMutedRef.current) {
-        setIsUserTalking(false);
+        setMicLevel(0);
         return;
       }
       const ws = wsRef.current;
@@ -272,15 +271,14 @@ export default function GeminiLiveVoiceOverlay({ onClose, onSessionSummary }) {
 
       const inputData = event.inputBuffer.getChannelData(0);
 
-      // Compute RMS energy for talking indicator + client-side barge-in interruption
       let sumSq = 0;
       for (let i = 0; i < inputData.length; i++) {
         sumSq += inputData[i] * inputData[i];
       }
       const rms = Math.sqrt(sumSq / inputData.length);
-      const talkingNow = rms > 0.025;
-      setIsUserTalking(talkingNow);
+      setMicLevel(Math.min(1, rms * 6.5));
 
+      // Instant client-side barge-in interruption
       if (isSpeakingRef.current && rms > 0.05) {
         bargeInFramesRef.current += 1;
         if (bargeInFramesRef.current >= 2) {
@@ -393,8 +391,17 @@ export default function GeminiLiveVoiceOverlay({ onClose, onSessionSummary }) {
       }
 
       if (msg.type === 'tool_result') {
-        if (msg.name === 'draftGsm7Sms' && msg.data && !msg.data.missingRequiredData && msg.data.smsText) {
-          setPendingSmsDraft(msg.data);
+        if (
+          msg.name === 'draftGsm7Sms' &&
+          msg.data &&
+          !msg.data.missingRequiredData &&
+          (msg.data.smsText || msg.data.rawBody)
+        ) {
+          // Persist draft on screen until user explicitly clicks Confirm & Send or Cancel
+          setPendingSmsDraft({
+            ...msg.data,
+            smsText: msg.data.smsText || msg.data.rawBody,
+          });
           setSmsSendState({ stage: 'idle', text: '' });
           toolHighlightsRef.current.push('Drafted SMS (awaiting approval)');
         } else if (msg.name === 'getTodayClasses') {
@@ -424,7 +431,7 @@ export default function GeminiLiveVoiceOverlay({ onClose, onSessionSummary }) {
 
     ws.onclose = (evt) => {
       if (!cancelled && evt.code !== 1000) {
-        setStatus((prev) => (prev === 'error' ? 'error' : 'error'));
+        setStatus('error');
         setErrorMsg((prev) => prev || evt.reason || 'Live Voice session disconnected.');
       }
     };
@@ -438,10 +445,13 @@ export default function GeminiLiveVoiceOverlay({ onClose, onSessionSummary }) {
   const handleToggleMute = () => {
     const nextMuted = !isMuted;
     setIsMuted(nextMuted);
-    if (nextMuted && wsRef.current?.readyState === WebSocket.OPEN) {
-      try {
-        wsRef.current.send(JSON.stringify({ type: 'audio_stream_end' }));
-      } catch {}
+    if (nextMuted) {
+      setMicLevel(0);
+      if (wsRef.current?.readyState === WebSocket.OPEN) {
+        try {
+          wsRef.current.send(JSON.stringify({ type: 'audio_stream_end' }));
+        } catch {}
+      }
     }
   };
 
@@ -455,7 +465,7 @@ export default function GeminiLiveVoiceOverlay({ onClose, onSessionSummary }) {
     wsRef.current.send(JSON.stringify({ type: 'text', text: clean }));
   };
 
-  // Explicit Admin Approval Gate: ONLY executes POST /api/sms/bulk when admin clicks Confirm & Send
+  // Explicit Admin Approval Gate: ONLY executes POST /api/sms/bulk on explicit click
   const handleConfirmSmsSend = async () => {
     if (!pendingSmsDraft || smsSendState.stage === 'loading') return;
     setSmsSendState({ stage: 'loading', text: '' });
@@ -507,11 +517,40 @@ export default function GeminiLiveVoiceOverlay({ onClose, onSessionSummary }) {
     onClose?.();
   };
 
-  const isActiveWave = isSpeaking || (isUserTalking && !isMuted);
+  // Real-time scale & glow driven by Fola's output RMS or user's mic RMS
+  const activeEnergy = isSpeaking ? outputLevel : isMuted ? 0 : micLevel;
+  const ringScale = 1 + activeEnergy * 0.16;
+  const ringOpacity = 0.58 + activeEnergy * 0.42;
+
+  // Mouth-emerged ("Kakkura") floating bubble content (replaces static status line)
+  const isTyping = textInput.trim().length > 0;
+  let mouthBubbleMode = null; // 'typing' | 'speaking' | 'user' | 'connecting' | 'muted'
+  let mouthBubbleText = '';
+  if (status === 'connecting') {
+    mouthBubbleMode = 'connecting';
+    mouthBubbleText = 'Connecting...';
+  } else if (isTyping) {
+    mouthBubbleMode = 'typing';
+    mouthBubbleText = 'Typing...';
+  } else if (liveOutputText) {
+    mouthBubbleMode = 'speaking';
+    mouthBubbleText = liveOutputText;
+  } else if (isSpeaking) {
+    mouthBubbleMode = 'speaking';
+    mouthBubbleText = 'Speaking...';
+  } else if (liveInputText) {
+    mouthBubbleMode = 'user';
+    mouthBubbleText = liveInputText;
+  } else if (isMuted) {
+    mouthBubbleMode = 'muted';
+    mouthBubbleText = 'Muted';
+  }
+
+  const mouthWords = mouthBubbleText ? mouthBubbleText.split(/\s+/).slice(-18) : [];
 
   return (
     <div className="flex-1 flex flex-col justify-between bhai-aurora-bg overflow-hidden">
-      {/* Top Status Strip */}
+      {/* Top Mini Strip */}
       <div className="shrink-0 px-4 py-2 bg-white/80 backdrop-blur-md border-b border-purple-100/80 flex items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#6D28D9]">
           <Radio className={`w-3.5 h-3.5 ${status === 'connected' ? 'text-emerald-500 animate-pulse' : 'text-amber-500'}`} />
@@ -522,56 +561,74 @@ export default function GeminiLiveVoiceOverlay({ onClose, onSessionSummary }) {
         </span>
       </div>
 
-      {/* Main Centered Stage + Live Transcript + SMS Approval Card */}
-      <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 flex flex-col items-center space-y-3">
-        {/* Centered Agent Bhai Mascot with Soft Violet/Indigo/Gold Aurora */}
-        <div className="relative py-3 px-5 flex items-center justify-center bhai-hero-levitate shrink-0">
-          <span
-            aria-hidden="true"
-            className={`pointer-events-none absolute w-36 h-36 rounded-full blur-2xl transition-all duration-500 ${
-              isSpeaking
-                ? 'bg-gradient-to-tr from-[#A855F7]/45 via-[#7C3AED]/35 to-[#FFD978]/45 bhai-halo-breathe'
-                : isUserTalking && !isMuted
-                ? 'bg-gradient-to-tr from-[#7C3AED]/45 via-[#6366F1]/35 to-[#FFD978]/40 scale-110'
-                : 'bg-gradient-to-tr from-[#7C3AED]/25 via-[#6366F1]/20 to-[#FFD978]/25'
-            }`}
-          />
-          <div className="relative z-10">
-            <AgentBhaiMascot
-              state={status === 'connecting' ? 'thinking' : 'idle'}
-              isSpeaking={isSpeaking}
-              size="lg"
-            />
-          </div>
-        </div>
-
-        {/* 7 Animated Equalizer Pill Bars */}
-        <div className="flex items-center justify-center gap-1 h-7 shrink-0" aria-hidden="true">
-          {EQ_BARS.map((bar, i) => (
+      {/* Main Centered Stage + Mouth-Emerged Text Stream + SMS Approval Card */}
+      <div className="flex-1 min-h-0 overflow-y-auto px-4 py-5 flex flex-col items-center space-y-3">
+        {/* Agent Bhai Ghost Mascot Wrapped in Rotating Multi-Color Neon Aura Ring */}
+        <div className="relative flex flex-col items-center shrink-0 pt-2 pb-1">
+          <div className="relative w-40 h-40 flex items-center justify-center">
+            {/* Soft Ambient Neon Bloom */}
             <span
-              key={i}
-              style={{ backgroundColor: bar.color, animationDelay: bar.delay }}
-              className={`w-1 rounded-full transition-all duration-300 ${
-                isActiveWave ? `${bar.height} bhai-eq-bar opacity-100` : 'h-1.5 opacity-35'
-              }`}
+              aria-hidden="true"
+              style={{
+                transform: `scale(${(ringScale * 1.06).toFixed(3)})`,
+                opacity: ringOpacity,
+              }}
+              className="pointer-events-none absolute inset-1 rounded-full blur-2xl transition-transform duration-100 ease-out bhai-neon-spin"
             />
-          ))}
-        </div>
+            {/* Crisp Rotating Multi-Color Neon Ring (Violet, Cyan, Gold, Coral) */}
+            <span
+              aria-hidden="true"
+              style={{
+                transform: `scale(${ringScale.toFixed(3)})`,
+                opacity: ringOpacity,
+              }}
+              className="pointer-events-none absolute inset-2.5 rounded-full p-[3px] transition-transform duration-100 ease-out bhai-neon-ring"
+            >
+              <span className="block w-full h-full rounded-full bg-white/85 backdrop-blur-md" />
+            </span>
 
-        {/* Live Status Caption */}
-        <p className="text-xs font-bold text-[#6D28D9] text-center">
-          {status === 'connecting'
-            ? 'Connecting to Gemini Live...'
-            : status === 'error'
-            ? 'Connection interrupted'
-            : isMuted
-            ? 'Microphone muted'
-            : isSpeaking
-            ? 'Agent Bhai is speaking... (speak anytime to interrupt)'
-            : isUserTalking
-            ? 'Listening...'
-            : 'Listening — speak in Tamil, Sinhala, or English'}
-        </p>
+            {/* Our Existing Agent Bhai Ghost Mascot */}
+            <div className="relative z-10 bhai-hero-levitate">
+              <AgentBhaiMascot
+                state={status === 'connecting' ? 'thinking' : 'idle'}
+                isSpeaking={isSpeaking}
+                size="hero"
+              />
+            </div>
+          </div>
+
+          {/* Mouth-Emerged ("Kakkura") Floating Glass Bubble & Live Letter/Word Stream */}
+          {mouthBubbleText && (
+            <div
+              key={`${mouthBubbleMode}-${mouthWords.length > 0 ? mouthWords[0] : ''}`}
+              className="relative z-20 -mt-5 max-w-[290px] px-3.5 py-2 rounded-2xl bg-white/90 backdrop-blur-md border border-purple-200/90 shadow-[0_8px_24px_rgba(124,58,237,0.16)] text-center origin-top bhai-mouth-pop"
+            >
+              {/* Tiny speech pointer pointing right into Agent Bhai's mouth */}
+              <span
+                aria-hidden="true"
+                className="absolute -top-1.5 left-1/2 -translate-x-1/2 w-3 h-3 rotate-45 bg-white/90 border-l border-t border-purple-200/90"
+              />
+              <div className="relative z-10 flex flex-wrap items-center justify-center gap-x-1 gap-y-0.5 text-[11.5px] font-semibold leading-snug">
+                {mouthWords.map((word, wIdx) => (
+                  <span
+                    key={`${wIdx}-${word}`}
+                    className={`inline-block bhai-word-spit ${
+                      mouthBubbleMode === 'speaking'
+                        ? 'text-[#0B1221]'
+                        : mouthBubbleMode === 'typing'
+                        ? 'text-[#6D28D9]'
+                        : mouthBubbleMode === 'user'
+                        ? 'text-indigo-700 italic'
+                        : 'text-slate-500'
+                    }`}
+                  >
+                    {word}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
 
         {errorMsg && (
           <div className="w-full max-w-sm rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] text-amber-900 flex items-start gap-2">
@@ -580,31 +637,41 @@ export default function GeminiLiveVoiceOverlay({ onClose, onSessionSummary }) {
           </div>
         )}
 
-        {/* Explicit SMS Approval Gate Card (Admin MUST confirm before SMS sends) */}
+        {/* Prominent Persistent SMS Approval Gate Card (Never auto-dismisses on turn_complete) */}
         {pendingSmsDraft && (
-          <div className="w-full max-w-sm rounded-2xl bg-white/95 backdrop-blur-md border border-purple-200 shadow-sm p-3 space-y-2 text-left">
+          <div className="w-full max-w-sm rounded-2xl bg-white/95 backdrop-blur-md border-2 border-purple-300 shadow-[0_8px_24px_rgba(124,58,237,0.14)] p-3.5 space-y-2.5 text-left">
             <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-500">
               <span className="inline-flex items-center gap-1 text-[#6D28D9]">
-                <Sparkles className="w-3 h-3 text-[#F59E0B]" />
+                <Sparkles className="w-3.5 h-3.5 text-[#F59E0B]" />
                 Approve SMS Draft
               </span>
               <span className="font-mono text-slate-700">
-                {pendingSmsDraft.recipientCount ?? 0} rec · {pendingSmsDraft.credits ?? 1} cr
+                {pendingSmsDraft.charCount ?? pendingSmsDraft.smsText.length} chars ·{' '}
+                {pendingSmsDraft.credits ?? 1} cr
               </span>
             </div>
-            <div className="rounded-xl bg-slate-50 border border-slate-200 p-2 text-[11px] font-mono text-slate-900 whitespace-pre-wrap">
+            {pendingSmsDraft.recipientLabel && (
+              <p className="text-[11px] font-semibold text-slate-600">
+                To: <span className="text-slate-900">{pendingSmsDraft.recipientLabel}</span>{' '}
+                ({pendingSmsDraft.recipientCount ?? 1})
+              </p>
+            )}
+            <div className="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-[11px] font-mono text-slate-900 whitespace-pre-wrap leading-relaxed">
               {pendingSmsDraft.smsText}
             </div>
 
             {smsSendState.stage === 'done' ? (
-              <div className="flex items-center justify-between py-1.5 px-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">
+              <div className="flex items-center justify-between py-2 px-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">
                 <span className="inline-flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4" />
                   {smsSendState.text}
                 </span>
                 <button
                   type="button"
-                  onClick={() => setPendingSmsDraft(null)}
+                  onClick={() => {
+                    setPendingSmsDraft(null);
+                    setSmsSendState({ stage: 'idle', text: '' });
+                  }}
                   className="text-[10px] underline text-emerald-800 cursor-pointer"
                 >
                   Dismiss
@@ -635,7 +702,7 @@ export default function GeminiLiveVoiceOverlay({ onClose, onSessionSummary }) {
                       setPendingSmsDraft(null);
                       setSmsSendState({ stage: 'idle', text: '' });
                     }}
-                    className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
+                    className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -645,39 +712,25 @@ export default function GeminiLiveVoiceOverlay({ onClose, onSessionSummary }) {
           </div>
         )}
 
-        {/* Live Transcript Feed */}
-        {(transcripts.length > 0 || liveInputText || liveOutputText) && (
+        {/* Recent Completed Turns */}
+        {transcripts.length > 0 && (
           <div className="w-full space-y-2 pt-1">
-            {transcripts.slice(-6).map((t, idx) => (
+            {transcripts.slice(-4).map((t, idx) => (
               <div
                 key={idx}
                 className={`flex ${t.role === 'user' ? 'justify-end' : 'justify-start'}`}
               >
                 <div
-                  className={`max-w-[85%] rounded-2xl px-3 py-2 text-[11px] leading-relaxed ${
+                  className={`max-w-[85%] rounded-2xl px-3 py-1.5 text-[11px] leading-relaxed ${
                     t.role === 'user'
                       ? 'bg-[#0B1221] text-white rounded-br-sm'
-                      : 'bg-white/90 text-slate-800 border border-purple-100 rounded-tl-sm shadow-2xs'
+                      : 'bg-white/85 text-slate-700 border border-purple-100 rounded-tl-sm shadow-2xs'
                   }`}
                 >
                   {t.text}
                 </div>
               </div>
             ))}
-            {liveInputText && (
-              <div className="flex justify-end">
-                <div className="max-w-[85%] rounded-2xl rounded-br-sm px-3 py-2 text-[11px] bg-indigo-900/80 text-white/90 italic">
-                  {liveInputText}
-                </div>
-              </div>
-            )}
-            {liveOutputText && (
-              <div className="flex justify-start">
-                <div className="max-w-[85%] rounded-2xl rounded-tl-sm px-3 py-2 text-[11px] bg-white/90 text-slate-700 border border-purple-200">
-                  {liveOutputText}
-                </div>
-              </div>
-            )}
             <div ref={transcriptEndRef} />
           </div>
         )}
@@ -734,6 +787,35 @@ export default function GeminiLiveVoiceOverlay({ onClose, onSessionSummary }) {
           </button>
         </div>
       </div>
+
+      <style>{`
+        @keyframes bhaiNeonSpin {
+          0% { transform: rotate(0deg); }
+          100% { transform: rotate(360deg); }
+        }
+        @keyframes bhaiMouthPop {
+          0% { opacity: 0; transform: scale(0.3) translateY(-10px); }
+          100% { opacity: 1; transform: scale(1) translateY(4px); }
+        }
+        @keyframes bhaiWordSpit {
+          0% { opacity: 0; transform: scale(0.45) translateY(-8px); }
+          100% { opacity: 1; transform: scale(1) translateY(0px); }
+        }
+        .bhai-neon-spin {
+          background: conic-gradient(from 0deg, #7C3AED, #22D3EE, #FFD978, #FB7185, #7C3AED);
+          animation: bhaiNeonSpin 5.5s linear infinite;
+        }
+        .bhai-neon-ring {
+          background: conic-gradient(from 0deg, #7C3AED, #22D3EE, #FFD978, #FB7185, #7C3AED);
+          animation: bhaiNeonSpin 4.2s linear infinite;
+        }
+        .bhai-mouth-pop {
+          animation: bhaiMouthPop 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        .bhai-word-spit {
+          animation: bhaiWordSpit 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+      `}</style>
     </div>
   );
 }
