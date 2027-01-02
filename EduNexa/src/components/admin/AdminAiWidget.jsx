@@ -48,16 +48,16 @@ function detectLanguageSwitchCommand(rawText) {
   const lower = text.toLowerCase();
 
   const tamilSwitchRegex =
-    /(tamil[\s-]*la\s+pesu|tamila\s+pesu|speak\s+in\s+tamil|switch\s+to\s+tamil|tamil\s+mode|தமிழ்ல\s*பேசு|தமிழில்\s*பேசு|^தமிழ்[.!?]*$)/i;
+    /(tamil[\s-]*(?:la|il)?[\s-]*(?:pes\w*|speak|mode|ves|bathil|reply)|(?:speak|talk|switch)\s+(?:in|to)\s+tamil|tamil\s*(?:la|mode)|தமிழ்ல\s*பேசு|தமிழில்\s*பேசு|தமிழ்)/i;
   const englishSwitchRegex =
-    /(english[\s-]*la\s+pesu|speak\s+in\s+english|switch\s+to\s+english|english\s+mode|ஆங்கிலத்தில்\s*பேசு|இங்கிலீஷ்)/i;
+    /(english[\s-]*(?:la|il)?[\s-]*(?:pes\w*|speak|mode|ves|reply)|(?:speak|talk|switch)\s+(?:in|to)\s+english|english\s*(?:la|mode)|ஆங்கில\S*|இங்கிலீஷ்)/i;
 
   if (tamilSwitchRegex.test(lower) || tamilSwitchRegex.test(text)) {
     const stripped = text.replace(tamilSwitchRegex, '').replace(/[,.\s!?-]+/g, '').trim();
     return {
       lang: 'ta-LK',
       confirmText: 'Okay! Inime naan Tamil-la pesuren!',
-      isPureCommand: stripped.length < 4,
+      isPureCommand: stripped.length < 5,
     };
   }
   if (englishSwitchRegex.test(lower) || englishSwitchRegex.test(text)) {
@@ -65,10 +65,32 @@ function detectLanguageSwitchCommand(rawText) {
     return {
       lang: 'en-IN',
       confirmText: "Okay! I'll speak in English from now on!",
-      isPureCommand: stripped.length < 4,
+      isPureCommand: stripped.length < 5,
     };
   }
   return null;
+}
+
+function isGuidedSmsTrigger(rawText) {
+  const text = String(rawText || '').trim();
+  if (!text) return false;
+  // Trigger guided flow only when user expresses bare SMS intent without already giving a phone number
+  if (/\b0?7\d{8}\b|\b947\d{8}\b/.test(text)) return false;
+  return /^(please\s+)?(sms\s*(send|anuppu|anuppunga|pannu|pannunga|அனுப்பு)|send\s*(an?\s*)?sms|anuppu\s*sms|sms\s*அனுப்பு|draft\s*sms)[.!?]*$/i.test(
+    text
+  );
+}
+
+function isConfirmCommand(rawText) {
+  const text = String(rawText || '').trim();
+  return /^(yes|yeah|yep|yup|ok|okay|sure|confirm|send|send\s*it|send\s*sms|anuppu|anuppunga|aama|aam|ஆமா|அனுப்பு)[.!?]*$/i.test(
+    text
+  );
+}
+
+function isCancelCommand(rawText) {
+  const text = String(rawText || '').trim();
+  return /^(no|nope|cancel|stop|nevermind|venaam|vendam|venam|வேண்டாம்)[.!?]*$/i.test(text);
 }
 
 function cleanTextForSpeech(raw) {
@@ -206,11 +228,17 @@ export default function AdminAiWidget() {
   // Voice Input (STT) & Cute Child-Like Voice Output (TTS)
   const [voiceLang, setVoiceLang] = useState(() => readSavedVoiceLang()); // 'en-IN' | 'ta-LK'
   const [isListening, setIsListening] = useState(false);
+  const [liveTranscript, setLiveTranscript] = useState('');
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [speakingMsgIdx, setSpeakingMsgIdx] = useState(null);
   const [autoSpeak, setAutoSpeak] = useState(true);
   const [voiceNotice, setVoiceNotice] = useState('');
   const [availableVoices, setAvailableVoices] = useState([]);
+
+  // Guided SMS Send Flow ('idle' | 'awaiting_message' | 'awaiting_confirm')
+  const [smsDraftFlow, setSmsDraftFlow] = useState('idle');
+  const [pendingSmsMessage, setPendingSmsMessage] = useState('');
+  const [pendingSmsKey, setPendingSmsKey] = useState(null);
 
   const [messages, setMessages] = useState([
     {
@@ -222,11 +250,15 @@ export default function AdminAiWidget() {
   ]);
 
   const scrollRef = useRef(null);
+  const inputRef = useRef(null);
   const celebrateTimerRef = useRef(null);
   const recognitionRef = useRef(null);
   const utteranceRef = useRef(null);
   const voiceNoticeTimerRef = useRef(null);
   const baseInputRef = useRef('');
+  const latestTranscriptRef = useRef('');
+  const manualStopVoiceRef = useRef(false);
+  const submitMessageRef = useRef(null);
   const isAdmin = user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN';
 
   useEffect(() => {
@@ -353,6 +385,7 @@ export default function AdminAiWidget() {
 
     try {
       window.speechSynthesis.cancel();
+      window.speechSynthesis.resume?.();
       const voices =
         availableVoices.length > 0
           ? availableVoices
@@ -387,6 +420,7 @@ export default function AdminAiWidget() {
       };
 
       utteranceRef.current = utterance;
+      window.speechSynthesis.resume?.();
       window.speechSynthesis.speak(utterance);
     } catch {
       setIsSpeaking(false);
@@ -394,12 +428,14 @@ export default function AdminAiWidget() {
     }
   };
 
-  const stopListening = () => {
+  const stopListening = (manual = false) => {
+    manualStopVoiceRef.current = manual;
     try {
       recognitionRef.current?.stop?.();
     } catch {}
     recognitionRef.current = null;
     setIsListening(false);
+    setLiveTranscript('');
   };
 
   const startVoiceInput = (fallbackLang = null) => {
@@ -412,6 +448,9 @@ export default function AdminAiWidget() {
     }
 
     stopSpeaking();
+    manualStopVoiceRef.current = false;
+    latestTranscriptRef.current = '';
+    setLiveTranscript('');
 
     const recognition = new SpeechRecognition();
     const targetLang = fallbackLang || voiceLang;
@@ -425,32 +464,14 @@ export default function AdminAiWidget() {
     };
     recognition.onresult = (event) => {
       let transcript = '';
-      let isFinal = false;
       for (let i = 0; i < event.results.length; i++) {
         transcript += event.results[i][0]?.transcript || '';
-        if (event.results[i].isFinal) isFinal = true;
       }
+      const cleanTranscript = transcript.trim();
+      latestTranscriptRef.current = cleanTranscript;
+      setLiveTranscript(cleanTranscript);
       const combined = `${baseInputRef.current}${transcript}`.trimStart();
       setInput(combined);
-
-      if (isFinal) {
-        const langSwitch = detectLanguageSwitchCommand(transcript);
-        if (langSwitch) {
-          updateVoiceLang(langSwitch.lang);
-          if (langSwitch.isPureCommand) {
-            stopListening();
-            setInput('');
-            const nextIdx = messages.length + 1;
-            setMessages((prev) => [
-              ...prev,
-              { role: 'user', text: transcript.trim(), timestamp: Date.now() },
-              { role: 'assistant', text: langSwitch.confirmText, timestamp: Date.now() },
-            ]);
-            triggerCelebrate();
-            speakText(langSwitch.confirmText, nextIdx);
-          }
-        }
-      }
     };
     recognition.onerror = (event) => {
       if (event?.error === 'language-not-supported' && !fallbackLang) {
@@ -459,6 +480,7 @@ export default function AdminAiWidget() {
         return;
       }
       setIsListening(false);
+      setLiveTranscript('');
       recognitionRef.current = null;
       if (event?.error === 'not-allowed' || event?.error === 'service-not-allowed') {
         showVoiceNotice('Microphone permission denied. Please allow mic access.');
@@ -468,7 +490,14 @@ export default function AdminAiWidget() {
     };
     recognition.onend = () => {
       setIsListening(false);
+      setLiveTranscript('');
       recognitionRef.current = null;
+      const captured = `${baseInputRef.current}${latestTranscriptRef.current}`.trim();
+      latestTranscriptRef.current = '';
+      if (!manualStopVoiceRef.current && captured) {
+        // Route ALL voice transcripts through the exact same unified submitMessage pipeline
+        submitMessageRef.current?.(captured, { fromVoice: true });
+      }
     };
 
     recognitionRef.current = recognition;
@@ -476,6 +505,7 @@ export default function AdminAiWidget() {
       recognition.start();
     } catch {
       setIsListening(false);
+      setLiveTranscript('');
       recognitionRef.current = null;
       showVoiceNotice('Could not start microphone.');
     }
@@ -483,7 +513,7 @@ export default function AdminAiWidget() {
 
   const toggleVoiceInput = () => {
     if (isListening) {
-      stopListening();
+      stopListening(true);
     } else {
       startVoiceInput();
     }
@@ -491,7 +521,7 @@ export default function AdminAiWidget() {
 
   const handleCloseWidget = () => {
     stopSpeaking();
-    stopListening();
+    stopListening(true);
     setOpen(false);
   };
 
@@ -561,14 +591,69 @@ export default function AdminAiWidget() {
     }
   };
 
-  const sendMessage = async (promptText) => {
+  // Guided SMS Send execution (reuses POST /api/sms/bulk)
+  const executeGuidedSmsSend = async (actionKey, messageText, shouldSpeak = true) => {
+    const cleanMsg = String(messageText || '').trim();
+    if (!cleanMsg) return;
+    triggerSendSwoosh();
+    setMascotState('thinking');
+    setCardAction(actionKey, { stage: 'loading' });
+    try {
+      const res = await apiRequest('/sms/bulk', {
+        method: 'POST',
+        body: JSON.stringify({
+          audience: 'ALL_ACTIVE',
+          message: cleanMsg,
+        }),
+      });
+      const sentCount = res?.data?.sent ?? res?.data?.total ?? 0;
+      setCardAction(actionKey, {
+        stage: 'done',
+        text: `SMS Sent! ✅ (${sentCount} ${sentCount === 1 ? 'student' : 'students'})`,
+      });
+      setSmsDraftFlow('idle');
+      setPendingSmsMessage('');
+      setPendingSmsKey(null);
+      triggerCelebrate();
+      if (shouldSpeak || autoSpeak) {
+        speakText('Done! SMS anuppitten!');
+      }
+    } catch (err) {
+      setMascotState('idle');
+      setCardAction(actionKey, {
+        stage: 'error',
+        text: err?.message || 'Failed to send SMS.',
+      });
+      if (shouldSpeak || autoSpeak) {
+        speakText('Sorry, SMS send aagala. Please try again.');
+      }
+    }
+  };
+
+  const cancelGuidedSms = (actionKey = pendingSmsKey, shouldSpeak = true) => {
+    if (actionKey) {
+      setCardAction(actionKey, { stage: 'cancelled' });
+    }
+    setSmsDraftFlow('idle');
+    setPendingSmsMessage('');
+    setPendingSmsKey(null);
+    if (shouldSpeak || autoSpeak) {
+      speakText('Okay, SMS cancelled!');
+    }
+  };
+
+  // Unified Command Pipeline for BOTH typed messages and voice transcripts
+  const submitMessage = async (promptText, options = {}) => {
+    const { fromVoice = false } = options;
     const text = String(promptText ?? input).trim();
     if (!text || sending) return;
 
-    stopListening();
+    stopListening(true);
     stopSpeaking();
 
-    // Detect natural language switch commands (e.g., "Tamil la pesu", "speak in English")
+    const shouldSpeak = fromVoice || autoSpeak;
+
+    // 1. Detect fuzzy Tamil / English language switch commands
     const langSwitch = detectLanguageSwitchCommand(text);
     if (langSwitch) {
       updateVoiceLang(langSwitch.lang);
@@ -588,6 +673,91 @@ export default function AdminAiWidget() {
       }
     }
 
+    // 2. Guided SMS Send Flow state machine ('idle' -> 'awaiting_message' -> 'awaiting_confirm')
+    if (smsDraftFlow === 'awaiting_message') {
+      setLinkPromptDismissed(true);
+      setShowInlineLinkForm(false);
+      setInput('');
+      if (isCancelCommand(text)) {
+        setSmsDraftFlow('idle');
+        setPendingSmsMessage('');
+        setPendingSmsKey(null);
+        const cancelReply = 'Okay, SMS cancelled!';
+        const nextIdx = messages.length + 1;
+        setMessages((prev) => [
+          ...prev,
+          { role: 'user', text, timestamp: Date.now() },
+          { role: 'assistant', text: cancelReply, timestamp: Date.now() },
+        ]);
+        if (shouldSpeak) speakText(cancelReply, nextIdx);
+        return;
+      }
+
+      const nextIdx = messages.length + 1;
+      const gKey = `guided-sms-${nextIdx}`;
+      const confirmPrompt =
+        "Indha message-ai anuppattumaa? Confirm panna 'Send SMS' click pannunga!";
+      setPendingSmsMessage(text);
+      setPendingSmsKey(gKey);
+      setSmsDraftFlow('awaiting_confirm');
+      setMessages((prev) => [
+        ...prev,
+        { role: 'user', text, timestamp: Date.now() },
+        {
+          role: 'assistant',
+          text: confirmPrompt,
+          timestamp: Date.now(),
+          guidedSmsConfirm: { message: text, actionKey: gKey },
+        },
+      ]);
+      if (shouldSpeak) speakText(confirmPrompt, nextIdx);
+      return;
+    }
+
+    if (smsDraftFlow === 'awaiting_confirm' && pendingSmsMessage) {
+      if (isConfirmCommand(text)) {
+        setInput('');
+        setMessages((prev) => [...prev, { role: 'user', text, timestamp: Date.now() }]);
+        executeGuidedSmsSend(pendingSmsKey, pendingSmsMessage, shouldSpeak);
+        return;
+      }
+      if (isCancelCommand(text)) {
+        setInput('');
+        const cancelReply = 'Okay, SMS cancelled!';
+        const nextIdx = messages.length + 1;
+        setMessages((prev) => [
+          ...prev,
+          { role: 'user', text, timestamp: Date.now() },
+          { role: 'assistant', text: cancelReply, timestamp: Date.now() },
+        ]);
+        cancelGuidedSms(pendingSmsKey, false);
+        if (shouldSpeak) speakText(cancelReply, nextIdx);
+        return;
+      }
+      // If user asks a totally new question while in confirm state, exit guided flow cleanly
+      setSmsDraftFlow('idle');
+      setPendingSmsMessage('');
+      setPendingSmsKey(null);
+    }
+
+    if (smsDraftFlow === 'idle' && isGuidedSmsTrigger(text)) {
+      setLinkPromptDismissed(true);
+      setShowInlineLinkForm(false);
+      setInput('');
+      setSmsDraftFlow('awaiting_message');
+      const askPrompt = 'Enna SMS anuppanum? Keela text box-la type pannunga!';
+      const nextIdx = messages.length + 1;
+      setMessages((prev) => [
+        ...prev,
+        { role: 'user', text, timestamp: Date.now() },
+        { role: 'assistant', text: askPrompt, timestamp: Date.now() },
+      ]);
+      setTimeout(() => inputRef.current?.focus?.(), 60);
+      if (shouldSpeak) speakText(askPrompt, nextIdx);
+      return;
+    }
+
+    // 3. Standard Backend AI Operations Agent request
     setLinkPromptDismissed(true);
     setShowInlineLinkForm(false);
     setInput('');
@@ -639,7 +809,7 @@ export default function AdminAiWidget() {
           },
         ]);
         triggerCelebrate();
-        if (autoSpeak && res.data.reply) {
+        if (shouldSpeak && res.data.reply) {
           speakText(res.data.reply, nextReplyIdx);
         }
       }
@@ -655,11 +825,12 @@ export default function AdminAiWidget() {
           });
         }
       } else {
+        const errText = err?.message || 'Sorry, I could not process that request right now.';
         setMessages((prev) => [
           ...prev,
           {
             role: 'assistant',
-            text: err?.message || 'Sorry, I could not process that request right now.',
+            text: errText,
             timestamp: Date.now(),
             isError: true,
           },
@@ -669,6 +840,10 @@ export default function AdminAiWidget() {
       setSending(false);
     }
   };
+
+  // Keep latest submitMessage ref synced for SpeechRecognition.onend
+  submitMessageRef.current = submitMessage;
+  const sendMessage = (promptText) => submitMessage(promptText, { fromVoice: false });
 
   // 1. Direct SMS Broadcast Send (reuses POST /api/sms/bulk — logs to Recent SMS History)
   const executeDirectSmsSend = async (actionKey, smsDraft) => {
@@ -957,37 +1132,66 @@ export default function AdminAiWidget() {
             />
           </div>
 
-          {/* State 2: Subtle Top Status Strip while Thinking */}
-          {sending && (
-            <div className="shrink-0 px-4 py-1.5 bg-[#F5F3FF]/90 backdrop-blur-sm border-b border-[#DDD6FE] flex items-center justify-center gap-2 text-[11px] font-semibold text-[#5B21B6]">
-              <Loader2 className="w-3 h-3 animate-spin text-[#7C3AED]" />
-              <span>Analyzing...</span>
+          {/* Centered Voice-First Agent Bhai Mascot Stage */}
+          <div className="shrink-0 px-4 py-2.5 bg-gradient-to-b from-[#0B1221]/[0.04] via-[#F5F3FF]/60 to-white/80 border-b border-purple-100/80 flex flex-col items-center justify-center text-center">
+            <div className="relative flex items-center justify-center bhai-hero-levitate">
+              {/* Ambient / Voice-Wave Halo Rings */}
+              <span
+                aria-hidden="true"
+                className={`pointer-events-none absolute rounded-full blur-xl transition-all duration-300 ${
+                  isListening
+                    ? 'w-28 h-28 bg-gradient-to-tr from-rose-500/35 via-purple-500/30 to-amber-400/35 animate-pulse'
+                    : isSpeaking
+                    ? 'w-28 h-28 bg-gradient-to-tr from-[#8B5CF6]/40 via-[#C084FC]/30 to-[#F59E0B]/40 bhai-halo-breathe'
+                    : 'w-24 h-24 bg-gradient-to-tr from-[#8B5CF6]/25 via-[#C084FC]/15 to-[#F59E0B]/25 bhai-halo-breathe'
+                }`}
+              />
+              {isListening && (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute w-20 h-20 rounded-full border-2 border-rose-400/70 animate-ping"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute w-24 h-24 rounded-full border-2 border-purple-400/50 animate-ping [animation-delay:300ms]"
+                  />
+                </>
+              )}
+              <div className="relative z-10">
+                <AgentBhaiMascot
+                  state={sending ? 'thinking' : mascotState}
+                  isSpeaking={isSpeaking}
+                  size={showWelcomeHero ? 'lg' : 'md'}
+                />
+              </div>
             </div>
-          )}
+            <p className="mt-1 text-[11px] font-semibold text-slate-600 truncate max-w-full">
+              {isListening ? (
+                <span className="text-rose-600">
+                  Listening...{liveTranscript ? ` "${liveTranscript}"` : ''}
+                </span>
+              ) : isSpeaking ? (
+                <span className="text-purple-700">Agent Bhai is speaking...</span>
+              ) : sending ? (
+                <span className="text-purple-700">Thinking...</span>
+              ) : smsDraftFlow === 'awaiting_message' ? (
+                <span className="text-amber-700">Type or speak the SMS message below</span>
+              ) : smsDraftFlow === 'awaiting_confirm' ? (
+                <span className="text-emerald-700">
+                  Say &ldquo;Send&rdquo; / &ldquo;Yes&rdquo; or tap Send SMS to confirm
+                </span>
+              ) : (
+                'Tap mic or type to talk with Agent Bhai'
+              )}
+            </p>
+          </div>
 
           {/* Chat Feed with Subtle Cosmic Aurora Mesh Gradient */}
           <div
             ref={scrollRef}
-            className="flex-1 min-h-[290px] overflow-y-auto overscroll-contain p-3.5 space-y-3 bhai-aurora-bg"
+            className="flex-1 min-h-[240px] overflow-y-auto overscroll-contain p-3.5 space-y-3 bhai-aurora-bg"
           >
-            {/* State 1: Large Centered Hero Mascot with Breathing Halo + Levitating Float + Smooth Collapse */}
-            <div
-              className={`flex flex-col items-center justify-center overflow-hidden transition-all duration-500 ease-out origin-top ${
-                showWelcomeHero
-                  ? 'max-h-52 opacity-100 scale-100 translate-y-0 pt-3.5 pb-2'
-                  : 'max-h-0 opacity-0 scale-75 -translate-y-4 pointer-events-none py-0'
-              }`}
-            >
-              <div className="relative flex items-center justify-center bhai-hero-levitate">
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute w-32 h-32 rounded-full bg-gradient-to-tr from-[#8B5CF6]/30 via-[#C084FC]/20 to-[#F59E0B]/30 blur-2xl bhai-halo-breathe"
-                />
-                <div className="relative z-10">
-                  <AgentBhaiMascot state={mascotState} isSpeaking={isSpeaking} size="hero" />
-                </div>
-              </div>
-            </div>
 
             {messages.map((msg, idx) => {
               const smsKey = `sms-${idx}`;
@@ -1122,6 +1326,75 @@ export default function AdminAiWidget() {
                             </div>
                           )}
                         </div>
+
+                        {/* GUIDED SMS CONFIRMATION CARD */}
+                        {msg.guidedSmsConfirm && (() => {
+                          const gKey = msg.guidedSmsConfirm.actionKey;
+                          const gState = actionStates[gKey] || { stage: 'idle' };
+                          return (
+                            <div className="rounded-2xl bg-white border border-emerald-200/90 shadow-xs p-3 space-y-2.5">
+                              <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                                <span className="inline-flex items-center gap-1 text-slate-900">
+                                  <Send className="w-3 h-3 text-emerald-600" />
+                                  SMS Confirmation
+                                </span>
+                                <span className="text-slate-500">All Active Students</span>
+                              </div>
+                              <div className="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-xs text-slate-900 whitespace-pre-wrap leading-relaxed">
+                                {msg.guidedSmsConfirm.message}
+                              </div>
+
+                              {gState.stage === 'done' ? (
+                                <div className="flex items-center justify-between gap-2 py-2 px-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">
+                                  <span className="inline-flex items-center gap-1.5">
+                                    <CheckCircle2 className="w-4 h-4" />
+                                    {gState.text}
+                                  </span>
+                                </div>
+                              ) : gState.stage === 'cancelled' ? (
+                                <div className="py-1.5 px-3 rounded-xl bg-slate-100 text-slate-500 text-[11px] font-semibold text-center">
+                                  Cancelled
+                                </div>
+                              ) : gState.stage === 'loading' ? (
+                                <button
+                                  type="button"
+                                  disabled
+                                  className="w-full py-2 rounded-xl bg-emerald-500/80 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                                >
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  <span>Sending...</span>
+                                </button>
+                              ) : (
+                                <div className="space-y-1.5">
+                                  {gState.stage === 'error' && (
+                                    <p className="text-[11px] font-semibold text-rose-600 px-1">
+                                      {gState.text}
+                                    </p>
+                                  )}
+                                  <div className="flex items-center gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        executeGuidedSmsSend(gKey, msg.guidedSmsConfirm.message, true)
+                                      }
+                                      className="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                                    >
+                                      <Check className="w-3.5 h-3.5" />
+                                      <span>Send SMS</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => cancelGuidedSms(gKey, true)}
+                                      className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
 
                         {/* 1. SMS DRAFT CARD (Direct Auto-Send with Inline Confirm) */}
                         {msg.smsDraft && (
@@ -1956,8 +2229,15 @@ export default function AdminAiWidget() {
                 </button>
               </div>
             )}
-            <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-slate-50/90 border border-slate-200/90 transition-all duration-200 focus-within:bg-white focus-within:border-purple-400 focus-within:ring-2 focus-within:ring-purple-400/25 focus-within:shadow-[0_0_0_3px_rgba(245,158,11,0.12)]">
+            <div
+              className={`flex items-center gap-1.5 p-1 rounded-2xl border transition-all duration-200 focus-within:bg-white focus-within:border-purple-400 focus-within:ring-2 focus-within:ring-purple-400/25 focus-within:shadow-[0_0_0_3px_rgba(245,158,11,0.12)] ${
+                smsDraftFlow === 'awaiting_message'
+                  ? 'bg-amber-50/70 border-amber-400 ring-2 ring-amber-300/50'
+                  : 'bg-slate-50/90 border-slate-200/90'
+              }`}
+            >
               <input
+                ref={inputRef}
                 type="text"
                 value={input}
                 disabled={sending || limitReached}
@@ -1969,6 +2249,10 @@ export default function AdminAiWidget() {
                     ? voiceLang === 'ta-LK'
                       ? 'கேட்கிறேன்... பேசுங்கள்!'
                       : 'Listening... speak now!'
+                    : smsDraftFlow === 'awaiting_message'
+                    ? 'Type the SMS message to send...'
+                    : smsDraftFlow === 'awaiting_confirm'
+                    ? 'Say "Yes" / "Send" or "Cancel"...'
                     : 'Ask Agent Bhai (English, Tamil, Tanglish)...'
                 }
                 className="flex-1 min-w-0 px-2.5 py-1.5 bg-transparent text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none disabled:opacity-60"
@@ -1980,13 +2264,15 @@ export default function AdminAiWidget() {
                 className={`p-2 rounded-xl shrink-0 transition-all duration-200 cursor-pointer disabled:opacity-50 ${
                   isListening
                     ? 'bg-rose-500 text-white ring-4 ring-rose-400/35 animate-pulse shadow-sm'
+                    : smsDraftFlow !== 'idle'
+                    ? 'bg-purple-600 hover:bg-purple-700 text-white ring-2 ring-purple-400/50 shadow-sm'
                     : 'bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200/80'
                 }`}
                 aria-label={isListening ? 'Stop voice input' : 'Start voice input'}
                 title={
                   isListening
                     ? 'Tap to stop listening'
-                    : 'Voice input (say "Tamil la pesu" or "Speak in English" to switch)'
+                    : 'Voice input (auto-sends when you finish speaking)'
                 }
               >
                 {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
