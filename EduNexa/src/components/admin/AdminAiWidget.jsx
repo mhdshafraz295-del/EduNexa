@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { apiRequest, API_BASE } from '../../services/api';
 import AgentBhaiMascot from './AgentBhaiMascot';
+import GeminiLiveVoiceOverlay from './GeminiLiveVoiceOverlay';
 import {
   X,
   Send,
@@ -31,6 +32,7 @@ import {
   Square,
   PhoneOff,
   Clock,
+  Radio,
 } from 'lucide-react';
 
 const VOICE_LANG_STORAGE_KEY = 'edunexa_agent_bhai_voice_lang';
@@ -298,6 +300,7 @@ export default function AdminAiWidget() {
 
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [liveGeminiOpen, setLiveGeminiOpen] = useState(false);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [mascotState, setMascotState] = useState('idle'); // 'idle' | 'thinking' | 'sending' | 'celebrating'
@@ -971,6 +974,7 @@ export default function AdminAiWidget() {
   };
 
   const handleCloseWidget = () => {
+    setLiveGeminiOpen(false);
     if (voiceSessionActiveRef.current) {
       endVoiceSession();
     } else {
@@ -1577,6 +1581,25 @@ export default function AdminAiWidget() {
               </span>
               <button
                 type="button"
+                disabled={limitReached}
+                onClick={() => {
+                  stopSpeaking();
+                  stopListening(true);
+                  setLiveGeminiOpen((v) => !v);
+                }}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold transition-colors cursor-pointer disabled:opacity-40 ${
+                  liveGeminiOpen
+                    ? 'bg-gradient-to-r from-[#7C3AED] to-[#6366F1] text-white shadow-xs'
+                    : 'bg-white/10 hover:bg-white/20 text-[#FFD978]'
+                }`}
+                aria-label="Toggle Gemini Live Voice Mode"
+                title="Real-Time Gemini Live Voice (Fola • Tamil / Sinhala / English)"
+              >
+                <Radio className="w-3 h-3" />
+                <span>Live</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => {
                   if (autoSpeak) {
                     stopSpeaking();
@@ -1620,8 +1643,23 @@ export default function AdminAiWidget() {
             />
           </div>
 
-          {/* IMMERSIVE CENTERED LIVE VOICE MODE (ChatGPT-style Hands-Free Loop) */}
-          {isVoiceSessionActive ? (
+          {/* REAL-TIME GEMINI LIVE VOICE MODE OVERLAY (gemini-live-1 + Fola) */}
+          {liveGeminiOpen ? (
+            <GeminiLiveVoiceOverlay
+              onClose={() => setLiveGeminiOpen(false)}
+              onSessionSummary={(summary) => {
+                setMessages((prev) => [
+                  ...prev,
+                  {
+                    role: 'assistant',
+                    text: 'Gemini Live voice session ended.',
+                    timestamp: Date.now(),
+                    voiceSessionSummary: summary,
+                  },
+                ]);
+              }}
+            />
+          ) : isVoiceSessionActive ? (
             <div className="flex-1 flex flex-col justify-between bhai-aurora-bg overflow-hidden">
               <div className="flex-1 flex flex-col items-center justify-center px-5 py-6 text-center space-y-4 overflow-y-auto">
                 {/* Generously Padded Mascot Aura (Zero Clipped Rings, Pure Violet/Indigo/Gold) */}

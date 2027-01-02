@@ -6,6 +6,7 @@ import prisma from './config/prisma.js';
 import { startTempReceiptCleanupJob } from './services/tempReceiptCleanup.service.js';
 import { startCommunityMediaCleanupJob } from './services/communityMediaCleanup.service.js';
 import { startClassReminderCronJob } from './services/push.service.js';
+import { attachAiLiveVoiceServer } from './services/aiLiveVoice.service.js';
 
 const PORT = process.env.PORT || 5000;
 
@@ -22,6 +23,7 @@ async function startServer() {
     const server = app.listen(PORT, () => {
       console.log(`🚀 EduNexa Multi-Institute SaaS API running on http://localhost:${PORT}`);
     });
+    const aiLiveVoiceWs = attachAiLiveVoiceServer(server);
 
     server.on('error', (error) => {
       if (error.code === 'EADDRINUSE') {
@@ -42,6 +44,7 @@ async function startServer() {
       stopTempReceiptCleanup();
       stopCommunityMediaCleanup();
       stopClassReminderCron();
+      aiLiveVoiceWs.close();
 
       server.close(async () => {
         try {
